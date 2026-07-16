@@ -260,8 +260,8 @@ q.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); const v = q.value.trim(); if (v) askInto(loreAnswer, v); }
 });
 
-itemRead.addEventListener('click', () => {
-  const t = (window.companion.clipboardRead() || '').trim();
+itemRead.addEventListener('click', async () => {
+  const t = ((await window.companion.clipboardRead()) || '').trim();
   itemText.textContent = t || '(clipboard vazio — dê Ctrl-C num item no jogo e clique de novo)';
 });
 
@@ -323,9 +323,7 @@ panelHead.addEventListener('mousedown', (e) => {
 });
 panelResize.addEventListener('mousedown', (e) => {
   const r = panelEl.getBoundingClientRect();
-  const hVar = getComputedStyle(panelEl).getPropertyValue('--content-h').trim();
-  const answerH = assistAnswer ? assistAnswer.getBoundingClientRect().height : 240;
-  rz = { x: e.clientX, y: e.clientY, w: r.width, h: hVar ? parseInt(hVar) : Math.round(answerH) };
+  rz = { x: e.clientX, w: r.width };
   e.preventDefault(); e.stopPropagation();
 });
 window.addEventListener('mousemove', (e) => {
@@ -334,10 +332,9 @@ window.addEventListener('mousemove', (e) => {
     const top = Math.max(26, Math.min(e.clientY - drag.dy, window.innerHeight - 60));
     panelEl.style.left = left + 'px'; panelEl.style.top = top + 'px';
   } else if (rz) {
+    // largura apenas (resize lateral)
     const w = Math.max(360, Math.min(rz.w + (e.clientX - rz.x), window.innerWidth - 24));
-    const h = Math.max(120, rz.h + (e.clientY - rz.y));
     panelEl.style.width = w + 'px';
-    panelEl.style.setProperty('--content-h', h + 'px');
   }
 });
 window.addEventListener('mouseup', () => {
