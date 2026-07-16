@@ -17,4 +17,16 @@ public sealed class CompanionOptions
 
     /// <summary>Executable name/path for the Claude Code CLI.</summary>
     public string ClaudeExecutable { get; set; } = "claude";
+
+    /// <summary>Model for the Assist coach (heavier, agentic tool-use). Opus by default.</summary>
+    public string AssistModel { get; set; } = "opus";
+
+    /// <summary>Path to the .mcp.json that launches pob_mcp. Empty → resolved to the repo-root .mcp.json.</summary>
+    public string AssistMcpConfigPath { get; set; } = "";
+
+    /// <summary>MCP server name in that config (for --allowedTools mcp__&lt;name&gt;).</summary>
+    public string AssistServerName { get; set; } = "path-of-building-2";
+
+    /// <summary>Path to the editable Assist coach system prompt; falls back to the built-in default.</summary>
+    public string AssistSystemPromptPath { get; set; } = Path.Combine("prompts", "assist-system.txt");
 }

@@ -1,6 +1,7 @@
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using PoeCompanion.Service.Assist;
 using PoeCompanion.Service.Llm;
 
 namespace PoeCompanion.Service.Api;
@@ -9,12 +10,17 @@ namespace PoeCompanion.Service.Api;
 /// The localhost WebSocket protocol between the Electron overlay and this service.
 ///
 /// Client → server (one JSON object per message):
-///   {"type":"state"}                              → ask for current progress
-///   {"type":"ask","question":"...","model":"..."} → ask a lore question (model optional)
+///   {"type":"state"}                                    → ask for current progress
+///   {"type":"ask","question":"...","model":"..."}       → lore question (model optional)
+///   {"type":"assist","question":"...","code":"...","character":"...","model":"..."}
+///                                                       → coaching (code/character/model optional)
+///   {"type":"assist-status"}                            → preflight (ready + detected character)
 ///
 /// Server → client:
 ///   {"type":"state","frontier":"...","characters":[...]}
-///   {"type":"start","frontier":"..."}   then N× {"type":"chunk","text":"..."}   then {"type":"done"}
+///   {"type":"start","frontier":"..."}  then N× {"type":"chunk","text":"..."}  then {"type":"done"}
+///   {"type":"status","text":"..."}                      → live tool activity (assist)
+///   {"type":"assist-status","ready":bool,"mcp":bool,"login":bool,"character":{...}|null}
 ///   {"type":"error","message":"..."}
 /// </summary>
 public static class CompanionSocket
@@ -22,6 +28,7 @@ public static class CompanionSocket
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static async Task HandleAsync(WebSocket socket, GameState state, ILlmProvider llm,
+        IAssistProvider assist, AssistGate assistGate,
         CompanionOptions options, ILogger logger, CancellationToken ct)
     {
         while (socket.State == WebSocketState.Open && !ct.IsCancellationRequested)
@@ -80,6 +87,42 @@ public static class CompanionSocket
                         await StreamAnswerAsync(socket, state, llm, question!, model, logger, ct).ConfigureAwait(false);
                         break;
                     }
+                    case "assist":
+                    {
+                        var root = doc.RootElement;
+                        var question = root.TryGetProperty("question", out var q) ? q.GetString() : null;
+                        if (string.IsNullOrWhiteSpace(question))
+                        {
+                            await SendAsync(socket, new { type = "error", message = "Pergunta vazia." }, ct).ConfigureAwait(false);
+                            break;
+                        }
+                        var code = root.TryGetProperty("code", out var c) ? c.GetString() : null;
+                        var character = root.TryGetProperty("character", out var ch) ? ch.GetString() : null;
+                        var model = root.TryGetProperty("model", out var m) && !string.IsNullOrWhiteSpace(m.GetString())
+                            ? m.GetString()!
+                            : options.AssistModel;
+                        await StreamAssistAsync(socket, state, assist, assistGate, question!, code, character, model, logger, ct)
+                            .ConfigureAwait(false);
+                        break;
+                    }
+                    case "assist-status":
+                    {
+                        var mcp = !string.IsNullOrWhiteSpace(options.AssistMcpConfigPath) && File.Exists(options.AssistMcpConfigPath);
+                        var tokenPath = Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                            "pob2-mcp", "token.json");
+                        var login = File.Exists(tokenPath);
+                        var cur = state.CurrentCharacter();
+                        await SendAsync(socket, new
+                        {
+                            type = "assist-status",
+                            ready = mcp,
+                            mcp,
+                            login,
+                            character = cur is null ? null : new { name = cur.Name, cls = cur.Class },
+                        }, ct).ConfigureAwait(false);
+                        break;
+                    }
                     default:
                         await SendAsync(socket, new { type = "error", message = $"tipo desconhecido: '{type}'." }, ct)
                             .ConfigureAwait(false);
@@ -118,6 +161,66 @@ public static class CompanionSocket
             await SendAsync(socket, new { type = "error", message = "Erro inesperado ao gerar a resposta." }, ct)
                 .ConfigureAwait(false);
         }
+    }
+
+    private static async Task StreamAssistAsync(WebSocket socket, GameState state, IAssistProvider assist,
+        AssistGate gate, string question, string? code, string? characterOverride, string model,
+        ILogger logger, CancellationToken ct)
+    {
+        // Effective character: the dropdown override wins; else the log-detected one.
+        var detected = state.CurrentCharacter();
+        var name = !string.IsNullOrWhiteSpace(characterOverride) ? characterOverride : detected?.Name;
+        var cls = name == detected?.Name ? detected?.Class : null;
+        var location = state.Context().Location;
+
+        var prompt = gate.BuildPrompt(name, cls, code, question, location);
+        await SendAsync(socket, new { type = "start", frontier = prompt.BuildLabel }, ct).ConfigureAwait(false);
+        try
+        {
+            await foreach (var ev in assist.StreamAsync(prompt, model, ct).ConfigureAwait(false))
+            {
+                if (ev.Kind == AssistEventKind.Text)
+                    await SendAsync(socket, new { type = "chunk", text = ev.Text }, ct).ConfigureAwait(false);
+                else
+                    await SendAsync(socket, new { type = "status", text = ToolLabel(ev.Text) }, ct).ConfigureAwait(false);
+            }
+            await SendAsync(socket, new { type = "done" }, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (LlmException ex)
+        {
+            logger.LogWarning(ex, "Falha do provedor de assist.");
+            await SendAsync(socket, new { type = "error", message = ex.Message }, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Erro inesperado no coaching.");
+            await SendAsync(socket, new { type = "error", message = "Erro inesperado ao gerar o conselho." }, ct)
+                .ConfigureAwait(false);
+        }
+    }
+
+    // Map an MCP tool name (mcp__path-of-building-2__import_character) to a friendly status.
+    private static string ToolLabel(string tool)
+    {
+        var i = tool.LastIndexOf("__", StringComparison.Ordinal);
+        var bare = i >= 0 ? tool[(i + 2)..] : tool;
+        return bare switch
+        {
+            "import_build" => "▸ importando build…",
+            "import_character" => "▸ importando personagem…",
+            "list_characters" => "▸ listando personagens…",
+            "calc_stats" => "▸ calculando stats…",
+            "get_defenses" => "▸ analisando defesas…",
+            "list_skills" => "▸ lendo skills…",
+            "list_items" => "▸ lendo itens…",
+            "optimize_supports" => "▸ testando suportes…",
+            "optimize_runes" => "▸ testando runas…",
+            "compare_builds" => "▸ comparando builds…",
+            "set_config" => "▸ simulando config…",
+            "ToolSearch" => "▸ preparando ferramentas…",
+            _ => $"▸ {bare}…",
+        };
     }
 
     private static async Task SendAsync(WebSocket socket, object payload, CancellationToken ct)
