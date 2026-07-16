@@ -177,19 +177,28 @@ function lockInput(locked) {
 }
 
 // ---- assist (coaching) ----
+function savedChar() { return (localStorage.getItem('assistChar') || '').trim(); }
+
 function renderAssistStatus(m) {
   if (!m.mcp) {
     assistChip.className = 'assist-chip none';
     assistChip.textContent = '⚠ engine do PoB não configurado (.mcp.json)';
     return;
   }
-  if (m.character) {
+  // Prefer the character the user picked (persisted) over the log detection, which
+  // is unreliable (party members' level-ups also log).
+  const chosen = savedChar();
+  if (chosen && !assistChar.value) assistChar.value = chosen;
+  if (chosen) {
     assistChip.className = 'assist-chip';
-    assistChip.textContent = `Analisando: ${m.character.name} · ${m.character.cls}`;
+    assistChip.textContent = `Analisando: ${chosen}`;
+  } else if (m.character) {
+    assistChip.className = 'assist-chip';
+    assistChip.textContent = `Analisando: ${m.character.name} · ${m.character.cls} (detectado — confirme)`;
   } else {
     assistChip.className = 'assist-chip none';
     assistChip.textContent = m.login
-      ? 'Personagem não detectado — cole um código ou digite o nome'
+      ? 'Personagem não definido — digite o nome ou cole um código'
       : 'Sem login GGG — cole um share code / link da build';
   }
 }
@@ -207,9 +216,9 @@ function askAssist() {
   if (assistStatus) assistStatus.textContent = '▸ iniciando…';
   const msg = { type: 'assist', question };
   const code = assistCode.value.trim();
-  const character = assistChar.value.trim();
+  const character = assistChar.value.trim() || savedChar();
   if (code) msg.code = code;
-  if (character) msg.character = character;
+  if (character) { msg.character = character; localStorage.setItem('assistChar', character); }
   sendMsg(msg);
 }
 
@@ -241,7 +250,7 @@ dock.addEventListener('click', (e) => {
 });
 
 document.getElementById('panel-close').addEventListener('click', closePanel);
-backdrop.addEventListener('click', () => { if (openMod) closePanel(); else window.companion.hide(); });
+// Clicar NÃO fecha (pra poder interagir com o jogo sem o overlay sumir). Só ESC/F6 escondem.
 
 send.addEventListener('click', () => {
   const question = q.value.trim();
@@ -268,8 +277,72 @@ assistQ.addEventListener('keydown', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     e.preventDefault();
-    if (openMod) closePanel(); else window.companion.hide();
+    window.companion.hide(); // esconde o overlay mantendo o painel aberto (volta aberto no F6)
   }
+});
+
+// ---- painel móvel + redimensionável (persistido) ----
+const panelEl = document.querySelector('.panel');
+const panelHead = document.querySelector('.panel-head');
+const panelResize = document.getElementById('panel-resize');
+const GEO_KEY = 'panelGeo';
+let drag = null, rz = null;
+
+function switchToFreePosition() {
+  const r = panelEl.getBoundingClientRect();
+  panelEl.style.left = r.left + 'px';
+  panelEl.style.top = r.top + 'px';
+  panelEl.style.right = 'auto';
+  panelEl.style.bottom = 'auto';
+  panelEl.style.transform = 'none';
+  return r;
+}
+function saveGeo() {
+  const r = panelEl.getBoundingClientRect();
+  const h = getComputedStyle(panelEl).getPropertyValue('--content-h').trim();
+  localStorage.setItem(GEO_KEY, JSON.stringify({
+    left: Math.round(r.left), top: Math.round(r.top),
+    w: Math.round(r.width), h: h ? parseInt(h) : 0,
+  }));
+}
+function restoreGeo() {
+  let g; try { g = JSON.parse(localStorage.getItem(GEO_KEY)); } catch { g = null; }
+  if (!g) return;
+  panelEl.style.left = g.left + 'px'; panelEl.style.top = g.top + 'px';
+  panelEl.style.right = 'auto'; panelEl.style.bottom = 'auto'; panelEl.style.transform = 'none';
+  if (g.w) panelEl.style.width = g.w + 'px';
+  if (g.h) panelEl.style.setProperty('--content-h', g.h + 'px');
+}
+restoreGeo();
+
+panelHead.addEventListener('mousedown', (e) => {
+  if (e.target.closest('#panel-close')) return;
+  const r = switchToFreePosition();
+  drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+  e.preventDefault();
+});
+panelResize.addEventListener('mousedown', (e) => {
+  const r = panelEl.getBoundingClientRect();
+  const hVar = getComputedStyle(panelEl).getPropertyValue('--content-h').trim();
+  const answerH = assistAnswer ? assistAnswer.getBoundingClientRect().height : 240;
+  rz = { x: e.clientX, y: e.clientY, w: r.width, h: hVar ? parseInt(hVar) : Math.round(answerH) };
+  e.preventDefault(); e.stopPropagation();
+});
+window.addEventListener('mousemove', (e) => {
+  if (drag) {
+    const left = Math.max(0, Math.min(e.clientX - drag.dx, window.innerWidth - 140));
+    const top = Math.max(26, Math.min(e.clientY - drag.dy, window.innerHeight - 60));
+    panelEl.style.left = left + 'px'; panelEl.style.top = top + 'px';
+  } else if (rz) {
+    const w = Math.max(360, Math.min(rz.w + (e.clientX - rz.x), window.innerWidth - 24));
+    const h = Math.max(120, rz.h + (e.clientY - rz.y));
+    panelEl.style.width = w + 'px';
+    panelEl.style.setProperty('--content-h', h + 'px');
+  }
+});
+window.addEventListener('mouseup', () => {
+  if (drag || rz) saveGeo();
+  drag = null; rz = null;
 });
 
 init();
