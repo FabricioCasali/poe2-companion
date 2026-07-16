@@ -13,7 +13,7 @@ public sealed record StateSnapshot(string Frontier, IReadOnlyList<string> Charac
 /// under one lock. (LoreGate and Chronicle are intentionally not thread-safe on their
 /// own, matching the Python port style.)
 /// </summary>
-public sealed class GameState(LoreGate gate, Chronicle chronicle)
+public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTracker tracker)
 {
     private readonly object _lock = new();
 
@@ -23,6 +23,7 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle)
         {
             gate.Feed(ev);
             chronicle.Feed(ev);
+            tracker.Feed(ev);
         }
     }
 
@@ -48,5 +49,11 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle)
         lock (_lock)
             return new ContextSnapshot(
                 chronicle.CurrentLocation, chronicle.RecentDeaths(), chronicle.RecentCharacters());
+    }
+
+    /// <summary>The player's current character (best guess from the log), or null.</summary>
+    public DetectedCharacter? CurrentCharacter()
+    {
+        lock (_lock) return tracker.Current;
     }
 }
