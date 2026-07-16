@@ -36,6 +36,7 @@ let openMod = null;
 let streaming = false;
 let streamTarget = null; // element receiving chunks
 let characters = [];
+let assistNeedBreak = false; // insert a paragraph break when text resumes after a tool
 
 // ---- init ----
 async function init() {
@@ -80,15 +81,24 @@ function handle(raw) {
     case 'assist-status': renderAssistStatus(m); break;
     case 'status':
       if (assistStatus) assistStatus.textContent = m.text || '';
+      assistNeedBreak = true; // a tool ran; separate the next text turn from the last
       break;
     case 'start':
       streaming = true; lockInput(true);
+      assistNeedBreak = false;
       if (assistStatus) assistStatus.textContent = '';
       if (panelFrontier) panelFrontier.textContent = m.frontier ? `▸ ${m.frontier}` : '';
       if (streamTarget) { streamTarget.className = 'answer caret'; streamTarget.textContent = ''; }
       break;
     case 'chunk':
-      if (streamTarget) { streamTarget.textContent += m.text || ''; streamTarget.scrollTop = streamTarget.scrollHeight; }
+      if (streamTarget) {
+        if (assistNeedBreak && streamTarget === assistAnswer && streamTarget.textContent) {
+          streamTarget.textContent += '\n\n';
+        }
+        assistNeedBreak = false;
+        streamTarget.textContent += m.text || '';
+        streamTarget.scrollTop = streamTarget.scrollHeight;
+      }
       break;
     case 'done':
       streaming = false; lockInput(false);
