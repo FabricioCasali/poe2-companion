@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "path-of-building-2": {
+      "command": "python",
+      "args": ["-m", "pob_mcp.server"],
+      "env": {
+        "PYTHONPATH": "C:/Desenv/particular/poe2 - overlay + pob/server",
+        "POB2_ENGINE_MODE": "native"
+      }
+    }
+  }
+}

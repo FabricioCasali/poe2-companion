@@ -1,0 +1,19 @@
+# PoB2 fork (cloned by setup — brings the native runtime: lua51.dll, etc.)
+fork/
+
+# .NET
+**/bin/
+**/obj/
+
+# Node / Electron
+**/node_modules/
+npm-debug.log*
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Local overrides / artifacts
+appsettings.Development.json
+service/token.json
