@@ -25,11 +25,19 @@ public sealed record McpSettings(string ConfigPath, string Server);
 public sealed class CliAssistProvider(McpSettings mcp, string executable = "claude") : IAssistProvider
 {
     public async IAsyncEnumerable<AssistEvent> StreamAsync(
-        AssistPrompt prompt, string model, [EnumeratorCancellation] CancellationToken ct = default)
+        AssistPrompt prompt, string model, string? resumeSessionId,
+        [EnumeratorCancellation] CancellationToken ct = default)
     {
-        var sysFile = Path.Combine(Path.GetTempPath(), $"poe-assist-{Guid.NewGuid():N}.txt");
-        await File.WriteAllTextAsync(sysFile, prompt.System + "\n\n" + prompt.Context, ct)
-            .ConfigureAwait(false);
+        var resuming = !string.IsNullOrWhiteSpace(resumeSessionId);
+        // On resume the session already holds the system prompt + imported build; we only
+        // send the new question. On a fresh run, system + context go into a temp file.
+        string? sysFile = null;
+        if (!resuming)
+        {
+            sysFile = Path.Combine(Path.GetTempPath(), $"poe-assist-{Guid.NewGuid():N}.txt");
+            await File.WriteAllTextAsync(sysFile, prompt.System + "\n\n" + prompt.Context, ct)
+                .ConfigureAwait(false);
+        }
 
         // Neutral working dir so the CLI doesn't pull in this repo's CLAUDE.md / skills.
         var psi = new ProcessStartInfo(executable)
@@ -51,8 +59,16 @@ public sealed class CliAssistProvider(McpSettings mcp, string executable = "clau
         psi.ArgumentList.Add("--disable-slash-commands");
         psi.ArgumentList.Add("--model");
         psi.ArgumentList.Add(model);
-        psi.ArgumentList.Add("--system-prompt-file");
-        psi.ArgumentList.Add(sysFile);
+        if (resuming)
+        {
+            psi.ArgumentList.Add("--resume");
+            psi.ArgumentList.Add(resumeSessionId!);
+        }
+        else
+        {
+            psi.ArgumentList.Add("--system-prompt-file");
+            psi.ArgumentList.Add(sysFile!);
+        }
         // Load ONLY our pob_mcp server, and pre-approve its tools so the headless run
         // doesn't stall on a permission prompt.
         psi.ArgumentList.Add("--mcp-config");
@@ -83,6 +99,7 @@ public sealed class CliAssistProvider(McpSettings mcp, string executable = "clau
 
             var sawPartial = false;
             string? errorMsg = null;
+            string? lastSession = null;
 
             while (true)
             {
@@ -100,6 +117,11 @@ public sealed class CliAssistProvider(McpSettings mcp, string executable = "clau
                 if (line.Length == 0) continue;
 
                 var parsed = StreamJson.Parse(line);
+                if (parsed.SessionId is not null && parsed.SessionId != lastSession)
+                {
+                    lastSession = parsed.SessionId;
+                    yield return new AssistEvent(AssistEventKind.Session, parsed.SessionId);
+                }
                 if (parsed.IsError) { errorMsg ??= parsed.Error; continue; }
 
                 if (parsed.Source == TextSource.Delta)
@@ -138,7 +160,8 @@ public sealed class CliAssistProvider(McpSettings mcp, string executable = "clau
         }
         finally
         {
-            try { File.Delete(sysFile); } catch { /* best-effort cleanup */ }
+            if (sysFile is not null)
+                try { File.Delete(sysFile); } catch { /* best-effort cleanup */ }
         }
     }
 

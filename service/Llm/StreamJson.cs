@@ -11,7 +11,8 @@ public readonly record struct ParsedLine(
     TextSource Source,
     IReadOnlyList<string> Tools,
     bool IsError,
-    string? Error);
+    string? Error,
+    string? SessionId = null);
 
 /// <summary>
 /// Parser for the newline-delimited JSON that <c>claude --output-format stream-json
@@ -23,6 +24,10 @@ public static class StreamJson
 {
     private static readonly ParsedLine Empty =
         new([], TextSource.None, [], false, null);
+
+    private static string? ReadSessionId(JsonElement root) =>
+        root.TryGetProperty("session_id", out var s) && s.ValueKind == JsonValueKind.String
+            ? s.GetString() : null;
 
     public static ParsedLine Parse(string line)
     {
@@ -44,6 +49,10 @@ public static class StreamJson
                 case "assistant":
                     return ParseAssistant(root);
 
+                case "system":
+                    // {"type":"system","subtype":"init","session_id":"..."} — start of a run.
+                    return new ParsedLine([], TextSource.None, [], false, null, ReadSessionId(root));
+
                 case "result":
                     var isError = root.TryGetProperty("is_error", out var ie) &&
                                   ie.ValueKind == JsonValueKind.True;
@@ -53,7 +62,7 @@ public static class StreamJson
                         err = root.TryGetProperty("result", out var r) ? r.GetString() : null;
                         err ??= root.TryGetProperty("subtype", out var st) ? st.GetString() : "erro desconhecido";
                     }
-                    return new ParsedLine([], TextSource.None, [], isError, err);
+                    return new ParsedLine([], TextSource.None, [], isError, err, ReadSessionId(root));
 
                 default:
                     return Empty;

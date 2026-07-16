@@ -167,9 +167,8 @@
       border-left: 2px solid var(--cyan-soft); padding-left: 8px;
     }
     .assist-chip.none { color: var(--ink-dim); border-left-color: var(--cyan-faint); }
-    .assist-mini {
-      margin-left: auto; font-size: 9.5px; padding: 4px 9px; letter-spacing: 0.1em;
-    }
+    .assist-actions { margin-left: auto; display: flex; gap: 6px; }
+    .assist-mini { font-size: 9.5px; padding: 4px 9px; letter-spacing: 0.1em; }
     .assist-override { margin-bottom: 9px; }
     #assist-char, #assist-q {
       flex: 1; background: transparent; border: none; outline: none;
@@ -265,7 +264,10 @@
           <section id="m-assist" class="view" hidden>
             <div class="assist-bar">
               <span id="assist-chip" class="assist-chip none">Detectando personagem…</span>
-              <button id="assist-toggle" class="btn assist-mini">trocar / colar código</button>
+              <span class="assist-actions">
+                <button id="assist-toggle" class="btn assist-mini">trocar / colar código</button>
+                <button id="assist-reset" class="btn assist-mini" title="Reimportar a build e reanalisar do zero (ignora a memória do char)">↺ do zero</button>
+              </span>
             </div>
             <div id="assist-override" class="assist-override" hidden>
               <div class="cmd">

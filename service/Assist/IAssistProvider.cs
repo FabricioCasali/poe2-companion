@@ -7,12 +7,12 @@ namespace PoeCompanion.Service.Assist;
 /// <param name="BuildLabel">Short label for the build under analysis (char name or "código colado").</param>
 public sealed record AssistPrompt(string System, string Context, string Question, string BuildLabel);
 
-/// <summary>What a streamed assist fragment is: model prose, or a tool-call happening.</summary>
-public enum AssistEventKind { Text, Tool }
+/// <summary>What a streamed assist fragment is: model prose, a tool-call, or the run's session id.</summary>
+public enum AssistEventKind { Text, Tool, Session }
 
 /// <summary>One streamed event from a coaching run.</summary>
-/// <param name="Kind">Text = answer prose; Tool = a PoB tool the model just invoked.</param>
-/// <param name="Text">The prose fragment, or the tool name.</param>
+/// <param name="Kind">Text = answer prose; Tool = a PoB tool invoked; Session = the run's session id.</param>
+/// <param name="Text">The prose fragment, the tool name, or the session id.</param>
 public readonly record struct AssistEvent(AssistEventKind Kind, string Text);
 
 /// <summary>
@@ -26,5 +26,10 @@ public readonly record struct AssistEvent(AssistEventKind Kind, string Text);
 /// </summary>
 public interface IAssistProvider
 {
-    IAsyncEnumerable<AssistEvent> StreamAsync(AssistPrompt prompt, string model, CancellationToken ct = default);
+    /// <param name="resumeSessionId">
+    /// When set, continue that prior session (per-character memory — the build is already
+    /// imported, so follow-ups are fast). When null, start a fresh session.
+    /// </param>
+    IAsyncEnumerable<AssistEvent> StreamAsync(
+        AssistPrompt prompt, string model, string? resumeSessionId, CancellationToken ct = default);
 }

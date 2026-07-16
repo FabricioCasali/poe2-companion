@@ -28,7 +28,7 @@ public static class CompanionSocket
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static async Task HandleAsync(WebSocket socket, GameState state, ILlmProvider llm,
-        IAssistProvider assist, AssistGate assistGate,
+        IAssistProvider assist, AssistGate assistGate, AssistSessions sessions,
         CompanionOptions options, ILogger logger, CancellationToken ct)
     {
         while (socket.State == WebSocketState.Open && !ct.IsCancellationRequested)
@@ -98,11 +98,12 @@ public static class CompanionSocket
                         }
                         var code = root.TryGetProperty("code", out var c) ? c.GetString() : null;
                         var character = root.TryGetProperty("character", out var ch) ? ch.GetString() : null;
+                        var reset = root.TryGetProperty("reset", out var rs) && rs.ValueKind == JsonValueKind.True;
                         var model = root.TryGetProperty("model", out var m) && !string.IsNullOrWhiteSpace(m.GetString())
                             ? m.GetString()!
                             : options.AssistModel;
-                        await StreamAssistAsync(socket, state, assist, assistGate, question!, code, character, model, logger, ct)
-                            .ConfigureAwait(false);
+                        await StreamAssistAsync(socket, state, assist, assistGate, sessions,
+                            question!, code, character, reset, model, logger, ct).ConfigureAwait(false);
                         break;
                     }
                     case "assist-status":
@@ -164,8 +165,8 @@ public static class CompanionSocket
     }
 
     private static async Task StreamAssistAsync(WebSocket socket, GameState state, IAssistProvider assist,
-        AssistGate gate, string question, string? code, string? characterOverride, string model,
-        ILogger logger, CancellationToken ct)
+        AssistGate gate, AssistSessions sessions, string question, string? code, string? characterOverride,
+        bool reset, string model, ILogger logger, CancellationToken ct)
     {
         // Effective character: the dropdown override wins; else the log-detected one.
         var detected = state.CurrentCharacter();
@@ -173,16 +174,29 @@ public static class CompanionSocket
         var cls = name == detected?.Name ? detected?.Class : null;
         var location = state.Context().Location;
 
+        // Per-character memory: resume the char's prior session (build already imported) so
+        // follow-ups are fast. Pasted-code runs are always fresh. "reset" forces a re-import.
+        var charKey = string.IsNullOrWhiteSpace(code) ? (name ?? "") : "";
+        var resumeId = (!reset && charKey.Length > 0) ? sessions.Get(charKey) : null;
+
         var prompt = gate.BuildPrompt(name, cls, code, question, location);
         await SendAsync(socket, new { type = "start", frontier = prompt.BuildLabel }, ct).ConfigureAwait(false);
         try
         {
-            await foreach (var ev in assist.StreamAsync(prompt, model, ct).ConfigureAwait(false))
+            await foreach (var ev in assist.StreamAsync(prompt, model, resumeId, ct).ConfigureAwait(false))
             {
-                if (ev.Kind == AssistEventKind.Text)
-                    await SendAsync(socket, new { type = "chunk", text = ev.Text }, ct).ConfigureAwait(false);
-                else
-                    await SendAsync(socket, new { type = "status", text = ToolLabel(ev.Text) }, ct).ConfigureAwait(false);
+                switch (ev.Kind)
+                {
+                    case AssistEventKind.Text:
+                        await SendAsync(socket, new { type = "chunk", text = ev.Text }, ct).ConfigureAwait(false);
+                        break;
+                    case AssistEventKind.Tool:
+                        await SendAsync(socket, new { type = "status", text = ToolLabel(ev.Text) }, ct).ConfigureAwait(false);
+                        break;
+                    case AssistEventKind.Session:
+                        if (charKey.Length > 0) sessions.Set(charKey, ev.Text); // remember for next time
+                        break;
+                }
             }
             await SendAsync(socket, new { type = "done" }, ct).ConfigureAwait(false);
         }

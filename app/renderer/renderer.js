@@ -20,6 +20,7 @@ const itemRead = document.getElementById('item-read');
 const itemText = document.getElementById('item-text');
 const assistChip = document.getElementById('assist-chip');
 const assistToggle = document.getElementById('assist-toggle');
+const assistReset = document.getElementById('assist-reset');
 const assistOverride = document.getElementById('assist-override');
 const assistChar = document.getElementById('assist-char');
 const assistCode = document.getElementById('assist-code');
@@ -203,22 +204,26 @@ function renderAssistStatus(m) {
   }
 }
 
-function askAssist() {
+function askAssist(reset = false) {
   if (streaming) return;
   if (!ws || ws.readyState !== WebSocket.OPEN) {
     assistAnswer.className = 'answer error';
     assistAnswer.textContent = '⚠ serviço offline.';
     return;
   }
-  const question = assistQ.value.trim();
-  if (!question) return;
+  let question = assistQ.value.trim();
+  if (!question) {
+    if (!reset) return;
+    question = 'Reanalise minha build atual do zero e aponte a maior fraqueza.';
+  }
   streamTarget = assistAnswer;
-  if (assistStatus) assistStatus.textContent = '▸ iniciando…';
+  if (assistStatus) assistStatus.textContent = reset ? '▸ reimportando do zero…' : '▸ iniciando…';
   const msg = { type: 'assist', question };
   const code = assistCode.value.trim();
   const character = assistChar.value.trim() || savedChar();
   if (code) msg.code = code;
   if (character) { msg.character = character; localStorage.setItem('assistChar', character); }
+  if (reset) msg.reset = true;
   sendMsg(msg);
 }
 
@@ -269,9 +274,10 @@ assistToggle.addEventListener('click', () => {
   assistOverride.hidden = !assistOverride.hidden;
   if (!assistOverride.hidden) assistChar.focus();
 });
-assistSend.addEventListener('click', askAssist);
+assistSend.addEventListener('click', () => askAssist(false));
+assistReset.addEventListener('click', () => askAssist(true));
 assistQ.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') { e.preventDefault(); askAssist(); }
+  if (e.key === 'Enter') { e.preventDefault(); askAssist(false); }
 });
 
 document.addEventListener('keydown', (e) => {

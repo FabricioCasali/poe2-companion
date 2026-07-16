@@ -55,6 +55,9 @@ builder.Services.AddSingleton<AssistGate>(sp =>
     return new AssistGate(systemOverride);
 });
 
+// Per-character coaching memory (claude session id per char, persisted to disk).
+builder.Services.AddSingleton<AssistSessions>();
+
 builder.Services.AddHostedService<LogWatcherService>();
 
 var app = builder.Build();
@@ -68,7 +71,7 @@ app.MapGet("/health", (GameState state) =>
 });
 
 app.Map("/ws", async (HttpContext ctx, GameState state, ILlmProvider llm,
-    IAssistProvider assist, AssistGate assistGate,
+    IAssistProvider assist, AssistGate assistGate, AssistSessions sessions,
     IOptions<CompanionOptions> options, ILoggerFactory loggerFactory) =>
 {
     if (!ctx.WebSockets.IsWebSocketRequest)
@@ -78,7 +81,7 @@ app.Map("/ws", async (HttpContext ctx, GameState state, ILlmProvider llm,
     }
     using var socket = await ctx.WebSockets.AcceptWebSocketAsync();
     var logger = loggerFactory.CreateLogger("CompanionSocket");
-    await CompanionSocket.HandleAsync(socket, state, llm, assist, assistGate, options.Value, logger, ctx.RequestAborted);
+    await CompanionSocket.HandleAsync(socket, state, llm, assist, assistGate, sessions, options.Value, logger, ctx.RequestAborted);
 });
 
 app.Run();
