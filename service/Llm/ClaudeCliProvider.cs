@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
-using System.Text.Json;
 using PoeCompanion.Service.Lore;
 
 namespace PoeCompanion.Service.Llm;
@@ -25,8 +24,6 @@ namespace PoeCompanion.Service.Llm;
 /// </summary>
 public sealed class ClaudeCliProvider(string executable = "claude") : ILlmProvider
 {
-    private enum Source { None, Delta, Assistant }
-
     public async IAsyncEnumerable<string> StreamAsync(
         LorePrompt prompt, string model, [EnumeratorCancellation] CancellationToken ct = default)
     {
@@ -99,19 +96,19 @@ public sealed class ClaudeCliProvider(string executable = "claude") : ILlmProvid
                 if (line is null) break;
                 if (line.Length == 0) continue;
 
-                var (texts, source, isError, err) = ParseChunk(line);
-                if (isError) errorMsg ??= err;
-                if (texts.Count == 0) continue;
+                var parsed = StreamJson.Parse(line);
+                if (parsed.IsError) errorMsg ??= parsed.Error;
+                if (parsed.Texts.Count == 0) continue;
 
-                if (source == Source.Delta)
+                if (parsed.Source == TextSource.Delta)
                 {
                     sawPartial = true;
-                    foreach (var t in texts) yield return t;
+                    foreach (var t in parsed.Texts) yield return t;
                 }
-                else if (source == Source.Assistant && !sawPartial)
+                else if (parsed.Source == TextSource.Assistant && !sawPartial)
                 {
                     // Fallback when partial messages aren't emitted: the whole message.
-                    foreach (var t in texts) yield return t;
+                    foreach (var t in parsed.Texts) yield return t;
                 }
             }
 
@@ -148,72 +145,5 @@ public sealed class ClaudeCliProvider(string executable = "claude") : ILlmProvid
     {
         try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
         catch { /* already gone */ }
-    }
-
-    // Parse one NDJSON line into any text fragments plus its source/error status.
-    private static (List<string> texts, Source source, bool isError, string? error) ParseChunk(string line)
-    {
-        var texts = new List<string>();
-        JsonDocument doc;
-        try { doc = JsonDocument.Parse(line); }
-        catch (JsonException) { return (texts, Source.None, false, null); }
-
-        using (doc)
-        {
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("type", out var typeEl))
-                return (texts, Source.None, false, null);
-
-            switch (typeEl.GetString())
-            {
-                case "stream_event":
-                    // {"event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"..."}}}
-                    if (root.TryGetProperty("event", out var evEl) &&
-                        evEl.TryGetProperty("type", out var evType) &&
-                        evType.GetString() == "content_block_delta" &&
-                        evEl.TryGetProperty("delta", out var delta) &&
-                        delta.TryGetProperty("type", out var dType) &&
-                        dType.GetString() == "text_delta" &&
-                        delta.TryGetProperty("text", out var dText))
-                    {
-                        var s = dText.GetString();
-                        if (!string.IsNullOrEmpty(s)) texts.Add(s);
-                        return (texts, Source.Delta, false, null);
-                    }
-                    return (texts, Source.None, false, null);
-
-                case "assistant":
-                    // {"message":{"content":[{"type":"text","text":"..."}]}}
-                    if (root.TryGetProperty("message", out var msg) &&
-                        msg.TryGetProperty("content", out var content) &&
-                        content.ValueKind == JsonValueKind.Array)
-                    {
-                        foreach (var block in content.EnumerateArray())
-                        {
-                            if (block.TryGetProperty("type", out var bType) && bType.GetString() == "text" &&
-                                block.TryGetProperty("text", out var bText))
-                            {
-                                var s = bText.GetString();
-                                if (!string.IsNullOrEmpty(s)) texts.Add(s);
-                            }
-                        }
-                    }
-                    return (texts, Source.Assistant, false, null);
-
-                case "result":
-                    var isError = root.TryGetProperty("is_error", out var ie) &&
-                                  ie.ValueKind == JsonValueKind.True;
-                    string? err = null;
-                    if (isError)
-                    {
-                        err = root.TryGetProperty("result", out var r) ? r.GetString() : null;
-                        err ??= root.TryGetProperty("subtype", out var st) ? st.GetString() : "erro desconhecido";
-                    }
-                    return (texts, Source.None, isError, err);
-
-                default:
-                    return (texts, Source.None, false, null);
-            }
-        }
     }
 }
