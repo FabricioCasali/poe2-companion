@@ -152,6 +152,34 @@
       padding: 26px 14px; text-align: center; color: var(--ink-dim);
       font-family: var(--f-display); letter-spacing: 0.08em; font-size: 15px;
     }
+    .btn:disabled { opacity: 0.4; cursor: default; }
+
+    /* ---------- Assist (coaching) ---------- */
+    .assist-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+    .assist-chip {
+      font-family: var(--f-mono); font-size: 12.5px; color: var(--cyan);
+      border-left: 2px solid var(--cyan-soft); padding-left: 8px;
+    }
+    .assist-chip.none { color: var(--ink-dim); border-left-color: var(--cyan-faint); }
+    .assist-mini {
+      margin-left: auto; font-size: 9.5px; padding: 4px 9px; letter-spacing: 0.1em;
+    }
+    .assist-override { margin-bottom: 9px; }
+    #assist-char, #assist-q {
+      flex: 1; background: transparent; border: none; outline: none;
+      color: var(--ink); font: inherit; font-size: 14px; user-select: text;
+    }
+    #assist-char::placeholder, #assist-q::placeholder { color: var(--ink-dim); }
+    .assist-code {
+      width: 100%; min-height: 44px; margin-top: 7px; padding: 7px 10px; resize: vertical;
+      background: rgba(0,0,0,0.32); border: 1px solid rgba(63,231,255,0.22);
+      color: var(--ink); font-family: var(--f-mono); font-size: 12px; outline: none; user-select: text;
+    }
+    .assist-code:focus { border-color: var(--cyan); }
+    .assist-status {
+      font-family: var(--f-mono); font-size: 11px; color: var(--amber);
+      min-height: 14px; margin-bottom: 6px; letter-spacing: 0.02em;
+    }
 
     /* ---------- bottom dock ---------- */
     .dock {
@@ -228,7 +256,31 @@
 
           <section id="m-story" class="view" hidden><div class="soon">✎ Story — a crônica escrita do seu personagem. Em breve.</div></section>
           <section id="m-trade" class="view" hidden><div class="soon">⇄ Trade — buscas e price-check com buyout. Em breve.</div></section>
-          <section id="m-assist" class="view" hidden><div class="soon">✦ Assistente — coaching da sua build (o que melhorar). Em breve.</div></section>
+          <section id="m-assist" class="view" hidden>
+            <div class="assist-bar">
+              <span id="assist-chip" class="assist-chip none">Detectando personagem…</span>
+              <button id="assist-toggle" class="btn assist-mini">trocar / colar código</button>
+            </div>
+            <div id="assist-override" class="assist-override" hidden>
+              <div class="cmd">
+                <span class="prompt">@</span>
+                <input id="assist-char" type="text" autocomplete="off" spellcheck="false"
+                       placeholder="Nome do personagem (sobrescreve a detecção)" />
+              </div>
+              <textarea id="assist-code" class="assist-code" spellcheck="false"
+                        placeholder="…ou cole um share code / link pobb.in da build"></textarea>
+            </div>
+            <div class="cmd">
+              <span class="prompt">&gt;</span>
+              <input id="assist-q" type="text" autocomplete="off" spellcheck="false"
+                     placeholder="O que melhorar na minha build? Uma pergunta de coaching…" />
+              <button id="assist-send" class="btn">Analisar</button>
+            </div>
+            <div id="assist-status" class="assist-status"></div>
+            <div id="assist-answer" class="answer placeholder">
+              <span class="hint">Coaching fundamentado na sua build real (Opus + engine do PoB). O primeiro run sobe o engine — leva alguns segundos.</span>
+            </div>
+          </section>
         </div>
       </div>
     </div>

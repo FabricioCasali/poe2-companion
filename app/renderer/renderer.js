@@ -18,6 +18,15 @@ const codexList = document.getElementById('codex-list');
 const codexAnswer = document.getElementById('codex-answer');
 const itemRead = document.getElementById('item-read');
 const itemText = document.getElementById('item-text');
+const assistChip = document.getElementById('assist-chip');
+const assistToggle = document.getElementById('assist-toggle');
+const assistOverride = document.getElementById('assist-override');
+const assistChar = document.getElementById('assist-char');
+const assistCode = document.getElementById('assist-code');
+const assistQ = document.getElementById('assist-q');
+const assistSend = document.getElementById('assist-send');
+const assistStatus = document.getElementById('assist-status');
+const assistAnswer = document.getElementById('assist-answer');
 
 const MODULES = ['lore', 'story', 'trade', 'assist', 'codex', 'item'];
 const TITLES = { lore: 'Lore', story: 'Story', trade: 'Trade', assist: 'Assistente', codex: 'Codex', item: 'Item Check' };
@@ -49,6 +58,7 @@ function refresh() {
   sendMsg({ type: 'context' });
   sendMsg({ type: 'state' });
   sendMsg({ type: 'timeline' });
+  if (openMod === 'assist') sendMsg({ type: 'assist-status' });
 }
 
 function sendMsg(obj) {
@@ -67,8 +77,13 @@ function handle(raw) {
     case 'context': renderContext(m); break;
     case 'state': characters = m.characters || []; if (openMod === 'codex') renderCodexList(); break;
     case 'timeline': renderTimeline(m.entries || []); break;
+    case 'assist-status': renderAssistStatus(m); break;
+    case 'status':
+      if (assistStatus) assistStatus.textContent = m.text || '';
+      break;
     case 'start':
       streaming = true; lockInput(true);
+      if (assistStatus) assistStatus.textContent = '';
       if (panelFrontier) panelFrontier.textContent = m.frontier ? `▸ ${m.frontier}` : '';
       if (streamTarget) { streamTarget.className = 'answer caret'; streamTarget.textContent = ''; }
       break;
@@ -77,10 +92,12 @@ function handle(raw) {
       break;
     case 'done':
       streaming = false; lockInput(false);
+      if (assistStatus) assistStatus.textContent = '';
       if (streamTarget) streamTarget.className = 'answer';
       break;
     case 'error':
       streaming = false; lockInput(false);
+      if (assistStatus) assistStatus.textContent = '';
       if (streamTarget) { streamTarget.className = 'answer error'; streamTarget.textContent = '⚠ ' + (m.message || 'erro'); }
       break;
   }
@@ -143,7 +160,48 @@ function askInto(target, question) {
   sendMsg({ type: 'ask', question, model });
 }
 
-function lockInput(locked) { q.disabled = locked; send.disabled = locked; }
+function lockInput(locked) {
+  q.disabled = locked; send.disabled = locked;
+  if (assistQ) assistQ.disabled = locked;
+  if (assistSend) assistSend.disabled = locked;
+}
+
+// ---- assist (coaching) ----
+function renderAssistStatus(m) {
+  if (!m.mcp) {
+    assistChip.className = 'assist-chip none';
+    assistChip.textContent = '⚠ engine do PoB não configurado (.mcp.json)';
+    return;
+  }
+  if (m.character) {
+    assistChip.className = 'assist-chip';
+    assistChip.textContent = `Analisando: ${m.character.name} · ${m.character.cls}`;
+  } else {
+    assistChip.className = 'assist-chip none';
+    assistChip.textContent = m.login
+      ? 'Personagem não detectado — cole um código ou digite o nome'
+      : 'Sem login GGG — cole um share code / link da build';
+  }
+}
+
+function askAssist() {
+  if (streaming) return;
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    assistAnswer.className = 'answer error';
+    assistAnswer.textContent = '⚠ serviço offline.';
+    return;
+  }
+  const question = assistQ.value.trim();
+  if (!question) return;
+  streamTarget = assistAnswer;
+  if (assistStatus) assistStatus.textContent = '▸ iniciando…';
+  const msg = { type: 'assist', question };
+  const code = assistCode.value.trim();
+  const character = assistChar.value.trim();
+  if (code) msg.code = code;
+  if (character) msg.character = character;
+  sendMsg(msg);
+}
 
 // ---- module navigation ----
 function openModule(mod) {
@@ -155,6 +213,7 @@ function openModule(mod) {
   hud.classList.add('panel-open');
   if (mod === 'lore') { sendMsg({ type: 'timeline' }); q.focus(); }
   else if (mod === 'codex') { sendMsg({ type: 'state' }); renderCodexList(); }
+  else if (mod === 'assist') { sendMsg({ type: 'assist-status' }); assistQ.focus(); }
 }
 
 function closePanel() {
@@ -185,6 +244,15 @@ q.addEventListener('keydown', (e) => {
 itemRead.addEventListener('click', () => {
   const t = (window.companion.clipboardRead() || '').trim();
   itemText.textContent = t || '(clipboard vazio — dê Ctrl-C num item no jogo e clique de novo)';
+});
+
+assistToggle.addEventListener('click', () => {
+  assistOverride.hidden = !assistOverride.hidden;
+  if (!assistOverride.hidden) assistChar.focus();
+});
+assistSend.addEventListener('click', askAssist);
+assistQ.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); askAssist(); }
 });
 
 document.addEventListener('keydown', (e) => {
