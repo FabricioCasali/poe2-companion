@@ -4,12 +4,15 @@ Itens para trabalhar depois (levantados no teste ao vivo de 2026-07-16).
 
 ## Novas features
 
-- [ ] **Click-through no overlay** — passar o clique do mouse pro programa **abaixo** do
-  overlay quando o clique **não** cai num objeto (painel/dock/faixa). Hoje o overlay
-  full-screen captura todo o input. Caminho técnico: Electron `win.setIgnoreMouseEvents(true,
-  { forward: true })` por padrão e desligar por região (sobre painel/dock/chip) via
-  `mouseover`/`mouseout` no renderer chamando um IPC que alterna `setIgnoreMouseEvents`.
-  Assim dá pra `Ctrl-C` num item / clicar no jogo **sem** F6.
+- [ ] **Crônica em Markdown legível (2026-07-18)** — hoje o `ChronicleStore` salva `.md`, mas o
+  corpo é prosa corrida com um comentário HTML de metadado por passagem. Melhorar a formatação
+  para leitura do player: títulos/capítulos legíveis (data por extenso ou "Capítulo N"), talvez
+  agrupar por sessão/ato, e **renderizar o markdown** no painel Story (hoje é texto puro). Opcional:
+  botão "abrir pasta da crônica" e export (juntar tudo num arquivo/PDF).
+
+- [x] **Click-through no overlay** — FEITO (2026-07-17). `setIgnoreMouseEvents(true,{forward:true})`
+  por padrão; o renderer captura só sobre `.win.open`/`#dock`/`#char-combo`/modal via `mousemove`.
+  Overlay também passou a **encaixar na janela do jogo** (segue tamanho/posição, com conversão DPI).
 
 - [ ] **Multi-painel / dashboard** — permitir abrir **mais de um módulo ao mesmo tempo**
   (ex.: Lore + Assist + Item lado a lado), funcionando como um dashboard, em vez de um
@@ -22,12 +25,12 @@ Itens para trabalhar depois (levantados no teste ao vivo de 2026-07-16).
   redimensiona. Investigar: se o `mousedown` na alça está pegando, se o `panelEl.style.width`
   no `mousemove` propaga pro frame/card, e z-index/pointer-events sobre a área do jogo.
 
-- [ ] **1/5 — chip ainda mostra "SkaraLee".** A detecção por log é furada (party member
-  também loga level-up). **Solução confirmada — usar a API da conta:**
-  1. `list_characters()` (token OAuth em cache) → lista real dos chars da conta.
-  2. Default inteligente = o char do log (level-up/morte) mais recente **que também está na
-     conta** — isso filtra SkaraLee (não é da conta) e outros party members.
-  3. Dropdown com os chars reais, pré-selecionado no default, lembrado.
+- [x] **1/5 — chip/char errado.** FEITO (2026-07-17). Combo global "Personagem" na faixa Agora,
+  populado pela **API oficial** (`GET /character/poe2`, token OAuth `pob` cacheado + auto-refresh) —
+  lista todos os chars da conta com nível/classe, inclusive um recém-criado nível 1. Mesclado com os
+  nomes do log; troca vale pro Assist E Story (recarrega na hora); opção "✎ Novo personagem" manual.
+  Parser de level-up/morte agora entende **PT-BR** ("chegou ao nível", "morreu") — o Chat Language do
+  jogo era PT mesmo com a UI em inglês.
 
   **Investigação de arquivo local — DESCARTADA (experimento 2026-07-16):** snapshot
   antes/depois de logar, inclusive **trocando** pra um char diferente (Losae), diff de

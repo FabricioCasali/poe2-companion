@@ -17,3 +17,7 @@ __pycache__/
 # Local overrides / artifacts
 appsettings.Development.json
 service/token.json
+*.bak
+
+# Editor local history
+.lh/
