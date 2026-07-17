@@ -3,304 +3,436 @@
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; connect-src ws://127.0.0.1:* http://127.0.0.1:*; style-src 'unsafe-inline'; script-src 'self';" />
+        content="default-src 'none'; connect-src ws://127.0.0.1:* http://127.0.0.1:*; style-src 'unsafe-inline'; script-src 'self'; font-src 'self';" />
   <title>Exile's Companion — HUD</title>
   <style>
+    /* Fontin — a fonte do Path of Exile (Jos Buivenga / exljbris), embutida localmente.
+       CSP fecha CDNs, então servimos os .woff de renderer/fonts/ via font-src 'self'. */
+    @font-face { font-family: 'Fontin'; src: url('fonts/Fontin-Regular.woff') format('woff'); font-weight: 400; font-style: normal; font-display: swap; }
+    @font-face { font-family: 'Fontin'; src: url('fonts/Fontin-Bold.woff') format('woff'); font-weight: 600 700; font-style: normal; font-display: swap; }
+    @font-face { font-family: 'Fontin'; src: url('fonts/Fontin-Italic.woff') format('woff'); font-weight: 400; font-style: italic; font-display: swap; }
+    @font-face { font-family: 'Fontin SmallCaps'; src: url('fonts/Fontin-SmallCaps.woff') format('woff'); font-weight: 400 700; font-style: normal; font-display: swap; }
+
     :root {
-      --void: #05090d;
-      --panel: rgba(7, 15, 21, 0.94);
-      --panel-2: rgba(10, 22, 30, 0.55);
-      --cyan: #3fe7ff;
-      --cyan-soft: rgba(63, 231, 255, 0.55);
-      --cyan-faint: rgba(63, 231, 255, 0.13);
-      --amber: #ffb64d;
-      --danger: #ff6f5a;
-      --ink: #d6eef5;
-      --ink-dim: #6f95a2;
-      --f-display: "Bahnschrift", "Segoe UI Semibold", system-ui, sans-serif;
-      --f-mono: "Consolas", "Cascadia Mono", ui-monospace, monospace;
-      --f-body: "Segoe UI", system-ui, sans-serif;
+      --void:        oklch(0.15 0.012 62);
+      --stone:       oklch(0.205 0.014 64);
+      --stone-2:     oklch(0.245 0.016 66);
+      --ink:         oklch(0.87 0.030 78);
+      --ink-dim:     oklch(0.62 0.022 72);
+      --border:      oklch(0.50 0.055 68);
+      --border-soft: oklch(0.42 0.045 66 / 0.55);
+      --gold:        oklch(0.80 0.115 82);
+      --gold-soft:   oklch(0.80 0.115 82 / 0.35);
+      --gold-faint:  oklch(0.80 0.115 82 / 0.10);
+
+      --r-unique: #af6025; --r-rare: #e6c84f; --r-magic: #8aa0ff; --r-gem: #24b7ad; --r-death: #d0473f;
+
+      --f-display: "Fontin SmallCaps", "Fontin", "Constantia", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      --f-body:    "Fontin", "Constantia", "Cambria", "Palatino Linotype", Georgia, serif;
+      --f-mono:    "Consolas", "Cascadia Mono", ui-monospace, monospace;
+
+      --bkt: 16px; --bkt-w: 2px;
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
     body { font-family: var(--f-body); color: var(--ink); user-select: none; }
 
     #hud { position: fixed; inset: 0; }
-    /* click-catcher: clicking the empty game area closes the panel/hub */
     #backdrop { position: absolute; inset: 0; background: transparent; }
-    #hud.panel-open #backdrop { background: rgba(3, 6, 9, 0.28); transition: background .18s ease; }
 
-    /* ---------- top context strip (AGORA) ---------- */
+    /* colchetes de canto dourados (filigrana PoE) */
+    .filigree {
+      background-image:
+        linear-gradient(var(--gold), var(--gold)), linear-gradient(var(--gold), var(--gold)),
+        linear-gradient(var(--gold), var(--gold)), linear-gradient(var(--gold), var(--gold)),
+        linear-gradient(var(--gold), var(--gold)), linear-gradient(var(--gold), var(--gold)),
+        linear-gradient(var(--gold), var(--gold)), linear-gradient(var(--gold), var(--gold));
+      background-repeat: no-repeat;
+      background-size:
+        var(--bkt) var(--bkt-w), var(--bkt-w) var(--bkt), var(--bkt) var(--bkt-w), var(--bkt-w) var(--bkt),
+        var(--bkt) var(--bkt-w), var(--bkt-w) var(--bkt), var(--bkt) var(--bkt-w), var(--bkt-w) var(--bkt);
+      background-position: left top, left top, right top, right top, left bottom, left bottom, right bottom, right bottom;
+    }
+
+    /* ===== faixa AGORA (banner de zona) ===== */
     .strip {
-      position: absolute; top: 0; left: 0; right: 0;
-      display: flex; align-items: center; gap: 12px;
-      padding: 7px 16px;
-      background: linear-gradient(180deg, rgba(6,12,17,0.92), rgba(6,12,17,0.62));
-      border-bottom: 1px solid var(--cyan-faint);
-      font-family: var(--f-mono); font-size: 12px;
+      position: absolute; top: 0; left: 0; right: 0; z-index: 2000;
+      display: flex; align-items: center; gap: 14px; padding: 9px 18px;
+      background: linear-gradient(180deg, oklch(0.14 0.015 58 / 0.94), oklch(0.14 0.015 58 / 0.55));
+      border-bottom: 1px solid var(--border-soft);
+      box-shadow: 0 1px 0 oklch(0.5 0.05 68 / 0.25), 0 8px 20px oklch(0 0 0 / 0.35);
+      font-size: 13px;
     }
     .strip-label {
-      color: var(--amber); letter-spacing: 0.22em; font-size: 10px;
-      border-left: 2px solid var(--amber); padding-left: 8px;
+      font-family: var(--f-display); font-weight: 600; font-size: 10px; letter-spacing: 0.26em;
+      color: var(--gold); text-transform: uppercase; padding-right: 12px; position: relative;
     }
-    .strip-loc { color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
-    .strip-chip { color: var(--danger); }
-    .strip-chars { color: var(--ink-dim); margin-right: auto; }
-    .strip-link { color: var(--ink-dim); letter-spacing: 0.16em; font-size: 10px; }
+    .strip-label::after { content: ""; position: absolute; right: 0; top: -3px; bottom: -3px; width: 1px; background: var(--border-soft); }
+    .strip-loc { font-family: var(--f-display); font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink); font-size: 13px; }
+    .strip-chip { color: var(--r-death); font-variant: small-caps; letter-spacing: 0.03em; }
+    .strip-chars { color: var(--ink-dim); font-style: italic; margin-right: auto; }
+    .strip-char-label { font-family: var(--f-display); font-weight: 600; font-size: 9px; letter-spacing: 0.2em; color: var(--ink-dim); text-transform: uppercase; }
+    .char-combo { font-family: var(--f-body); font-size: 12px; color: var(--gold); background: linear-gradient(180deg, oklch(0.22 0.015 64), oklch(0.16 0.013 62)); border: 1px solid var(--border-soft); padding: 3px 7px; max-width: 200px; cursor: pointer; outline: none; }
+    .char-combo:hover, .char-combo:focus { border-color: var(--gold-soft); }
+    .char-combo.hidden, .strip-char-label.hidden { display: none; }
+    .char-combo option { background: var(--stone); color: var(--ink); }
+    .char-new { font-family: var(--f-body); font-size: 12px; color: var(--ink); background: oklch(0.12 0.01 60 / 0.85); border: 1px solid var(--gold-soft); padding: 3px 8px; width: 180px; outline: none; user-select: text; }
+    .char-new::placeholder { color: var(--ink-dim); font-style: italic; }
+    .char-new.hidden { display: none; }
+    /* gema de conexão: acesa (dourada) = ligada ao serviço · opaca = offline */
+    .strip-link {
+      width: 14px; height: 14px; border-radius: 50%; flex: none; position: relative;
+      background: radial-gradient(circle at 36% 30%, oklch(0.48 0.02 70 / 0.9), oklch(0.18 0.01 60) 72%);
+      border: 1px solid var(--border-soft);
+      box-shadow: inset 0 1px 1px oklch(1 0 0 / 0.12), inset 0 -1px 2px oklch(0 0 0 / 0.6);
+    }
+    .strip-link::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, oklch(0.6 0.03 75 / 0.5), transparent 70%); }
+    .strip-link.on {
+      background: radial-gradient(circle at 35% 28%, oklch(0.93 0.12 90), oklch(0.72 0.13 80) 52%, oklch(0.42 0.09 66) 100%);
+      border-color: var(--gold-soft);
+      box-shadow: inset 0 1px 1px oklch(1 0 0 / 0.45), inset 0 -1px 2px oklch(0.3 0.05 60 / 0.6), 0 0 8px var(--gold-soft), 0 0 15px var(--gold-faint);
+    }
+    .strip-link.on::after { background: radial-gradient(circle at 40% 32%, oklch(1 0.02 95 / 0.85), transparent 60%); }
 
-    /* ---------- rising module panel ---------- */
-    .panel {
-      position: absolute; left: 50%; bottom: 66px;
-      width: min(760px, 92vw);
-      transform: translate(-50%, 16px); opacity: 0; pointer-events: none;
-      transition: transform .18s ease, opacity .18s ease;
-    }
-    #hud.panel-open .panel { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
-    .panel-frame {
-      padding: 1.4px;
-      background: linear-gradient(135deg, var(--cyan-soft), rgba(63,231,255,0.08) 45%, rgba(63,231,255,0.3));
-      clip-path: polygon(15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%, 0 15px);
-      filter: drop-shadow(0 8px 26px rgba(10, 90, 110, 0.5));
-    }
-    .panel-card {
-      position: relative; overflow: hidden;
-      background:
-        linear-gradient(var(--panel), var(--panel)),
-        repeating-linear-gradient(0deg, transparent 0 3px, rgba(63,231,255,0.03) 3px 4px);
-      clip-path: polygon(15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%, 0 15px);
-      padding: 12px 15px 14px;
-    }
-    .scan {
-      position: absolute; left: 8px; right: 8px; top: 6px; height: 2px;
-      background: linear-gradient(90deg, transparent, var(--cyan), transparent);
-      animation: sweep 4.2s ease-in-out infinite; pointer-events: none;
-    }
-    @keyframes sweep {
-      0%, 100% { transform: translateX(-30%) scaleX(.6); opacity: .25; }
-      50% { transform: translateX(30%) scaleX(1); opacity: .9; }
-    }
-    .panel-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; cursor: move; user-select: none; }
-    .panel-resize {
-      position: absolute; right: -2px; top: 34%; bottom: 34%; width: 9px; z-index: 6;
-      cursor: ew-resize; opacity: 0.45;
-      background: repeating-linear-gradient(0deg, var(--cyan-soft) 0 2px, transparent 2px 5px);
-    }
-    .panel-resize:hover { opacity: 1; }
-    .panel-title {
-      font-family: var(--f-display); font-weight: 600; font-size: 14px;
-      letter-spacing: 0.18em; text-transform: uppercase; color: var(--cyan);
-    }
-    #panel-frontier { font-family: var(--f-mono); font-size: 10px; color: var(--ink-dim); text-transform: uppercase; }
-    .panel-close {
-      margin-left: auto; background: transparent; border: 1px solid var(--cyan-faint);
-      color: var(--ink-dim); font-size: 12px; width: 22px; height: 22px; cursor: pointer;
-    }
-    .panel-close:hover { color: var(--cyan); border-color: var(--cyan-soft); }
-    .view[hidden] { display: none; }
+    /* ===== janelas flutuantes (movíveis · redimensionáveis · múltiplas) ===== */
+    .win { position: absolute; width: min(560px, 90vw); display: none; --content-h: 34vh; animation: win-in .16s ease; }
+    .win.open { display: block; }
+    @keyframes win-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
-    /* ---------- Lore: timeline + ask ---------- */
-    .timeline {
-      max-height: var(--content-h, 34vh); overflow-y: auto; padding: 2px 2px 2px 0; margin-bottom: 10px;
-      border-left: 2px solid var(--cyan-faint);
+    .win-frame {
+      position: relative; padding: 3px;
+      background: linear-gradient(180deg, oklch(0.34 0.03 66), oklch(0.22 0.02 62) 40%, oklch(0.16 0.015 60));
+      border: 1px solid var(--border);
+      box-shadow: 0 14px 46px oklch(0 0 0 / 0.7), inset 0 0 0 1px oklch(0 0 0 / 0.5);
     }
-    .tl-row { display: flex; gap: 9px; padding: 3px 0 3px 10px; font-size: 13px; }
-    .tl-ico { width: 16px; text-align: center; flex: none; }
-    .tl-ico.act { color: var(--cyan); }
-    .tl-ico.endgame { color: var(--amber); }
-    .tl-ico.death { color: var(--danger); }
-    .tl-ico.beat { color: var(--ink-dim); }
-    .tl-ico.level { color: var(--cyan); }
-    .tl-text { color: var(--ink); }
-    .tl-row.beat .tl-text { color: var(--ink-dim); font-style: italic; }
-    .tl-loc { margin-left: auto; color: var(--ink-dim); font-family: var(--f-mono); font-size: 10px; white-space: nowrap; }
+    .win.front .win-frame { box-shadow: 0 18px 54px oklch(0 0 0 / 0.78), inset 0 0 0 1px oklch(0 0 0 / 0.5), 0 0 0 1px var(--gold-soft); }
+    .win-card {
+      position: relative; padding: 14px 16px 15px;
+      background: linear-gradient(180deg, oklch(0.21 0.014 64), oklch(0.175 0.013 62));
+      border: 1px solid oklch(0 0 0 / 0.5);
+      box-shadow: inset 0 1px 0 oklch(0.4 0.04 66 / 0.35), inset 0 0 40px oklch(0 0 0 / 0.45);
+    }
+    .win-card::before {
+      content: ""; position: absolute; inset: 6px; pointer-events: none;
+      background-image:
+        linear-gradient(var(--gold-soft), var(--gold-soft)), linear-gradient(var(--gold-soft), var(--gold-soft)),
+        linear-gradient(var(--gold-soft), var(--gold-soft)), linear-gradient(var(--gold-soft), var(--gold-soft)),
+        linear-gradient(var(--gold-soft), var(--gold-soft)), linear-gradient(var(--gold-soft), var(--gold-soft)),
+        linear-gradient(var(--gold-soft), var(--gold-soft)), linear-gradient(var(--gold-soft), var(--gold-soft));
+      background-repeat: no-repeat;
+      background-size: 14px 1px,1px 14px, 14px 1px,1px 14px, 14px 1px,1px 14px, 14px 1px,1px 14px;
+      background-position: left top,left top, right top,right top, left bottom,left bottom, right bottom,right bottom;
+    }
+    .win-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; cursor: move; padding-bottom: 10px; position: relative; }
+    .win-head::after {
+      content: "◆"; position: absolute; left: 0; right: 0; bottom: 0; text-align: center; color: var(--gold); font-size: 8px; line-height: 1;
+      background: linear-gradient(90deg, transparent, var(--border-soft) 20%, var(--border-soft) 80%, transparent);
+      background-size: 100% 1px; background-position: center 3px; background-repeat: no-repeat;
+    }
+    .win-title { font-family: var(--f-display); font-weight: 700; font-size: 15px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold); text-shadow: 0 1px 0 oklch(0 0 0 / 0.6), 0 0 14px var(--gold-faint); }
+    .win-frontier { font-family: var(--f-mono); font-size: 10px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.08em; }
+    .win-close {
+      margin-left: auto; background: linear-gradient(180deg, oklch(0.28 0.02 64), oklch(0.2 0.015 62));
+      border: 1px solid var(--border-soft); color: var(--ink-dim); font-size: 12px; width: 24px; height: 24px; cursor: pointer; border-radius: 2px; line-height: 1;
+    }
+    .win-close:hover { color: var(--gold); border-color: var(--gold-soft); }
+    .win-resize {
+      position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; z-index: 6; cursor: nwse-resize; opacity: 0.55;
+      background: linear-gradient(135deg, transparent 52%, var(--gold-soft) 52% 60%, transparent 60% 72%, var(--gold-soft) 72% 80%, transparent 80%);
+    }
+    .win-resize:hover { opacity: 1; }
+    .win-body { max-height: var(--content-h); overflow-y: auto; overflow-x: hidden; padding-right: 4px; }
 
+    /* ===== timeline narrativa da Lore ===== */
+    .lore-timeline { position: relative; padding-left: 22px; margin-bottom: 13px; }
+    .lore-timeline::before { content: ""; position: absolute; left: 9px; top: 8px; bottom: 8px; width: 1px; background: linear-gradient(180deg, var(--gold-soft), var(--border-soft) 70%, transparent); }
+    .lore-act { font-family: var(--f-display); font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em; font-size: 11px; color: var(--gold); margin: 15px 0 9px; opacity: 0.9; }
+    .lore-act:first-child { margin-top: 0; }
+    .lore-beat { position: relative; margin-bottom: 13px; }
+    .lore-node { position: absolute; left: -18px; top: 4px; width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--gold), oklch(0.5 0.09 66) 75%); border: 1px solid var(--gold-soft); box-shadow: 0 0 8px var(--gold-faint); }
+    .lore-title { font-family: var(--f-body); font-size: 15px; font-weight: 600; color: var(--ink); }
+    .lore-desc { font-size: 14px; color: var(--ink-dim); line-height: 1.45; margin-top: 2px; }
+    .lore-meta { font-family: var(--f-mono); font-size: 10px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.06em; margin-top: 4px; opacity: 0.75; }
+    .lore-frontier { position: relative; display: flex; align-items: flex-start; color: var(--ink-dim); font-style: italic; font-size: 13px; padding-top: 2px; margin-bottom: 6px; }
+    .lore-node.now { background: transparent; border: 1px dashed var(--gold-soft); box-shadow: none; top: 3px; animation: node-pulse 2.4s ease-in-out infinite; }
+    @keyframes node-pulse { 0%,100% { box-shadow: 0 0 0 transparent; } 50% { box-shadow: 0 0 10px var(--gold-soft); } }
+    .lore-empty { color: var(--ink-dim); font-style: italic; font-size: 13px; padding: 4px 0 0 22px; }
+
+    /* ===== campo de comando + botões ===== */
     .cmd {
-      display: flex; align-items: center; gap: 8px; padding: 7px 10px; margin-bottom: 9px;
-      background: rgba(0,0,0,0.32); border: 1px solid rgba(63,231,255,0.22);
+      display: flex; align-items: center; gap: 9px; padding: 9px 12px; margin-bottom: 11px;
+      background: linear-gradient(180deg, oklch(0.13 0.012 60), oklch(0.16 0.013 62));
+      border: 1px solid var(--border-soft); box-shadow: inset 0 2px 6px oklch(0 0 0 / 0.5);
     }
-    .cmd:focus-within { border-color: var(--cyan); }
-    .prompt { font-family: var(--f-mono); color: var(--cyan); }
-    #q { flex: 1; background: transparent; border: none; outline: none; color: var(--ink); font: inherit; font-size: 14px; user-select: text; }
-    #q::placeholder { color: var(--ink-dim); }
+    .cmd:focus-within { border-color: var(--gold-soft); box-shadow: inset 0 2px 6px oklch(0 0 0 / 0.5), 0 0 0 1px var(--gold-faint); }
+    .prompt { font-family: var(--f-display); color: var(--gold); font-size: 14px; }
+    .cmd input { flex: 1; background: transparent; border: none; outline: none; color: var(--ink); font: inherit; font-size: 15px; user-select: text; }
+    .cmd input::placeholder { color: var(--ink-dim); font-style: italic; }
+
     .btn, #send {
-      background: transparent; color: var(--cyan); border: 1px solid var(--cyan-soft);
-      font-family: var(--f-display); font-weight: 600; font-size: 11px; letter-spacing: 0.14em;
-      text-transform: uppercase; padding: 6px 13px; cursor: pointer;
+      font-family: var(--f-display); font-weight: 600; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; padding: 7px 15px; cursor: pointer; color: var(--gold);
+      background: linear-gradient(180deg, oklch(0.30 0.025 66), oklch(0.20 0.018 62)); border: 1px solid var(--border); box-shadow: inset 0 1px 0 oklch(0.5 0.05 68 / 0.3);
     }
-    .btn:hover, #send:hover:not(:disabled) { background: var(--cyan); color: #04222b; }
-    #send:disabled { opacity: 0.4; cursor: default; }
+    .btn:hover:not(:disabled), #send:hover:not(:disabled) { background: linear-gradient(180deg, oklch(0.40 0.06 74), oklch(0.30 0.05 70)); color: oklch(0.14 0.02 60); border-color: var(--gold); }
+    .btn:disabled, #send:disabled { opacity: 0.4; cursor: default; }
 
     .answer {
-      padding: 9px 12px; border-left: 2px solid var(--cyan-soft); background: rgba(0,0,0,0.22);
-      min-height: 46px; max-height: var(--content-h, 30vh); overflow-y: auto; font-size: 14px; line-height: 1.55;
-      white-space: pre-wrap; user-select: text; color: var(--ink);
+      padding: 11px 14px; border: 1px solid var(--border-soft); border-left: 2px solid var(--gold-soft);
+      background: oklch(0.12 0.01 60 / 0.6); min-height: 48px; font-size: 15px; line-height: 1.6; white-space: pre-wrap; user-select: text; color: var(--ink);
     }
-    .answer.placeholder, .hint { color: var(--ink-dim); font-size: 12.5px; }
-    .answer.error { color: var(--danger); border-left-color: var(--danger); }
-    .caret::after { content: "▋"; color: var(--cyan); animation: blink 1s steps(2,start) infinite; }
+    .answer.placeholder { color: var(--ink-dim); }
+    .answer.caret::after { content: "▋"; color: var(--gold); margin-left: 1px; animation: blink 1s steps(2, start) infinite; }
     @keyframes blink { to { visibility: hidden; } }
-    ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-thumb { background: var(--cyan-faint); }
+    .answer.error { color: var(--r-death); border-left-color: var(--r-death); }
+    .hint { color: var(--ink-dim); font-size: 13px; font-style: italic; }
+    ::-webkit-scrollbar { width: 7px; } ::-webkit-scrollbar-thumb { background: var(--border-soft); border-radius: 3px; }
 
-    /* ---------- Codex ---------- */
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 22vh; overflow-y: auto; margin-bottom: 10px; }
-    .chip {
-      background: rgba(63,231,255,0.06); border: 1px solid var(--cyan-faint); color: var(--ink);
-      font-size: 12.5px; padding: 4px 9px; cursor: pointer;
-    }
-    .chip:hover, .chip.active { border-color: var(--cyan); color: var(--cyan); }
+    /* ===== Codex ===== */
+    .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+    .chip { font-family: var(--f-body); font-size: 14px; padding: 5px 11px; cursor: pointer; color: var(--ink); background: linear-gradient(180deg, oklch(0.22 0.015 64), oklch(0.17 0.013 62)); border: 1px solid var(--border-soft); }
+    .chip:hover, .chip.active { border-color: var(--gold); color: var(--gold); }
 
-    /* ---------- Item ---------- */
+    /* ===== Item (tooltip) ===== */
     .item-text {
-      margin: 10px 0 6px; padding: 9px 11px; background: rgba(0,0,0,0.3); border-left: 2px solid var(--cyan-faint);
-      font-family: var(--f-mono); font-size: 12px; color: var(--ink); white-space: pre-wrap; max-height: var(--content-h, 34vh); overflow-y: auto;
+      margin: 12px 0 8px; padding: 12px 14px; font-family: var(--f-body); font-size: 14px; line-height: 1.5;
+      color: var(--ink); white-space: pre-wrap; text-align: center;
+      background: linear-gradient(180deg, oklch(0.11 0.01 60), oklch(0.14 0.012 60)); border: 1px solid var(--border);
     }
-    .soon {
-      padding: 26px 14px; text-align: center; color: var(--ink-dim);
-      font-family: var(--f-display); letter-spacing: 0.08em; font-size: 15px;
-    }
-    .btn:disabled { opacity: 0.4; cursor: default; }
+    .soon { padding: 30px 14px; text-align: center; color: var(--ink-dim); font-family: var(--f-display); letter-spacing: 0.08em; font-size: 16px; font-variant: small-caps; }
 
-    /* ---------- Assist (coaching) ---------- */
-    .assist-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
-    .assist-chip {
-      font-family: var(--f-mono); font-size: 12.5px; color: var(--cyan);
-      border-left: 2px solid var(--cyan-soft); padding-left: 8px;
-    }
-    .assist-chip.none { color: var(--ink-dim); border-left-color: var(--cyan-faint); }
-    .assist-actions { margin-left: auto; display: flex; gap: 6px; }
-    .assist-mini { font-size: 9.5px; padding: 4px 9px; letter-spacing: 0.1em; }
-    .assist-override { margin-bottom: 9px; }
-    #assist-char, #assist-q {
-      flex: 1; background: transparent; border: none; outline: none;
-      color: var(--ink); font: inherit; font-size: 14px; user-select: text;
-    }
-    #assist-char::placeholder, #assist-q::placeholder { color: var(--ink-dim); }
+    /* ===== Story: crônica ao vivo ===== */
+    .story-chip { font-family: var(--f-body); font-size: 13px; color: var(--gold); border-left: 2px solid var(--gold-soft); padding-left: 10px; margin-bottom: 11px; }
+    .story-chip.none { color: var(--ink-dim); border-left-color: var(--border-soft); font-style: italic; }
+    .story-prose { display: flex; flex-direction: column; gap: 14px; }
+    .story-passage { font-family: var(--f-body); font-size: 15.5px; line-height: 1.62; color: var(--ink); white-space: pre-wrap; user-select: text; }
+    .story-passage + .story-passage { border-top: 1px solid var(--border-soft); padding-top: 13px; }
+    .story-passage.caret::after { content: "▋"; color: var(--gold); margin-left: 1px; animation: blink 1s steps(2, start) infinite; }
+    .story-text { display: block; }
+    .story-meta { display: block; font-family: var(--f-mono); font-size: 10px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; opacity: 0.7; }
+    .story-empty { color: var(--ink-dim); font-style: italic; font-size: 13px; padding: 6px 0; }
+
+    /* ===== modal de escolha de tom (global) ===== */
+    .tone-modal { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; background: oklch(0.10 0.01 60 / 0.72); }
+    .tone-modal[hidden] { display: none; }
+    .tone-card { width: min(600px, 94vw); }
+    .tone-card .win-card { max-height: 86vh; overflow-y: auto; }
+    .tone-intro { font-size: 14px; color: var(--ink-dim); line-height: 1.5; margin: 4px 0 10px; }
+    #tone-char { color: var(--gold); font-weight: 600; }
+    .onb-label { font-family: var(--f-display); font-weight: 700; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); margin: 15px 0 8px; opacity: 0.9; }
+    .bg-opts, .tone-opts { display: flex; flex-direction: column; gap: 8px; }
+    .bg-opt, .tone-opt { text-align: left; cursor: pointer; padding: 10px 13px; color: var(--ink); background: linear-gradient(180deg, oklch(0.22 0.015 64), oklch(0.17 0.013 62)); border: 1px solid var(--border-soft); }
+    .bg-opt:hover, .tone-opt:hover { border-color: var(--gold); }
+    .bg-opt.sel, .tone-opt.sel { border-color: var(--gold); box-shadow: inset 0 0 12px var(--gold-faint); }
+    .bg-name, .tone-name { font-family: var(--f-display); font-weight: 700; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); }
+    .bg-desc, .tone-ex { display: block; margin-top: 4px; font-size: 13px; color: var(--ink-dim); font-style: italic; line-height: 1.4; }
+    .onb-custom { width: 100%; min-height: 42px; margin-top: 8px; padding: 9px 11px; resize: vertical; background: oklch(0.12 0.01 60 / 0.7); border: 1px solid var(--border-soft); color: var(--ink); font-family: var(--f-body); font-size: 13.5px; outline: none; user-select: text; }
+    .onb-custom:focus { border-color: var(--gold-soft); }
+    .onb-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
+
+    /* ===== Assist ===== */
+    .assist-bar { display: flex; align-items: center; gap: 9px; margin-bottom: 11px; }
+    .assist-chip { font-family: var(--f-body); font-size: 14px; color: var(--gold); border-left: 2px solid var(--gold-soft); padding-left: 10px; }
+    .assist-chip.none { color: var(--ink-dim); border-left-color: var(--border-soft); }
+    .assist-combo { font-family: var(--f-body); font-size: 13px; color: var(--ink); background: linear-gradient(180deg, oklch(0.22 0.015 64), oklch(0.17 0.013 62)); border: 1px solid var(--border-soft); padding: 4px 8px; max-width: 210px; cursor: pointer; outline: none; }
+    .assist-combo:hover, .assist-combo:focus { border-color: var(--gold-soft); }
+    .assist-combo.hidden { display: none; }
+    .assist-combo option { background: var(--stone); color: var(--ink); }
+    .assist-actions { margin-left: auto; display: flex; gap: 7px; }
+    .assist-mini { font-size: 9.5px; padding: 5px 10px; letter-spacing: 0.08em; }
+    .assist-override { margin-bottom: 10px; }
     .assist-code {
-      width: 100%; min-height: 44px; margin-top: 7px; padding: 7px 10px; resize: vertical;
-      background: rgba(0,0,0,0.32); border: 1px solid rgba(63,231,255,0.22);
+      width: 100%; min-height: 46px; margin-top: 8px; padding: 9px 11px; resize: vertical;
+      background: oklch(0.12 0.01 60 / 0.7); border: 1px solid var(--border-soft);
       color: var(--ink); font-family: var(--f-mono); font-size: 12px; outline: none; user-select: text;
     }
-    .assist-code:focus { border-color: var(--cyan); }
-    .assist-status {
-      font-family: var(--f-mono); font-size: 11px; color: var(--amber);
-      min-height: 14px; margin-bottom: 6px; letter-spacing: 0.02em;
-    }
+    .assist-code:focus { border-color: var(--gold-soft); }
+    .assist-status { font-family: var(--f-display); font-weight: 600; font-size: 11px; color: var(--gold); min-height: 0; margin-bottom: 8px; letter-spacing: 0.08em; text-transform: uppercase; }
+    .assist-status:empty { display: none; margin: 0; }
 
-    /* ---------- bottom dock ---------- */
+    /* lista de etapas ao vivo (uma por ferramenta do MCP) */
+    .activity { display: flex; flex-direction: column; gap: 6px; margin-bottom: 11px; }
+    .activity:empty { display: none; }
+    .act-step { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-dim); opacity: 0; animation: step-in .22s ease forwards; }
+    @keyframes step-in { from { opacity: 0; transform: translateX(-5px); } to { opacity: 1; transform: none; } }
+    .act-mark { width: 14px; height: 14px; flex: none; position: relative; border-radius: 50%; }
+    .act-step.run .act-mark { border: 2px solid var(--gold-faint); border-top-color: var(--gold); animation: spin .7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .act-step.done .act-mark::after { content: "✓"; position: absolute; inset: 0; text-align: center; line-height: 14px; font-size: 11px; color: var(--gold); }
+    .act-name { font-family: var(--f-mono); font-size: 12px; letter-spacing: 0.02em; }
+    .act-step.run .act-name { color: var(--gold); }
+    .act-summary { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-dim); font-style: italic; }
+    .act-summary::before { content: "◆"; color: var(--gold); font-size: 8px; font-style: normal; }
+
+    /* ===== dock (fileira de slots) ===== */
     .dock {
-      position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
-      display: flex; gap: 6px; padding: 7px 9px;
-      background: linear-gradient(180deg, rgba(8,16,22,0.72), rgba(8,16,22,0.92));
-      border: 1px solid var(--cyan-faint);
-      clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
-      box-shadow: 0 6px 22px rgba(0,0,0,0.5);
+      position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 2000;
+      display: flex; gap: 4px; padding: 8px 12px;
+      background: linear-gradient(180deg, oklch(0.20 0.014 64), oklch(0.13 0.012 60)); border: 1px solid var(--border);
+      box-shadow: 0 8px 26px oklch(0 0 0 / 0.6), inset 0 1px 0 oklch(0.5 0.05 68 / 0.25);
     }
     .dock-btn {
-      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
       background: transparent; border: 1px solid transparent; color: var(--ink-dim);
-      font-family: var(--f-display); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase;
-      padding: 6px 12px; cursor: pointer; min-width: 62px;
+      font-family: var(--f-display); font-weight: 500; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; padding: 8px 14px; cursor: pointer; min-width: 66px;
     }
-    .dock-btn .ico { font-size: 17px; line-height: 1; color: var(--ink-dim); }
+    .dock-btn .ico { font-size: 18px; line-height: 1; color: var(--ink-dim); }
     .dock-btn:hover { color: var(--ink); }
-    .dock-btn:hover .ico { color: var(--cyan); }
-    .dock-btn.active { border-color: var(--cyan-soft); color: var(--cyan); background: rgba(63,231,255,0.06); }
-    .dock-btn.active .ico { color: var(--cyan); text-shadow: 0 0 8px var(--cyan-soft); }
+    .dock-btn:hover .ico { color: var(--gold); }
+    .dock-btn.active { color: var(--gold); background: linear-gradient(180deg, oklch(0.26 0.03 70 / 0.6), oklch(0.16 0.02 62 / 0.3)); border-color: var(--gold-soft); box-shadow: inset 0 0 12px var(--gold-faint), 0 1px 0 oklch(0 0 0 / 0.4); }
+    .dock-btn.active .ico { color: var(--gold); text-shadow: 0 0 10px var(--gold-soft); }
 
-    @media (prefers-reduced-motion: reduce) { .scan, .caret::after, .panel { animation: none; transition: none; } }
+    @media (prefers-reduced-motion: reduce) { .win, .act-step { animation: none; } .caret::after, .lore-node.now { animation: none; } }
   </style>
 </head>
 <body>
   <div id="hud">
     <div id="backdrop"></div>
 
-    <div id="context-strip" class="strip">
-      <span class="strip-label">AGORA</span>
+    <div id="context-strip" class="strip filigree">
+      <span class="strip-label">Agora</span>
+      <span class="strip-char-label">Personagem</span>
+      <select id="char-combo" class="char-combo hidden" title="Personagem atual (vale para todo o app)"></select>
+      <input id="char-new" class="char-new hidden" type="text" spellcheck="false" placeholder="nome do char novo… (Enter)" />
       <span id="ctx-loc" class="strip-loc">conectando…</span>
       <span id="ctx-deaths" class="strip-chip"></span>
       <span id="ctx-chars" class="strip-chars"></span>
-      <span id="link" class="strip-link">LINK ○</span>
+      <span id="link" class="strip-link" title="Serviço offline"></span>
     </div>
 
-    <div class="panel">
-      <div class="panel-frame">
-        <div class="panel-card">
-          <div class="scan"></div>
-          <header class="panel-head">
-            <span id="panel-title" class="panel-title">Lore</span>
-            <span id="panel-frontier"></span>
-            <button id="panel-close" class="panel-close" title="Fechar (Esc)">✕</button>
-          </header>
-
-          <section id="m-lore" class="view">
-            <div id="timeline" class="timeline"></div>
-            <div class="cmd">
-              <span class="prompt">&gt;</span>
-              <input id="q" type="text" autocomplete="off" spellcheck="false"
-                     placeholder="Pergunte sobre a história, um personagem, um evento…" />
-              <button id="send">Perguntar</button>
-            </div>
-            <div id="lore-answer" class="answer placeholder">
-              <span class="hint">Respostas travadas no seu ponto de progresso — sem spoiler além de onde você chegou.</span>
-            </div>
-          </section>
-
-          <section id="m-codex" class="view" hidden>
-            <div id="codex-list" class="chips"></div>
-            <div id="codex-answer" class="answer placeholder">
-              <span class="hint">Clique num personagem para um dossiê sem spoiler.</span>
-            </div>
-          </section>
-
-          <section id="m-item" class="view" hidden>
-            <button id="item-read" class="btn">Ler item do clipboard</button>
-            <span class="hint">  (dê Ctrl-C num item no jogo primeiro)</span>
-            <pre id="item-text" class="item-text">—</pre>
-            <div class="hint">Avaliação (é upgrade? preço no trade?) chega quando o módulo Trade entrar.</div>
-          </section>
-
-          <section id="m-story" class="view" hidden><div class="soon">✎ Story — a crônica escrita do seu personagem. Em breve.</div></section>
-          <section id="m-trade" class="view" hidden><div class="soon">⇄ Trade — buscas e price-check com buyout. Em breve.</div></section>
-          <section id="m-assist" class="view" hidden>
-            <div class="assist-bar">
-              <span id="assist-chip" class="assist-chip none">Detectando personagem…</span>
-              <span class="assist-actions">
-                <button id="assist-toggle" class="btn assist-mini">trocar / colar código</button>
-                <button id="assist-reset" class="btn assist-mini" title="Reimportar a build e reanalisar do zero (ignora a memória do char)">↺ do zero</button>
-              </span>
-            </div>
-            <div id="assist-override" class="assist-override" hidden>
+    <div id="windows">
+      <!-- LORE -->
+      <section class="win" id="win-lore" data-mod="lore">
+        <div class="win-frame filigree">
+          <div class="win-card">
+            <header class="win-head"><span class="win-title">Lore</span><span class="win-frontier" id="lore-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
+            <div class="win-body">
+              <div id="timeline" class="lore-timeline"></div>
               <div class="cmd">
-                <span class="prompt">@</span>
-                <input id="assist-char" type="text" autocomplete="off" spellcheck="false"
-                       placeholder="Nome do personagem (sobrescreve a detecção)" />
+                <span class="prompt">❦</span>
+                <input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Pergunte sobre a história, um personagem, um evento…" />
+                <button id="send">Perguntar</button>
               </div>
-              <textarea id="assist-code" class="assist-code" spellcheck="false"
-                        placeholder="…ou cole um share code / link pobb.in da build"></textarea>
+              <div id="lore-answer" class="answer placeholder"><span class="hint">Pergunte sobre um personagem, um evento ou um mistério que você já encontrou. As respostas ficam travadas no seu ponto de progresso — nada além da névoa.</span></div>
             </div>
-            <div class="cmd">
-              <span class="prompt">&gt;</span>
-              <input id="assist-q" type="text" autocomplete="off" spellcheck="false"
-                     placeholder="O que melhorar na minha build? Uma pergunta de coaching…" />
-              <button id="assist-send" class="btn">Analisar</button>
-            </div>
-            <div id="assist-status" class="assist-status"></div>
-            <div id="assist-answer" class="answer placeholder">
-              <span class="hint">Coaching fundamentado na sua build real (Opus + engine do PoB). O primeiro run sobe o engine — leva alguns segundos.</span>
-            </div>
-          </section>
+          </div>
+          <span class="win-resize" title="Redimensionar"></span>
         </div>
-      </div>
-      <div id="panel-resize" class="panel-resize" title="Redimensionar"></div>
+      </section>
+
+      <!-- ASSIST -->
+      <section class="win" id="win-assist" data-mod="assist">
+        <div class="win-frame filigree">
+          <div class="win-card">
+            <header class="win-head"><span class="win-title">Assistente</span><span class="win-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
+            <div class="win-body">
+              <div class="assist-bar">
+                <span id="assist-chip" class="assist-chip none">Detectando personagem…</span>
+                <span class="assist-actions">
+                  <button id="assist-toggle" class="btn assist-mini">trocar / colar código</button>
+                  <button id="assist-reset" class="btn assist-mini" title="Reimportar a build e reanalisar do zero (ignora a memória do char)">↺ do zero</button>
+                </span>
+              </div>
+              <div id="assist-override" class="assist-override" hidden>
+                <div class="cmd">
+                  <span class="prompt">@</span>
+                  <input id="assist-char" type="text" autocomplete="off" spellcheck="false" placeholder="Nome do personagem (sobrescreve a detecção)" />
+                </div>
+                <textarea id="assist-code" class="assist-code" spellcheck="false" placeholder="…ou cole um share code / link pobb.in da build"></textarea>
+              </div>
+              <div class="cmd">
+                <span class="prompt">❦</span>
+                <input id="assist-q" type="text" autocomplete="off" spellcheck="false" placeholder="O que melhorar na minha build? Uma pergunta de coaching…" />
+                <button id="assist-send" class="btn">Analisar</button>
+              </div>
+              <div id="assist-status" class="assist-status"></div>
+              <div id="assist-activity" class="activity"></div>
+              <div id="assist-answer" class="answer placeholder"><span class="hint">Coaching fundamentado na sua build real (Opus + engine do PoB). O primeiro run sobe o engine — leva alguns segundos.</span></div>
+            </div>
+          </div>
+          <span class="win-resize" title="Redimensionar"></span>
+        </div>
+      </section>
+
+      <!-- CODEX -->
+      <section class="win" id="win-codex" data-mod="codex">
+        <div class="win-frame filigree">
+          <div class="win-card">
+            <header class="win-head"><span class="win-title">Codex</span><span class="win-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
+            <div class="win-body">
+              <div id="codex-list" class="chips"></div>
+              <div id="codex-answer" class="answer placeholder"><span class="hint">Clique num personagem para um dossiê sem spoiler.</span></div>
+            </div>
+          </div>
+          <span class="win-resize" title="Redimensionar"></span>
+        </div>
+      </section>
+
+      <!-- ITEM -->
+      <section class="win" id="win-item" data-mod="item">
+        <div class="win-frame filigree">
+          <div class="win-card">
+            <header class="win-head"><span class="win-title">Item Check</span><span class="win-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
+            <div class="win-body">
+              <button id="item-read" class="btn">Ler item do clipboard</button>
+              <span class="hint">  (dê Ctrl-C num item no jogo primeiro)</span>
+              <pre id="item-text" class="item-text">—</pre>
+              <div class="hint">Avaliação (é upgrade? preço no trade?) chega quando o módulo Trade entrar.</div>
+            </div>
+          </div>
+          <span class="win-resize" title="Redimensionar"></span>
+        </div>
+      </section>
+
+      <!-- STORY -->
+      <section class="win" id="win-story" data-mod="story">
+        <div class="win-frame filigree">
+          <div class="win-card">
+            <header class="win-head"><span class="win-title">Story</span><span class="win-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
+            <div class="win-body" id="story-body">
+              <div id="story-chip" class="story-chip none">Aguardando o primeiro personagem…</div>
+              <div id="story-prose" class="story-prose"></div>
+              <div id="story-empty" class="story-empty">A crônica do seu personagem será escrita aqui, conforme você joga.</div>
+            </div>
+          </div>
+          <span class="win-resize" title="Redimensionar"></span>
+        </div>
+      </section>
+
+      <!-- TRADE -->
+      <section class="win" id="win-trade" data-mod="trade">
+        <div class="win-frame filigree">
+          <div class="win-card">
+            <header class="win-head"><span class="win-title">Trade</span><span class="win-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
+            <div class="win-body"><div class="soon">⚖ Trade — buscas e price-check com buyout. Em breve.</div></div>
+          </div>
+          <span class="win-resize" title="Redimensionar"></span>
+        </div>
+      </section>
     </div>
 
     <div id="dock" class="dock">
-      <button class="dock-btn" data-mod="lore"><span class="ico">◈</span>Lore</button>
+      <button class="dock-btn" data-mod="lore"><span class="ico">❦</span>Lore</button>
       <button class="dock-btn" data-mod="story"><span class="ico">✎</span>Story</button>
-      <button class="dock-btn" data-mod="trade"><span class="ico">⇄</span>Trade</button>
+      <button class="dock-btn" data-mod="trade"><span class="ico">⚖</span>Trade</button>
       <button class="dock-btn" data-mod="assist"><span class="ico">✦</span>Assist</button>
-      <button class="dock-btn" data-mod="codex"><span class="ico">▤</span>Codex</button>
-      <button class="dock-btn" data-mod="item"><span class="ico">⧉</span>Item</button>
+      <button class="dock-btn" data-mod="codex"><span class="ico">❧</span>Codex</button>
+      <button class="dock-btn" data-mod="item"><span class="ico">⬡</span>Item</button>
+    </div>
+
+    <!-- modal de escolha de tom da crônica (aparece na 1ª detecção de um char novo) -->
+    <div id="tone-modal" class="tone-modal" hidden>
+      <div class="tone-card win-frame filigree">
+        <div class="win-card">
+          <header class="win-head"><span class="win-title">Nova Crônica</span></header>
+          <p class="tone-intro">Um novo herói surge: <span id="tone-char">—</span>. Defina quem ele é e como sua saga será contada — vale para este personagem até o fim.</p>
+          <div class="onb-label">Origem</div>
+          <div id="bg-opts" class="bg-opts"></div>
+          <textarea id="bg-custom" class="onb-custom" spellcheck="false" placeholder="…ou escreva a origem do seu personagem"></textarea>
+          <div class="onb-label">Tom da narrativa</div>
+          <div id="tone-opts" class="tone-opts"></div>
+          <div class="onb-actions"><button id="onb-start" class="btn" disabled>Começar a crônica</button></div>
+        </div>
+      </div>
     </div>
   </div>
   <script src="renderer.js"></script>

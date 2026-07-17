@@ -59,19 +59,32 @@ function startService() {
 // foreground app — so it doesn't float over other apps (browser, calls) when you alt-tab.
 // A single long-lived PowerShell loop reports the foreground process name every ~600ms.
 let lastKeepTop = null;
+let lastRectKey = null;
 function startForegroundWatch() {
+  // One long-lived PowerShell loop reports, every ~600ms: the foreground process name (for the
+  // always-on-top logic) AND the Path of Exile window rectangle (so we can fit the overlay to the
+  // game window instead of the whole desktop). Line format: "<procName>|left,top,right,bottom".
   const ps = [
     'Add-Type @"',
     'using System; using System.Runtime.InteropServices;',
     'public class FGWin {',
     '  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();',
     '  [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h, out int pid);',
+    '  [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static extern bool GetWindowRect(IntPtr h, out RECT r);',
+    '  public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }',
     '}',
     '"@',
     'while ($true) {',
     '  $h = [FGWin]::GetForegroundWindow(); $p = 0',
     '  [void][FGWin]::GetWindowThreadProcessId($h, [ref]$p)',
-    '  try { (Get-Process -Id $p -ErrorAction Stop).ProcessName } catch { "" }',
+    '  $fg = try { (Get-Process -Id $p -ErrorAction Stop).ProcessName } catch { "" }',
+    '  $poe = Get-Process | Where-Object { $_.ProcessName -match "PathOfExile" -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1',
+    '  $rect = ""',
+    '  if ($poe) {',
+    '    $r = New-Object FGWin+RECT',
+    '    if ([FGWin]::GetWindowRect($poe.MainWindowHandle, [ref]$r)) { $rect = ("{0},{1},{2},{3}" -f $r.Left, $r.Top, $r.Right, $r.Bottom) }',
+    '  }',
+    '  "$fg|$rect"',
     '  [Console]::Out.Flush()',
     '  Start-Sleep -Milliseconds 600',
     '}',
@@ -87,11 +100,22 @@ function startForegroundWatch() {
     buf += d.toString();
     let i;
     while ((i = buf.indexOf('\n')) >= 0) {
-      applyForeground(buf.slice(0, i).trim());
+      handleWatchLine(buf.slice(0, i).trim());
       buf = buf.slice(i + 1);
     }
   });
   fgPoller.on('error', (e) => console.error('[companion] watcher de foco:', e.message));
+}
+
+function handleWatchLine(line) {
+  const bar = line.indexOf('|');
+  const proc = bar >= 0 ? line.slice(0, bar) : line;
+  const rect = bar >= 0 ? line.slice(bar + 1) : '';
+  applyForeground(proc.trim());
+  if (rect) {
+    const n = rect.split(',').map(Number);
+    if (n.length === 4 && n.every(Number.isFinite)) applyGameRect(n[0], n[1], n[2], n[3]);
+  }
 }
 
 function applyForeground(procName) {
@@ -103,6 +127,23 @@ function applyForeground(procName) {
   else win.setAlwaysOnTop(false);
 }
 
+// Fit the overlay exactly over the game window. GetWindowRect gives PHYSICAL pixels; Electron's
+// setBounds wants DIPs, so convert (matters on scaled displays). Skips minimized/garbage rects.
+function applyGameRect(left, top, right, bottom) {
+  if (!win) return;
+  const width = right - left;
+  const height = bottom - top;
+  if (left <= -30000 || top <= -30000) return; // minimized (off-screen magic coords)
+  if (width < 300 || height < 200) return;       // garbage / not a real game window
+  const key = `${left},${top},${width},${height}`;
+  if (key === lastRectKey) return;               // unchanged → nothing to do
+  lastRectKey = key;
+  let bounds;
+  try { bounds = screen.screenToDipRect(win, { x: left, y: top, width, height }); }
+  catch { bounds = { x: left, y: top, width, height }; }
+  win.setBounds(bounds);
+}
+
 function createWindow() {
   // Cover the whole display: the hub is a full-screen overlay (bottom dock +
   // top context strip + a rising panel), mostly transparent so the game shows.
@@ -112,8 +153,10 @@ function createWindow() {
     show: false,
     frame: false,
     transparent: true,
-    resizable: false,
-    movable: false,
+    // resizable/movable so we can programmatically fit the overlay to the game window (the user
+    // can't grab it anyway — it's frameless with no drag region).
+    resizable: true,
+    movable: true,
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
@@ -131,6 +174,10 @@ function createWindow() {
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+
+  // Start click-through: the whole overlay lets the mouse pass to the game until the renderer
+  // says the cursor is over a panel/dock. forward:true still delivers mousemove so it can tell.
+  win.webContents.once('did-finish-load', () => win.setIgnoreMouseEvents(true, { forward: true }));
 }
 
 function toggleWindow() {
@@ -159,6 +206,11 @@ app.whenReady().then(() => {
   }));
   ipcMain.handle('clipboard-read', () => clipboard.readText());
   ipcMain.on('hide', () => win && win.hide());
+  // Toggle mouse capture for click-through. forward:true keeps mousemove flowing while ignoring,
+  // so the renderer can detect when the cursor comes back over a panel.
+  ipcMain.on('set-ignore-mouse', (_e, ignore) => {
+    if (win) win.setIgnoreMouseEvents(!!ignore, { forward: true });
+  });
 });
 
 app.on('will-quit', () => {

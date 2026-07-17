@@ -2,15 +2,13 @@
 
 // ---- elements ----
 const hud = document.getElementById('hud');
-const backdrop = document.getElementById('backdrop');
 const dock = document.getElementById('dock');
-const panelTitle = document.getElementById('panel-title');
-const panelFrontier = document.getElementById('panel-frontier');
 const ctxLoc = document.getElementById('ctx-loc');
 const ctxDeaths = document.getElementById('ctx-deaths');
 const ctxChars = document.getElementById('ctx-chars');
 const link = document.getElementById('link');
 const timelineEl = document.getElementById('timeline');
+const loreFrontier = document.getElementById('lore-frontier');
 const q = document.getElementById('q');
 const send = document.getElementById('send');
 const loreAnswer = document.getElementById('lore-answer');
@@ -27,25 +25,64 @@ const assistCode = document.getElementById('assist-code');
 const assistQ = document.getElementById('assist-q');
 const assistSend = document.getElementById('assist-send');
 const assistStatus = document.getElementById('assist-status');
+const assistActivity = document.getElementById('assist-activity');
 const assistAnswer = document.getElementById('assist-answer');
+const charCombo = document.getElementById('char-combo');
+const charLabel = document.querySelector('.strip-char-label');
+const charNew = document.getElementById('char-new');
+const storyBody = document.getElementById('story-body');
+const storyProse = document.getElementById('story-prose');
+const storyChip = document.getElementById('story-chip');
+const storyEmpty = document.getElementById('story-empty');
+const toneModal = document.getElementById('tone-modal');
+const toneChar = document.getElementById('tone-char');
+const toneOpts = document.getElementById('tone-opts');
+const bgOpts = document.getElementById('bg-opts');
+const bgCustom = document.getElementById('bg-custom');
+const onbStart = document.getElementById('onb-start');
+
+// Tons da crônica — o texto vai pro backend (key); o exemplo só ilustra a escolha.
+const TONES = [
+  { key: 'epica', label: 'Crônica épica', ex: 'E assim ele adentrou as ruínas afogadas, a lâmina ainda úmida de sangue.' },
+  { key: 'diario', label: 'Diário', ex: 'Tombei mais um hoje. Ainda sinto o fedor da morte nas mãos.' },
+  { key: 'tomo', label: 'Tomo sombrio', ex: 'Reza a crônica que naquela hora ímpia, sob céus de cinza, a besta caiu.' },
+  { key: 'sobrio', label: 'Cronista sóbrio', ex: 'Seguiu para terras mais fundas, e ali enfrentou aquilo que o aguardava.' },
+];
+
+// Backgrounds prontos (com sabor de PoE). O texto vai pro backend como a origem do char.
+const BACKGROUNDS = [
+  { label: 'Exilado condenado', text: 'Banido de sua terra natal por um crime que talvez não tenha cometido, foi lançado a estas costas hostis para viver ou perecer.' },
+  { label: 'Mercenário sem passado', text: 'Vende a lâmina a quem pagar e não fala de onde veio. A guerra é a única pátria que lhe restou.' },
+  { label: 'Nobre em desgraça', text: 'Nasceu em berço de ouro, mas perdeu nome, título e tudo mais. Caça a chance de restaurar sua casa caída.' },
+  { label: 'Devoto inabalável', text: 'Movido por uma fé que não vacila, cruza terras amaldiçoadas em busca de sinais dos deuses — ou de provas de sua ausência.' },
+  { label: 'Sobrevivente vingativo', text: 'A única alma a escapar quando seu lar virou cinzas. Cada passo adiante é movido por perda e por vingança.' },
+  { label: 'Caçador de relíquias', text: 'Persegue artefatos e poderes esquecidos, disposto a desafiar maldições antigas pela próxima descoberta.' },
+];
 
 const MODULES = ['lore', 'story', 'trade', 'assist', 'codex', 'item'];
-const TITLES = { lore: 'Lore', story: 'Story', trade: 'Trade', assist: 'Assistente', codex: 'Codex', item: 'Item Check' };
+// Beats de história que entram na timeline da Lore (o resto — level/death — é gameplay, vai na faixa "Agora").
+const LORE_KINDS = new Set(['beat', 'act', 'endgame']);
 
 let ws = null, wsUrl = null, model = 'sonnet';
-let openMod = null;
 let streaming = false;
-let streamTarget = null; // element receiving chunks
+let streamTarget = null;      // elemento que recebe os chunks
 let characters = [];
-let assistNeedBreak = false; // insert a paragraph break when text resumes after a tool
+let assistNeedBreak = false;  // insere quebra de parágrafo quando o texto retoma após uma ferramenta
+let assistStepRows = [];      // etapas ao vivo do Assist (uma por ferramenta do MCP)
+let storyCurrent = null;      // <span.story-text> da passagem em streaming (isolado do streamTarget)
+let pendingToneChar = null;   // char aguardando o onboarding no modal
+let selectedBgText = '';      // background preset escolhido (custom no textarea sobrepõe)
+let selectedTone = null;      // key do tom escolhido
 
 // ---- init ----
 async function init() {
   const cfg = await window.companion.getConfig();
   model = cfg.model || 'sonnet';
   wsUrl = cfg.serviceUrl.replace(/^http/, 'ws') + '/ws';
+  buildOnboard();
   connect();
-  window.companion.onShown(() => { refresh(); if (openMod === 'lore') q.focus(); });
+  restoreWindows();
+  window.companion.onShown(() => { refresh(); reevalIgnore(); if (isOpen('lore')) q.focus(); });
 }
 
 function connect() {
@@ -60,16 +97,19 @@ function refresh() {
   sendMsg({ type: 'context' });
   sendMsg({ type: 'state' });
   sendMsg({ type: 'timeline' });
-  if (openMod === 'assist') sendMsg({ type: 'assist-status' });
+  // Sincroniza o char escolhido no servidor (vale pro Assist E pra Story), mesmo com o painel fechado.
+  const sc = savedChar(); if (sc) sendMsg({ type: 'set-character', character: sc });
+  sendMsg({ type: 'assist-status' });
 }
 
 function sendMsg(obj) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
 }
 
+// gema de conexão: acesa (dourada) = ligada · opaca = offline
 function setLink(on) {
-  link.textContent = on ? 'LINK ●' : 'LINK ○';
-  link.style.color = on ? 'var(--cyan)' : 'var(--ink-dim)';
+  link.classList.toggle('on', on);
+  link.title = on ? 'Conectado ao serviço' : 'Serviço offline';
 }
 
 // ---- incoming ----
@@ -77,25 +117,30 @@ function handle(raw) {
   let m; try { m = JSON.parse(raw); } catch { return; }
   switch (m.type) {
     case 'context': renderContext(m); break;
-    case 'state': characters = m.characters || []; if (openMod === 'codex') renderCodexList(); break;
+    case 'state':
+      characters = m.characters || [];
+      populateCharCombo(m.known || [], m.current || '');
+      if (isOpen('codex')) renderCodexList();
+      break;
     case 'timeline': renderTimeline(m.entries || []); break;
     case 'assist-status': renderAssistStatus(m); break;
     case 'status':
-      if (assistStatus) assistStatus.textContent = m.text || '';
-      assistNeedBreak = true; // a tool ran; separate the next text turn from the last
+      // Cada ferramenta do MCP chega aqui. No Assist vira uma etapa nova; senão, uma linha de status.
+      if (streamTarget === assistAnswer) assistAddStep(m.text || '');
+      else if (assistStatus) assistStatus.textContent = m.text || '';
+      assistNeedBreak = true; // separa o próximo texto do anterior
       break;
     case 'start':
       streaming = true; lockInput(true);
       assistNeedBreak = false;
+      if (streamTarget === assistAnswer) assistFinishActivity();
       if (assistStatus) assistStatus.textContent = '';
-      if (panelFrontier) panelFrontier.textContent = m.frontier ? `▸ ${m.frontier}` : '';
+      setFrontier(m.frontier);
       if (streamTarget) { streamTarget.className = 'answer caret'; streamTarget.textContent = ''; }
       break;
     case 'chunk':
       if (streamTarget) {
-        if (assistNeedBreak && streamTarget === assistAnswer && streamTarget.textContent) {
-          streamTarget.textContent += '\n\n';
-        }
+        if (assistNeedBreak && streamTarget === assistAnswer && streamTarget.textContent) streamTarget.textContent += '\n\n';
         assistNeedBreak = false;
         streamTarget.textContent += m.text || '';
         streamTarget.scrollTop = streamTarget.scrollHeight;
@@ -111,6 +156,12 @@ function handle(raw) {
       if (assistStatus) assistStatus.textContent = '';
       if (streamTarget) { streamTarget.className = 'answer error'; streamTarget.textContent = '⚠ ' + (m.message || 'erro'); }
       break;
+    // ---- Story: push do servidor, totalmente isolado do streamTarget/streaming da Lore/Assist ----
+    case 'story-history': renderStoryHistory(m); break;
+    case 'story-new-character': openOnboard(m.character, m.cls); break;
+    case 'story-start': storyStart(m); break;
+    case 'story-chunk': storyChunk(m); break;
+    case 'story-done': storyDone(); break;
   }
 }
 
@@ -121,22 +172,171 @@ function renderContext(m) {
   ctxChars.textContent = chars.length ? `· viu ${chars.join(', ')}` : '';
 }
 
-const TL_ICONS = { act: '▸', endgame: '◈', death: '☠', beat: '“', level: '⬆' };
+// mostra a fronteira anti-spoiler no cabeçalho da janela que está perguntando
+function setFrontier(frontier) {
+  if (!streamTarget) return;
+  const win = streamTarget.closest('.win');
+  const el = win && win.querySelector('.win-frontier');
+  if (el) el.textContent = frontier ? `▸ ${frontier}` : '';
+}
+
+// ---- Lore: timeline narrativa (mais recente no topo, sem spoiler) ----
 function renderTimeline(entries) {
   timelineEl.innerHTML = '';
-  for (const e of entries) {
-    const row = document.createElement('div');
-    row.className = `tl-row ${e.kind}`;
-    const ico = document.createElement('span');
-    ico.className = `tl-ico ${e.kind}`; ico.textContent = TL_ICONS[e.kind] || '·';
-    const txt = document.createElement('span');
-    txt.className = 'tl-text'; txt.textContent = e.text;
-    const loc = document.createElement('span');
-    loc.className = 'tl-loc'; loc.textContent = e.location || '';
-    row.append(ico, txt, loc);
-    timelineEl.appendChild(row);
+
+  const fr = document.createElement('div');
+  fr.className = 'lore-frontier';
+  fr.innerHTML = '<span class="lore-node now"></span>' +
+    '<span>Até aqui você chegou — além disto, névoa. Pergunte para entender o que já viu.</span>';
+  timelineEl.appendChild(fr);
+
+  const lore = (entries || []).filter((e) => LORE_KINDS.has(e.kind));
+  if (!lore.length) {
+    const empty = document.createElement('div');
+    empty.className = 'lore-empty';
+    empty.textContent = 'Sua história ainda vai começar a ser escrita aqui.';
+    timelineEl.appendChild(empty);
+    return;
   }
-  timelineEl.scrollTop = timelineEl.scrollHeight;
+
+  // NOTE(port): o serviço manda {kind, text, location}. Quando LoreGate/Chronicle
+  // passar a emitir beats estruturados {act, title, desc, location, npc}, dá pra
+  // reintroduzir o agrupamento por ato + título/resumo separados (ver preview).
+  for (let i = lore.length - 1; i >= 0; i--) { // mais recente primeiro
+    const e = lore[i];
+    const beat = document.createElement('div');
+    beat.className = 'lore-beat';
+    const node = document.createElement('span'); node.className = 'lore-node';
+    const title = document.createElement('div'); title.className = 'lore-title'; title.textContent = e.text || '';
+    beat.append(node, title);
+    if (e.location) {
+      const meta = document.createElement('div'); meta.className = 'lore-meta'; meta.textContent = e.location;
+      beat.appendChild(meta);
+    }
+    timelineEl.appendChild(beat);
+  }
+  timelineEl.scrollTop = 0; // topo = agora
+}
+
+// ---- Story: crônica ao vivo (mais novo embaixo, auto-scroll pro fim) ----
+function storyScrollEnd() { if (storyBody) storyBody.scrollTop = storyBody.scrollHeight; }
+
+// Só a data (como uma entrada de diário). A localização é meta de jogo — fica fora da UI.
+function metaLabel(e) {
+  if (e && e.ts) { const d = new Date(e.ts); if (!isNaN(d.getTime())) return d.toLocaleString(); }
+  return '';
+}
+
+function makePassage(text, meta) {
+  const p = document.createElement('div');
+  p.className = 'story-passage';
+  if (meta) { const mt = document.createElement('span'); mt.className = 'story-meta'; mt.textContent = meta; p.appendChild(mt); }
+  const tx = document.createElement('span'); tx.className = 'story-text'; tx.textContent = text || '';
+  p.appendChild(tx);
+  return { p, tx };
+}
+
+function setStoryChip(character) {
+  if (!storyChip) return;
+  if (character) { storyChip.className = 'story-chip'; storyChip.textContent = `Crônica de ${character}`; }
+  else { storyChip.className = 'story-chip none'; storyChip.textContent = 'Aguardando o primeiro personagem…'; }
+}
+
+function renderStoryHistory(m) {
+  if (!storyProse) return;
+  storyProse.innerHTML = '';
+  storyCurrent = null;
+  const entries = m.entries || [];
+  setStoryChip(m.character);
+  for (const e of entries) storyProse.appendChild(makePassage(e.text, metaLabel(e)).p);
+  if (storyEmpty) storyEmpty.style.display = entries.length ? 'none' : '';
+  storyScrollEnd();
+}
+
+function storyStart(m) {
+  if (!storyProse) return;
+  if (storyEmpty) storyEmpty.style.display = 'none';
+  if (m && m.character) setStoryChip(m.character);
+  const { p, tx } = makePassage('', '');
+  p.classList.add('caret');
+  storyProse.appendChild(p);
+  storyCurrent = tx;
+  storyScrollEnd();
+}
+
+function storyChunk(m) {
+  if (!storyCurrent) storyStart({});
+  storyCurrent.textContent += (m && m.text) || '';
+  storyScrollEnd();
+}
+
+function storyDone() {
+  const caret = storyProse && storyProse.querySelector('.story-passage.caret');
+  if (caret) caret.classList.remove('caret');
+  storyCurrent = null;
+}
+
+// ---- modal de onboarding da crônica (origem + tom) ----
+function buildOnboard() {
+  if (bgOpts) {
+    bgOpts.innerHTML = '';
+    for (const b of BACKGROUNDS) {
+      const el = document.createElement('button');
+      el.className = 'bg-opt';
+      const name = document.createElement('span'); name.className = 'bg-name'; name.textContent = b.label;
+      const desc = document.createElement('span'); desc.className = 'bg-desc'; desc.textContent = b.text;
+      el.append(name, desc);
+      el.addEventListener('click', () => {
+        const on = el.classList.contains('sel');
+        bgOpts.querySelectorAll('.bg-opt').forEach((x) => x.classList.remove('sel'));
+        if (on) { selectedBgText = ''; }
+        else { el.classList.add('sel'); selectedBgText = b.text; if (bgCustom) bgCustom.value = ''; }
+      });
+      bgOpts.appendChild(el);
+    }
+  }
+  if (toneOpts) {
+    toneOpts.innerHTML = '';
+    for (const t of TONES) {
+      const el = document.createElement('button');
+      el.className = 'tone-opt';
+      const name = document.createElement('span'); name.className = 'tone-name'; name.textContent = t.label;
+      const ex = document.createElement('span'); ex.className = 'tone-ex'; ex.textContent = t.ex;
+      el.append(name, ex);
+      el.addEventListener('click', () => {
+        toneOpts.querySelectorAll('.tone-opt').forEach((x) => x.classList.remove('sel'));
+        el.classList.add('sel'); selectedTone = t.key;
+        if (onbStart) onbStart.disabled = false;
+      });
+      toneOpts.appendChild(el);
+    }
+  }
+  // Digitar uma origem própria sobrepõe (e desmarca) o preset.
+  if (bgCustom) bgCustom.addEventListener('input', () => {
+    if (bgCustom.value.trim()) { bgOpts && bgOpts.querySelectorAll('.bg-opt').forEach((x) => x.classList.remove('sel')); selectedBgText = ''; }
+  });
+  if (onbStart) onbStart.addEventListener('click', submitOnboard);
+}
+
+function openOnboard(character, cls) {
+  pendingToneChar = character || null;
+  selectedBgText = ''; selectedTone = null;
+  if (bgCustom) bgCustom.value = '';
+  if (bgOpts) bgOpts.querySelectorAll('.bg-opt').forEach((x) => x.classList.remove('sel'));
+  if (toneOpts) toneOpts.querySelectorAll('.tone-opt').forEach((x) => x.classList.remove('sel'));
+  if (onbStart) onbStart.disabled = true;
+  if (toneChar) toneChar.textContent = character ? (cls ? `${character} · ${cls}` : character) : '—';
+  if (toneModal) toneModal.hidden = false;
+  reevalIgnore(); // modal abriu: captura o mouse já (bloqueia cliques no jogo atrás)
+}
+
+function submitOnboard() {
+  if (!selectedTone || !pendingToneChar) return;
+  const background = (bgCustom && bgCustom.value.trim()) || selectedBgText || '';
+  sendMsg({ type: 'story-onboard', character: pendingToneChar, tone: selectedTone, background });
+  if (toneModal) toneModal.hidden = true;
+  pendingToneChar = null;
+  reevalIgnore();
 }
 
 function renderCodexList() {
@@ -151,7 +351,7 @@ function renderCodexList() {
     const chip = document.createElement('button');
     chip.className = 'chip'; chip.textContent = name;
     chip.addEventListener('click', () => {
-      document.querySelectorAll('.chip').forEach((c) => c.classList.remove('active'));
+      document.querySelectorAll('#codex-list .chip').forEach((c) => c.classList.remove('active'));
       chip.classList.add('active');
       askInto(codexAnswer, `Quem é ${name}? Responda em até 3 frases, sem spoiler além do meu ponto atual.`);
     });
@@ -174,11 +374,77 @@ function askInto(target, question) {
 function lockInput(locked) {
   q.disabled = locked; send.disabled = locked;
   if (assistQ) assistQ.disabled = locked;
-  if (assistSend) assistSend.disabled = locked;
+  if (assistSend) { assistSend.disabled = locked; assistSend.textContent = locked ? 'Analisando…' : 'Analisar'; }
 }
 
-// ---- assist (coaching) ----
+// ---- Assist: etapas ao vivo ----
+function assistResetActivity() { assistActivity.innerHTML = ''; assistStepRows = []; }
+function assistAddStep(text) {
+  const prev = assistStepRows[assistStepRows.length - 1];
+  if (prev) { prev.classList.remove('run'); prev.classList.add('done'); }
+  const row = document.createElement('div');
+  row.className = 'act-step run';
+  const mark = document.createElement('span'); mark.className = 'act-mark';
+  const name = document.createElement('span'); name.className = 'act-name'; name.textContent = text;
+  row.append(mark, name);
+  assistActivity.appendChild(row);
+  assistStepRows.push(row);
+}
+function assistFinishActivity() {
+  const prev = assistStepRows[assistStepRows.length - 1];
+  if (prev) { prev.classList.remove('run'); prev.classList.add('done'); }
+  if (assistStepRows.length) {
+    assistActivity.innerHTML =
+      `<span class="act-summary">${assistStepRows.length} ferramentas consultadas · fundamentado na sua build</span>`;
+  }
+  assistStepRows = [];
+}
+
+// ---- Assist (coaching) ----
 function savedChar() { return (localStorage.getItem('assistChar') || '').trim(); }
+
+// Chars adicionados à mão (nível 1 recém-criado que o log ainda não nomeia). Persistem no combo.
+function getManualChars() { try { return JSON.parse(localStorage.getItem('manualChars')) || []; } catch { return []; } }
+function addManualChar(name) {
+  const l = getManualChars();
+  if (name && !l.includes(name)) { l.push(name); localStorage.setItem('manualChars', JSON.stringify(l)); }
+}
+
+// Rótulo do char no combo: "Nome · Classe · nv N" (limpa sufixo numérico da classe da API).
+function charLabelText(k) {
+  const cls = (k.cls || '').replace(/\d+$/, '');
+  let s = k.name;
+  if (cls) s += ` · ${cls}`;
+  if (k.level) s += ` · nv ${k.level}`;
+  return s;
+}
+
+// Combo global de personagem (na faixa "Agora") — vale pra todo o app (Assist e Story).
+function populateCharCombo(known, current) {
+  if (!charCombo) return;
+  const sel = savedChar() || current || '';
+  // mescla os detectados no log com os adicionados à mão (dedup por nome)
+  const all = known.slice();
+  for (const name of getManualChars()) if (!all.some((k) => k.name === name)) all.push({ name, cls: '' });
+  if (sel && !all.some((k) => k.name === sel)) all.push({ name: sel, cls: '' });
+
+  charCombo.innerHTML = '';
+  const auto = document.createElement('option');
+  auto.value = ''; auto.textContent = '(auto-detectar)';
+  charCombo.appendChild(auto);
+  for (const k of all) {
+    const o = document.createElement('option');
+    o.value = k.name; o.textContent = charLabelText(k);
+    charCombo.appendChild(o);
+  }
+  const add = document.createElement('option');
+  add.value = '__new__'; add.textContent = '✎ Novo personagem…';
+  charCombo.appendChild(add);
+
+  charCombo.value = sel;
+  if (charLabel) charLabel.classList.remove('hidden');
+  charCombo.classList.remove('hidden'); // sempre visível: ao menos "(auto)" + "novo personagem"
+}
 
 function renderAssistStatus(m) {
   if (!m.mcp) {
@@ -186,8 +452,6 @@ function renderAssistStatus(m) {
     assistChip.textContent = '⚠ engine do PoB não configurado (.mcp.json)';
     return;
   }
-  // Prefer the character the user picked (persisted) over the log detection, which
-  // is unreliable (party members' level-ups also log).
   const chosen = savedChar();
   if (chosen && !assistChar.value) assistChar.value = chosen;
   if (chosen) {
@@ -217,7 +481,10 @@ function askAssist(reset = false) {
     question = 'Reanalise minha build atual do zero e aponte a maior fraqueza.';
   }
   streamTarget = assistAnswer;
-  if (assistStatus) assistStatus.textContent = reset ? '▸ reimportando do zero…' : '▸ iniciando…';
+  assistResetActivity();
+  assistAnswer.className = 'answer placeholder';
+  assistAnswer.textContent = '';
+  assistStatus.textContent = reset ? '▸ reimportando do zero' : '▸ conjurando análise';
   const msg = { type: 'assist', question };
   const code = assistCode.value.trim();
   const character = assistChar.value.trim() || savedChar();
@@ -227,43 +494,85 @@ function askAssist(reset = false) {
   sendMsg(msg);
 }
 
-// ---- module navigation ----
-function openModule(mod) {
-  openMod = mod;
-  panelTitle.textContent = TITLES[mod] || mod;
-  panelFrontier.textContent = '';
-  MODULES.forEach((x) => { const v = document.getElementById('m-' + x); if (v) v.hidden = x !== mod; });
-  document.querySelectorAll('.dock-btn').forEach((b) => b.classList.toggle('active', b.dataset.mod === mod));
-  hud.classList.add('panel-open');
+// ================= janelas (movíveis · redimensionáveis · múltiplas) =================
+const winOf = {};
+MODULES.forEach((m) => { winOf[m] = document.getElementById('win-' + m); });
+const GEO_KEY = 'poeWindows';
+let geo = {}; try { geo = JSON.parse(localStorage.getItem(GEO_KEY)) || {}; } catch { geo = {}; }
+let zTop = 20, cascade = 0;
+
+function saveGeo() { localStorage.setItem(GEO_KEY, JSON.stringify(geo)); }
+function isOpen(mod) { return winOf[mod] && winOf[mod].classList.contains('open'); }
+function dockActive(mod, on) {
+  const b = dock.querySelector(`.dock-btn[data-mod="${mod}"]`);
+  if (b) b.classList.toggle('active', on);
+}
+function bringFront(w) {
+  document.querySelectorAll('.win.front').forEach((x) => x.classList.remove('front'));
+  w.classList.add('front'); w.style.zIndex = ++zTop;
+}
+function placeWindow(w, mod) {
+  const g = geo[mod];
+  if (g && g.left != null) {
+    w.style.left = g.left + 'px'; w.style.top = g.top + 'px';
+    if (g.w) w.style.width = g.w + 'px';
+    if (g.h) w.style.setProperty('--content-h', g.h + 'px');
+  } else if (!w.dataset.placed) {
+    const bx = Math.max(20, Math.min(340 + cascade * 36, window.innerWidth - 380));
+    const by = 90 + cascade * 32;
+    w.style.left = bx + 'px'; w.style.top = by + 'px';
+    cascade = (cascade + 1) % 6;
+  }
+  w.dataset.placed = '1';
+}
+
+function openWindow(mod) {
+  const w = winOf[mod]; if (!w) return;
+  placeWindow(w, mod);
+  w.classList.add('open'); bringFront(w); dockActive(mod, true);
+  geo[mod] = Object.assign({}, geo[mod], { open: true }); saveGeo();
   if (mod === 'lore') { sendMsg({ type: 'timeline' }); q.focus(); }
   else if (mod === 'codex') { sendMsg({ type: 'state' }); renderCodexList(); }
   else if (mod === 'assist') { sendMsg({ type: 'assist-status' }); assistQ.focus(); }
+  else if (mod === 'story') { sendMsg({ type: 'story-history' }); }
+}
+function closeWindow(mod) {
+  const w = winOf[mod]; if (!w) return;
+  w.classList.remove('open'); dockActive(mod, false);
+  geo[mod] = Object.assign({}, geo[mod], { open: false }); saveGeo();
+}
+function toggleWindow(mod) { isOpen(mod) ? closeWindow(mod) : openWindow(mod); }
+
+function persistWindowGeo(mod) {
+  const w = winOf[mod]; const r = w.getBoundingClientRect();
+  const h = getComputedStyle(w).getPropertyValue('--content-h').trim();
+  geo[mod] = Object.assign({}, geo[mod], {
+    left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width), h: h.endsWith('px') ? parseInt(h) : 0,
+  });
+  saveGeo();
 }
 
-function closePanel() {
-  openMod = null;
-  hud.classList.remove('panel-open');
-  document.querySelectorAll('.dock-btn').forEach((b) => b.classList.remove('active'));
+function restoreWindows() {
+  const anyOpen = MODULES.some((m) => geo[m] && geo[m].open);
+  if (anyOpen) MODULES.forEach((m) => { if (geo[m] && geo[m].open) openWindow(m); });
+  else openWindow('lore');
 }
 
 // ---- events ----
 dock.addEventListener('click', (e) => {
   const btn = e.target.closest('.dock-btn');
-  if (!btn) return;
-  const mod = btn.dataset.mod;
-  if (openMod === mod) closePanel(); else openModule(mod);
+  if (btn) toggleWindow(btn.dataset.mod);
 });
 
-document.getElementById('panel-close').addEventListener('click', closePanel);
-// Clicar NÃO fecha (pra poder interagir com o jogo sem o overlay sumir). Só ESC/F6 escondem.
+document.querySelectorAll('.win').forEach((w) => {
+  const mod = w.dataset.mod;
+  w.addEventListener('mousedown', () => bringFront(w));
+  w.querySelector('.win-close').addEventListener('click', () => closeWindow(mod));
+});
+// Clicar no jogo NÃO fecha as janelas (pra interagir com o jogo sem sumir). Só ESC/hotkey escondem o overlay.
 
-send.addEventListener('click', () => {
-  const question = q.value.trim();
-  if (question) askInto(loreAnswer, question);
-});
-q.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') { e.preventDefault(); const v = q.value.trim(); if (v) askInto(loreAnswer, v); }
-});
+send.addEventListener('click', () => { const v = q.value.trim(); if (v) askInto(loreAnswer, v); });
+q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const v = q.value.trim(); if (v) askInto(loreAnswer, v); } });
 
 itemRead.addEventListener('click', async () => {
   const t = ((await window.companion.clipboardRead()) || '').trim();
@@ -276,76 +585,115 @@ assistToggle.addEventListener('click', () => {
 });
 assistSend.addEventListener('click', () => askAssist(false));
 assistReset.addEventListener('click', () => askAssist(true));
-assistQ.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') { e.preventDefault(); askAssist(false); }
+assistQ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); askAssist(false); } });
+// Aplica o char atual globalmente (Assist + Story) e recarrega o que depende dele.
+function applyChar(name) {
+  if (assistChar) assistChar.value = name;
+  if (name) localStorage.setItem('assistChar', name); else localStorage.removeItem('assistChar');
+  sendMsg({ type: 'set-character', character: name });
+  sendMsg({ type: 'state' });    // repopula o combo (com a seleção certa)
+  sendMsg({ type: 'context' });
+  if (isOpen('story')) sendMsg({ type: 'story-history' }); // o Story percebe na hora
+  if (isOpen('assist')) sendMsg({ type: 'assist-status' });
+}
+
+function commitNewChar(raw) {
+  const name = (raw || '').trim();
+  if (charNew) charNew.classList.add('hidden');
+  if (!name) { charCombo.value = savedChar() || ''; reevalIgnore(); return; }
+  addManualChar(name);
+  applyChar(name);
+  reevalIgnore();
+}
+
+charCombo.addEventListener('change', () => {
+  const name = charCombo.value; // '' = auto-detectar
+  if (name === '__new__') {
+    if (charNew) { charNew.value = ''; charNew.classList.remove('hidden'); charNew.focus(); reevalIgnore(); }
+    return;
+  }
+  applyChar(name);
 });
+
+if (charNew) {
+  charNew.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); commitNewChar(charNew.value); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); commitNewChar(''); }
+  });
+  charNew.addEventListener('blur', () => { if (!charNew.classList.contains('hidden')) commitNewChar(charNew.value); });
+}
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     e.preventDefault();
-    window.companion.hide(); // esconde o overlay mantendo o painel aberto (volta aberto no F6)
+    if (toneModal && !toneModal.hidden) { toneModal.hidden = true; pendingToneChar = null; reevalIgnore(); return; }
+    window.companion.hide();
   }
 });
 
-// ---- painel móvel + redimensionável (persistido) ----
-const panelEl = document.querySelector('.panel');
-const panelHead = document.querySelector('.panel-head');
-const panelResize = document.getElementById('panel-resize');
-const GEO_KEY = 'panelGeo';
+// ---- drag (pela cabeça) + resize (pela alça) ----
 let drag = null, rz = null;
-
-function switchToFreePosition() {
-  const r = panelEl.getBoundingClientRect();
-  panelEl.style.left = r.left + 'px';
-  panelEl.style.top = r.top + 'px';
-  panelEl.style.right = 'auto';
-  panelEl.style.bottom = 'auto';
-  panelEl.style.transform = 'none';
-  return r;
-}
-function saveGeo() {
-  const r = panelEl.getBoundingClientRect();
-  const h = getComputedStyle(panelEl).getPropertyValue('--content-h').trim();
-  localStorage.setItem(GEO_KEY, JSON.stringify({
-    left: Math.round(r.left), top: Math.round(r.top),
-    w: Math.round(r.width), h: h ? parseInt(h) : 0,
-  }));
-}
-function restoreGeo() {
-  let g; try { g = JSON.parse(localStorage.getItem(GEO_KEY)); } catch { g = null; }
-  if (!g) return;
-  panelEl.style.left = g.left + 'px'; panelEl.style.top = g.top + 'px';
-  panelEl.style.right = 'auto'; panelEl.style.bottom = 'auto'; panelEl.style.transform = 'none';
-  if (g.w) panelEl.style.width = g.w + 'px';
-  if (g.h) panelEl.style.setProperty('--content-h', g.h + 'px');
-}
-restoreGeo();
-
-panelHead.addEventListener('mousedown', (e) => {
-  if (e.target.closest('#panel-close')) return;
-  const r = switchToFreePosition();
-  drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
-  e.preventDefault();
+document.querySelectorAll('.win-head').forEach((head) => {
+  head.addEventListener('mousedown', (e) => {
+    if (e.target.closest('.win-close')) return;
+    const w = head.closest('.win'); const r = w.getBoundingClientRect();
+    drag = { w, dx: e.clientX - r.left, dy: e.clientY - r.top };
+    e.preventDefault();
+  });
 });
-panelResize.addEventListener('mousedown', (e) => {
-  const r = panelEl.getBoundingClientRect();
-  rz = { x: e.clientX, w: r.width };
-  e.preventDefault(); e.stopPropagation();
+document.querySelectorAll('.win-resize').forEach((handle) => {
+  handle.addEventListener('mousedown', (e) => {
+    const w = handle.closest('.win'); const r = w.getBoundingClientRect();
+    const h = getComputedStyle(w).getPropertyValue('--content-h').trim();
+    rz = { w, x: e.clientX, y: e.clientY, w0: r.width, h0: h.endsWith('px') ? parseInt(h) : Math.round(0.34 * window.innerHeight) };
+    bringFront(w); e.preventDefault(); e.stopPropagation();
+  });
 });
 window.addEventListener('mousemove', (e) => {
   if (drag) {
     const left = Math.max(0, Math.min(e.clientX - drag.dx, window.innerWidth - 140));
-    const top = Math.max(26, Math.min(e.clientY - drag.dy, window.innerHeight - 60));
-    panelEl.style.left = left + 'px'; panelEl.style.top = top + 'px';
+    const top = Math.max(44, Math.min(e.clientY - drag.dy, window.innerHeight - 60));
+    drag.w.style.left = left + 'px'; drag.w.style.top = top + 'px';
   } else if (rz) {
-    // largura apenas (resize lateral)
-    const w = Math.max(360, Math.min(rz.w + (e.clientX - rz.x), window.innerWidth - 24));
-    panelEl.style.width = w + 'px';
+    const width = Math.max(340, Math.min(rz.w0 + (e.clientX - rz.x), window.innerWidth - 24));
+    const ch = Math.max(120, Math.min(rz.h0 + (e.clientY - rz.y), window.innerHeight - 160));
+    rz.w.style.width = width + 'px'; rz.w.style.setProperty('--content-h', ch + 'px');
   }
 });
 window.addEventListener('mouseup', () => {
-  if (drag || rz) saveGeo();
+  if (drag) persistWindowGeo(drag.w.dataset.mod);
+  if (rz) persistWindowGeo(rz.w.dataset.mod);
   drag = null; rz = null;
+  reevalIgnore(); // soltou o arraste: reavalia se ainda capturamos o mouse aqui
+});
+
+// ================= click-through =================
+// O overlay cobre a tela toda, mas só deve "pegar" o mouse quando o cursor está sobre uma janela
+// aberta, o dock ou o modal. No resto (área vazia), repassa o clique pro jogo — assim dá pra jogar
+// com o Lore/Story aberto. As janelas continuam sem fechar ao clicar fora (só ESC/hotkey escondem).
+let mouseIgnored = null;
+let lastMouse = { x: 0, y: 0 };
+
+function setIgnore(ignore) {
+  if (ignore === mouseIgnored) return;
+  mouseIgnored = ignore;
+  window.companion.setIgnoreMouse(ignore);
+}
+function pointerOnChrome(x, y) {
+  if (toneModal && !toneModal.hidden) return true;   // modal aberto captura tudo (bloqueia o jogo atrás)
+  if (document.activeElement === charCombo || document.activeElement === charNew) return true;
+  const el = document.elementFromPoint(x, y);
+  return !!(el && el.closest('.win.open, #dock, #char-combo, #char-new'));
+}
+function updateIgnore(x, y) {
+  if (drag || rz) { setIgnore(false); return; } // arrastando/redimensionando: mantém captura
+  setIgnore(!pointerOnChrome(x, y));
+}
+function reevalIgnore() { updateIgnore(lastMouse.x, lastMouse.y); }
+
+window.addEventListener('mousemove', (e) => {
+  lastMouse.x = e.clientX; lastMouse.y = e.clientY;
+  updateIgnore(e.clientX, e.clientY);
 });
 
 init();
