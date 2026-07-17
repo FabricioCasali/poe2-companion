@@ -4,11 +4,14 @@ using PoeCompanion.Service.Lore;
 namespace PoeCompanion.Service;
 
 /// <summary>One chronological entry in the player's journey.</summary>
-/// <param name="Kind">act | endgame | level | death | beat</param>
+/// <param name="Kind">area | act | endgame | level | death | beat | build</param>
 /// <param name="Ts">When it happened (from the log line).</param>
 /// <param name="Text">Human-readable summary.</param>
 /// <param name="Location">Where the player was at that moment (frontier-style label).</param>
-public sealed record ChronicleEntry(string Kind, DateTime Ts, string Text, string Location);
+/// <param name="AreaKind">On area transitions only: town | hideout | campaign | map | league | other.
+/// The Story engine reads it as a segment control signal (town-group vs field-group).</param>
+public sealed record ChronicleEntry(
+    string Kind, DateTime Ts, string Text, string Location, string? AreaKind = null);
 
 /// <summary>Compact live context for the "Agora" strip.</summary>
 public sealed record ContextSnapshot(
@@ -32,40 +35,46 @@ public sealed class Chronicle
 
     private string _location = new Frontier().Label();
     private (int act, string diff)? _lastActKey;
+    private string? _lastAreaKind;
     private bool _seenEndgame;
     private DateTime _latestTs = DateTime.MinValue;
 
     public string CurrentLocation => _location;
 
-    public void Feed(LogEvent ev)
+    /// <summary>
+    /// Ingest one log event. Returns the chronicle entry it produced (an act transition, endgame
+    /// arrival, level milestone, death, or a fresh NPC beat), or null when the event adds nothing
+    /// new. The Story narration engine watches this return value to narrate only real milestones.
+    /// </summary>
+    public ChronicleEntry? Feed(LogEvent ev)
     {
         if (ev.Ts > _latestTs) _latestTs = ev.Ts;
 
         switch (ev.Kind)
         {
             case "area":
-                FeedArea(ev);
-                break;
+                return FeedArea(ev);
             case "level_up":
-                if (ev.Get<int>("level") is var lvl && lvl > 0 && lvl % 10 == 0)
-                    Add("level", ev.Ts, $"Nível {lvl}");
-                break;
+                // Every level now (context for the narration + a full timeline). The engine treats
+                // levels as context, so this doesn't add LLM calls.
+                var lvl = ev.Get<int>("level");
+                return lvl > 0 ? Add("level", ev.Ts, $"Nível {lvl}") : null;
             case "death":
-                Add("death", ev.Ts, "Morreu");
-                break;
+                return Add("death", ev.Ts, "Morreu");
             case "dialogue" when ev.Get<bool>("likely_npc"):
                 var speaker = ev.GetString("speaker") ?? "";
                 var text = ev.GetString("text") ?? "";
                 if (_seenBeats.Add((speaker, text)))
-                    Add("beat", ev.Ts, $"{speaker}: {text}");
-                break;
+                    return Add("beat", ev.Ts, $"{speaker}: {text}");
+                return null;
         }
+        return null;
     }
 
-    private void FeedArea(LogEvent ev)
+    private ChronicleEntry? FeedArea(LogEvent ev)
     {
         var d = ev.Data;
-        var kind = d.GetValueOrDefault("kind") as string;
+        var kind = d.GetValueOrDefault("kind") as string ?? "other";
         var diff = d.GetValueOrDefault("difficulty") as string ?? "normal";
         var act = d.GetValueOrDefault("act") as int?;
         var areaLevel = ev.Get<int>("area_level");
@@ -74,28 +83,43 @@ public sealed class Chronicle
         // Literal current location (non-monotonic) for the "Agora" readout.
         _location = new Frontier(diff, act ?? 1, areaLevel, code, kind).Label();
 
+        // Any change in area KIND is a segment boundary the narration engine needs (town↔field).
+        // Whichever entry we emit below carries that kind as AreaKind; exactly one per FeedArea.
+        var kindChanged = _lastAreaKind != kind;
+        _lastAreaKind = kind;
+
         // Endgame arrival, once.
         if (kind == "map" && !_seenEndgame)
         {
             _seenEndgame = true;
-            Add("endgame", ev.Ts, "Chegou ao endgame (mapas)");
-            return;
+            return Add("endgame", ev.Ts, "Chegou ao endgame (mapas)", kind);
         }
 
-        // Act transition (campaign areas only).
+        // Act transition (campaign/town areas only).
         if (act is int a && (kind == "campaign" || kind == "town"))
         {
             var key = (a, diff);
             if (_lastActKey != key)
             {
                 _lastActKey = key;
-                Add("act", ev.Ts, $"Ato {a} {DiffLabel(diff)}");
+                return Add("act", ev.Ts, $"Ato {a} {DiffLabel(diff)}", kind);
             }
         }
+
+        // Otherwise, still emit a bare area transition when the kind changed (e.g. map→town,
+        // town→map same act, →hideout) so the engine can open/close segments.
+        return kindChanged ? Add("area", ev.Ts, $"→ {kind}", kind) : null;
     }
 
-    private void Add(string kind, DateTime ts, string text) =>
-        _entries.Add(new ChronicleEntry(kind, ts, text, _location));
+    /// <summary>Record a build-change milestone (from the GGG API poll) into the timeline.</summary>
+    public ChronicleEntry AddBuild(DateTime ts, string text) => Add("build", ts, text);
+
+    private ChronicleEntry Add(string kind, DateTime ts, string text, string? areaKind = null)
+    {
+        var entry = new ChronicleEntry(kind, ts, text, _location, areaKind);
+        _entries.Add(entry);
+        return entry;
+    }
 
     private static string DiffLabel(string diff) => diff switch
     {

@@ -10,8 +10,14 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Ship the editable lore system prompt next to the binary. -->
+    <!-- Ship the editable prompts + lore data next to the binary (resolved from the run cwd). -->
     <Content Include="..\prompts\lore-system.txt" Link="prompts\lore-system.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\prompts\story-system.txt" Link="prompts\story-system.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\lore\npcs.json" Link="lore\npcs.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

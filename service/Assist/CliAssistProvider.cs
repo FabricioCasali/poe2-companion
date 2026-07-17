@@ -19,10 +19,14 @@ public sealed record McpSettings(string ConfigPath, string Server);
 /// run doesn't block on a permission prompt. Text streams as it's generated; each tool
 /// call surfaces as an <see cref="AssistEventKind.Tool"/> event for live UI status.
 ///
+/// With <paramref name="mcp"/> null the MCP wiring is skipped entirely — a plain streaming
+/// run with the same resume/session machinery. The Story narration reuses it that way (no
+/// PoB tools, just prose that continues the character's saga session).
+///
 /// For production this whole class is replaced by an API-key provider behind
 /// <see cref="IAssistProvider"/> — the pob_mcp server and prompt stay identical.
 /// </summary>
-public sealed class CliAssistProvider(McpSettings mcp, string executable = "claude") : IAssistProvider
+public sealed class CliAssistProvider(McpSettings? mcp, string executable = "claude") : IAssistProvider
 {
     public async IAsyncEnumerable<AssistEvent> StreamAsync(
         AssistPrompt prompt, string model, string? resumeSessionId,
@@ -70,12 +74,15 @@ public sealed class CliAssistProvider(McpSettings mcp, string executable = "clau
             psi.ArgumentList.Add(sysFile!);
         }
         // Load ONLY our pob_mcp server, and pre-approve its tools so the headless run
-        // doesn't stall on a permission prompt.
-        psi.ArgumentList.Add("--mcp-config");
-        psi.ArgumentList.Add(mcp.ConfigPath);
-        psi.ArgumentList.Add("--strict-mcp-config");
-        psi.ArgumentList.Add("--allowedTools");
-        psi.ArgumentList.Add($"mcp__{mcp.Server}");
+        // doesn't stall on a permission prompt. Skipped for narration (mcp == null): no tools.
+        if (mcp is not null)
+        {
+            psi.ArgumentList.Add("--mcp-config");
+            psi.ArgumentList.Add(mcp.ConfigPath);
+            psi.ArgumentList.Add("--strict-mcp-config");
+            psi.ArgumentList.Add("--allowedTools");
+            psi.ArgumentList.Add($"mcp__{mcp.Server}");
+        }
         // Force subscription auth during dev: an inherited key would meter usage.
         psi.Environment.Remove("ANTHROPIC_API_KEY");
 

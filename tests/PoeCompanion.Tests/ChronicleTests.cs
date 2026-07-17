@@ -25,7 +25,10 @@ public class ChronicleTests
     [Fact]
     public void Timeline_RecordsActsDeathsBeatsAndEndgameInOrder()
     {
+        // Story milestones only — the timeline now also carries bare "area" transitions and every
+        // "level", which this test isn't about.
         var timeline = Build().Timeline()
+            .Where(e => e.Kind is "act" or "beat" or "death" or "endgame")
             .Select(e => (e.Kind, e.Text))
             .ToArray();
 

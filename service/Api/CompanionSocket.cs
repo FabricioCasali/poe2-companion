@@ -1,8 +1,10 @@
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using PoeCompanion.Service.Account;
 using PoeCompanion.Service.Assist;
 using PoeCompanion.Service.Llm;
+using PoeCompanion.Service.Narration;
 
 namespace PoeCompanion.Service.Api;
 
@@ -14,7 +16,11 @@ namespace PoeCompanion.Service.Api;
 ///   {"type":"ask","question":"...","model":"..."}       → lore question (model optional)
 ///   {"type":"assist","question":"...","code":"...","character":"...","model":"..."}
 ///                                                       → coaching (code/character/model optional)
-///   {"type":"assist-status"}                            → preflight (ready + detected character)
+///   {"type":"assist-status"}                            → preflight (ready + detected/known characters)
+///   {"type":"set-character","character":"..."}          → manually pin the current char ("" = auto)
+///   {"type":"story-history","character":"..."}          → the saved saga so far (character optional)
+///   {"type":"story-onboard","character":"...","tone":"...","background":"..."}
+///                                                       → set a new character's tone + origin
 ///
 /// Server → client:
 ///   {"type":"state","frontier":"...","characters":[...]}
@@ -22,6 +28,10 @@ namespace PoeCompanion.Service.Api;
 ///   {"type":"status","text":"..."}                      → live tool activity (assist)
 ///   {"type":"assist-status","ready":bool,"mcp":bool,"login":bool,"character":{...}|null}
 ///   {"type":"error","message":"..."}
+///   Story (server-pushed, independent of the request/response cycle above):
+///   {"type":"story-new-character","character":"...","cls":"..."}  → prompt the player for a tone
+///   {"type":"story-history","character":"...","entries":[{ts,location,text}]}
+///   {"type":"story-start","character":"..."} then N× {"type":"story-chunk","text":"..."} then {"type":"story-done"}
 /// </summary>
 public static class CompanionSocket
 {
@@ -29,8 +39,15 @@ public static class CompanionSocket
 
     public static async Task HandleAsync(WebSocket socket, GameState state, ILlmProvider llm,
         IAssistProvider assist, AssistGate assistGate, AssistSessions sessions,
-        CompanionOptions options, ILogger logger, CancellationToken ct)
+        NarrationHub narrationHub, NarrationEngine narration, ChronicleStore chronicles,
+        PoeAccount account, CompanionOptions options, ILogger logger, CancellationToken ct)
     {
+        // One gate serializes EVERY write to this socket — both request/response replies and the
+        // server-pushed Story stream — since a WebSocket cannot be written concurrently. Not
+        // disposed: a push may still be awaiting it as the handler unwinds.
+        var sendGate = new SemaphoreSlim(1, 1);
+        using var _sub = narrationHub.Subscribe((payload, token) => SendAsync(socket, payload, sendGate, token));
+
         while (socket.State == WebSocketState.Open && !ct.IsCancellationRequested)
         {
             var raw = await ReceiveTextAsync(socket, ct).ConfigureAwait(false);
@@ -45,7 +62,7 @@ public static class CompanionSocket
             }
             catch (JsonException)
             {
-                await SendAsync(socket, new { type = "error", message = "JSON inválido." }, ct).ConfigureAwait(false);
+                await SendAsync(socket, new { type = "error", message = "JSON inválido." }, sendGate, ct).ConfigureAwait(false);
                 continue;
             }
 
@@ -56,20 +73,28 @@ public static class CompanionSocket
                     case "state":
                     {
                         var snap = state.Snapshot();
-                        await SendAsync(socket, new { type = "state", frontier = snap.Frontier, characters = snap.Characters }, ct)
-                            .ConfigureAwait(false);
+                        var cur = state.CurrentCharacter();
+                        var known = await KnownCharsAsync(state, account, ct).ConfigureAwait(false);
+                        await SendAsync(socket, new
+                        {
+                            type = "state",
+                            frontier = snap.Frontier,
+                            characters = snap.Characters,
+                            current = cur?.Name ?? "",
+                            known,
+                        }, sendGate, ct).ConfigureAwait(false);
                         break;
                     }
                     case "timeline":
                     {
                         var entries = state.Timeline().Select(e => new { kind = e.Kind, ts = e.Ts, text = e.Text, location = e.Location });
-                        await SendAsync(socket, new { type = "timeline", entries }, ct).ConfigureAwait(false);
+                        await SendAsync(socket, new { type = "timeline", entries }, sendGate, ct).ConfigureAwait(false);
                         break;
                     }
                     case "context":
                     {
                         var c = state.Context();
-                        await SendAsync(socket, new { type = "context", location = c.Location, recentDeaths = c.RecentDeaths, recentCharacters = c.RecentCharacters }, ct)
+                        await SendAsync(socket, new { type = "context", location = c.Location, recentDeaths = c.RecentDeaths, recentCharacters = c.RecentCharacters }, sendGate, ct)
                             .ConfigureAwait(false);
                         break;
                     }
@@ -78,13 +103,13 @@ public static class CompanionSocket
                         var question = doc.RootElement.TryGetProperty("question", out var q) ? q.GetString() : null;
                         if (string.IsNullOrWhiteSpace(question))
                         {
-                            await SendAsync(socket, new { type = "error", message = "Pergunta vazia." }, ct).ConfigureAwait(false);
+                            await SendAsync(socket, new { type = "error", message = "Pergunta vazia." }, sendGate, ct).ConfigureAwait(false);
                             break;
                         }
                         var model = doc.RootElement.TryGetProperty("model", out var m) && !string.IsNullOrWhiteSpace(m.GetString())
                             ? m.GetString()!
                             : options.Model;
-                        await StreamAnswerAsync(socket, state, llm, question!, model, logger, ct).ConfigureAwait(false);
+                        await StreamAnswerAsync(socket, state, llm, question!, model, sendGate, logger, ct).ConfigureAwait(false);
                         break;
                     }
                     case "assist":
@@ -93,7 +118,7 @@ public static class CompanionSocket
                         var question = root.TryGetProperty("question", out var q) ? q.GetString() : null;
                         if (string.IsNullOrWhiteSpace(question))
                         {
-                            await SendAsync(socket, new { type = "error", message = "Pergunta vazia." }, ct).ConfigureAwait(false);
+                            await SendAsync(socket, new { type = "error", message = "Pergunta vazia." }, sendGate, ct).ConfigureAwait(false);
                             break;
                         }
                         var code = root.TryGetProperty("code", out var c) ? c.GetString() : null;
@@ -103,7 +128,7 @@ public static class CompanionSocket
                             ? m.GetString()!
                             : options.AssistModel;
                         await StreamAssistAsync(socket, state, assist, assistGate, sessions,
-                            question!, code, character, reset, model, logger, ct).ConfigureAwait(false);
+                            question!, code, character, reset, model, sendGate, logger, ct).ConfigureAwait(false);
                         break;
                     }
                     case "assist-status":
@@ -114,6 +139,7 @@ public static class CompanionSocket
                             "pob2-mcp", "token.json");
                         var login = File.Exists(tokenPath);
                         var cur = state.CurrentCharacter();
+                        var known = await KnownCharsAsync(state, account, ct).ConfigureAwait(false);
                         await SendAsync(socket, new
                         {
                             type = "assist-status",
@@ -121,11 +147,41 @@ public static class CompanionSocket
                             mcp,
                             login,
                             character = cur is null ? null : new { name = cur.Name, cls = cur.Class },
-                        }, ct).ConfigureAwait(false);
+                            known,
+                        }, sendGate, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    case "set-character":
+                    {
+                        var name = doc.RootElement.TryGetProperty("character", out var sc) ? sc.GetString() : null;
+                        state.SetCharacterOverride(name);
+                        break;
+                    }
+                    case "story-history":
+                    {
+                        var character = doc.RootElement.TryGetProperty("character", out var c0) ? c0.GetString() : null;
+                        var ch = !string.IsNullOrWhiteSpace(character) ? character : state.CurrentCharacter()?.Name;
+                        var passages = string.IsNullOrWhiteSpace(ch)
+                            ? (IReadOnlyList<ChroniclePassage>)Array.Empty<ChroniclePassage>()
+                            : chronicles.Read(ch!);
+                        var entries = passages.Select(p => new { ts = p.Ts, location = p.Location, text = p.Text });
+                        await SendAsync(socket, new { type = "story-history", character = ch, entries }, sendGate, ct)
+                            .ConfigureAwait(false);
+                        break;
+                    }
+                    case "story-onboard":
+                    {
+                        var root = doc.RootElement;
+                        var character = root.TryGetProperty("character", out var c1) ? c1.GetString() : null;
+                        var tone = root.TryGetProperty("tone", out var t1) ? t1.GetString() : null;
+                        var background = root.TryGetProperty("background", out var b1) ? b1.GetString() : null;
+                        var ch = !string.IsNullOrWhiteSpace(character) ? character : state.CurrentCharacter()?.Name;
+                        if (!string.IsNullOrWhiteSpace(ch) && !string.IsNullOrWhiteSpace(tone))
+                            narration.OnOnboard(ch!, tone!, background);
                         break;
                     }
                     default:
-                        await SendAsync(socket, new { type = "error", message = $"tipo desconhecido: '{type}'." }, ct)
+                        await SendAsync(socket, new { type = "error", message = $"tipo desconhecido: '{type}'." }, sendGate, ct)
                             .ConfigureAwait(false);
                         break;
                 }
@@ -140,33 +196,33 @@ public static class CompanionSocket
     }
 
     private static async Task StreamAnswerAsync(WebSocket socket, GameState state, ILlmProvider llm,
-        string question, string model, ILogger logger, CancellationToken ct)
+        string question, string model, SemaphoreSlim sendGate, ILogger logger, CancellationToken ct)
     {
         var prompt = state.BuildPrompt(question);
-        await SendAsync(socket, new { type = "start", frontier = prompt.Frontier }, ct).ConfigureAwait(false);
+        await SendAsync(socket, new { type = "start", frontier = prompt.Frontier }, sendGate, ct).ConfigureAwait(false);
         try
         {
             await foreach (var fragment in llm.StreamAsync(prompt, model, ct).ConfigureAwait(false))
-                await SendAsync(socket, new { type = "chunk", text = fragment }, ct).ConfigureAwait(false);
-            await SendAsync(socket, new { type = "done" }, ct).ConfigureAwait(false);
+                await SendAsync(socket, new { type = "chunk", text = fragment }, sendGate, ct).ConfigureAwait(false);
+            await SendAsync(socket, new { type = "done" }, sendGate, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { throw; }
         catch (LlmException ex)
         {
             logger.LogWarning(ex, "Falha do provedor LLM.");
-            await SendAsync(socket, new { type = "error", message = ex.Message }, ct).ConfigureAwait(false);
+            await SendAsync(socket, new { type = "error", message = ex.Message }, sendGate, ct).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Erro inesperado ao responder.");
-            await SendAsync(socket, new { type = "error", message = "Erro inesperado ao gerar a resposta." }, ct)
+            await SendAsync(socket, new { type = "error", message = "Erro inesperado ao gerar a resposta." }, sendGate, ct)
                 .ConfigureAwait(false);
         }
     }
 
     private static async Task StreamAssistAsync(WebSocket socket, GameState state, IAssistProvider assist,
         AssistGate gate, AssistSessions sessions, string question, string? code, string? characterOverride,
-        bool reset, string model, ILogger logger, CancellationToken ct)
+        bool reset, string model, SemaphoreSlim sendGate, ILogger logger, CancellationToken ct)
     {
         // Effective character: the dropdown override wins; else the log-detected one.
         var detected = state.CurrentCharacter();
@@ -180,7 +236,7 @@ public static class CompanionSocket
         var resumeId = (!reset && charKey.Length > 0) ? sessions.Get(charKey) : null;
 
         var prompt = gate.BuildPrompt(name, cls, code, question, location);
-        await SendAsync(socket, new { type = "start", frontier = prompt.BuildLabel }, ct).ConfigureAwait(false);
+        await SendAsync(socket, new { type = "start", frontier = prompt.BuildLabel }, sendGate, ct).ConfigureAwait(false);
         try
         {
             await foreach (var ev in assist.StreamAsync(prompt, model, resumeId, ct).ConfigureAwait(false))
@@ -188,28 +244,28 @@ public static class CompanionSocket
                 switch (ev.Kind)
                 {
                     case AssistEventKind.Text:
-                        await SendAsync(socket, new { type = "chunk", text = ev.Text }, ct).ConfigureAwait(false);
+                        await SendAsync(socket, new { type = "chunk", text = ev.Text }, sendGate, ct).ConfigureAwait(false);
                         break;
                     case AssistEventKind.Tool:
-                        await SendAsync(socket, new { type = "status", text = ToolLabel(ev.Text) }, ct).ConfigureAwait(false);
+                        await SendAsync(socket, new { type = "status", text = ToolLabel(ev.Text) }, sendGate, ct).ConfigureAwait(false);
                         break;
                     case AssistEventKind.Session:
                         if (charKey.Length > 0) sessions.Set(charKey, ev.Text); // remember for next time
                         break;
                 }
             }
-            await SendAsync(socket, new { type = "done" }, ct).ConfigureAwait(false);
+            await SendAsync(socket, new { type = "done" }, sendGate, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { throw; }
         catch (LlmException ex)
         {
             logger.LogWarning(ex, "Falha do provedor de assist.");
-            await SendAsync(socket, new { type = "error", message = ex.Message }, ct).ConfigureAwait(false);
+            await SendAsync(socket, new { type = "error", message = ex.Message }, sendGate, ct).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Erro inesperado no coaching.");
-            await SendAsync(socket, new { type = "error", message = "Erro inesperado ao gerar o conselho." }, ct)
+            await SendAsync(socket, new { type = "error", message = "Erro inesperado ao gerar o conselho." }, sendGate, ct)
                 .ConfigureAwait(false);
         }
     }
@@ -237,11 +293,30 @@ public static class CompanionSocket
         };
     }
 
-    private static async Task SendAsync(WebSocket socket, object payload, CancellationToken ct)
+    // The character picker's list: the account's real characters (from the GGG API — includes a
+    // brand-new level-1 char the log can't name yet) merged with any log-only names, deduped.
+    private static async Task<object[]> KnownCharsAsync(GameState state, PoeAccount account, CancellationToken ct)
+    {
+        var known = new List<object>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var a in await account.ListAsync(ct).ConfigureAwait(false))
+            if (seen.Add(a.Name)) known.Add(new { name = a.Name, cls = a.Class, level = a.Level });
+        foreach (var l in state.KnownCharacters())
+            if (seen.Add(l.Name)) known.Add(new { name = l.Name, cls = l.Class, level = 0 });
+        return known.ToArray();
+    }
+
+    private static async Task SendAsync(WebSocket socket, object payload, SemaphoreSlim gate, CancellationToken ct)
     {
         if (socket.State != WebSocketState.Open) return;
         var bytes = JsonSerializer.SerializeToUtf8Bytes(payload, Json);
-        await socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, ct).ConfigureAwait(false);
+        await gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (socket.State == WebSocketState.Open)
+                await socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, ct).ConfigureAwait(false);
+        }
+        finally { gate.Release(); }
     }
 
     private static async Task<string?> ReceiveTextAsync(WebSocket socket, CancellationToken ct)

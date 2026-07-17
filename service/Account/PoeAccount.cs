@@ -1,0 +1,229 @@
+using System.Net.Http.Headers;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Extensions.Options;
+
+namespace PoeCompanion.Service.Account;
+
+/// <summary>One character on the player's account, from the official GGG API.</summary>
+public sealed record AccountCharacter(string Name, int Level, string Class, string League);
+
+/// <summary>
+/// Reads the account's PoE2 character list from the official GGG API — the same source the
+/// pob_mcp uses, reusing its cached OAuth token at %LOCALAPPDATA%/pob2-mcp/token.json. This is
+/// how we learn about characters the Client.txt can't name: a brand-new level-1 char shows up
+/// here instantly. If the cached access token is near expiry we refresh it ourselves with the
+/// public client_id "pob" (Path of Building's registered GGG client) and write it back.
+///
+/// ToS-safe: official OAuth API only, no memory reading. Results are cached to respect GGG's
+/// rate limits; any failure (no login, expired session, network) degrades to an empty list, so
+/// callers fall back to log-derived detection.
+/// </summary>
+public sealed class PoeAccount
+{
+    private const string ApiBase = "https://api.pathofexile.com";
+    private const string TokenUrl = "https://www.pathofexile.com/oauth/token";
+    private const string ClientId = "pob";
+    // GGG wants a descriptive UA with contact info — match the pob_mcp's exactly.
+    private const string UserAgent = "OAuth pob/1.0 (contact: pob2-mcp) StrictMode";
+    private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(120);
+
+    private readonly string _tokenPath;
+    private readonly HttpClient _http;
+    private readonly ILogger<PoeAccount> _logger;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly SemaphoreSlim _detailGate = new(1, 1);
+    private readonly TimeSpan _detailMinSpacing;
+    private readonly TimeSpan _detailCacheTtl;
+
+    private IReadOnlyList<AccountCharacter> _cache = Array.Empty<AccountCharacter>();
+    private DateTime _cachedAtUtc = DateTime.MinValue;
+    private readonly Dictionary<string, (BuildSnapshot Snap, DateTime AtUtc)> _detailCache = new();
+    private DateTime _lastDetailCallUtc = DateTime.MinValue;
+
+    public PoeAccount(IOptions<CompanionOptions> options, ILogger<PoeAccount> logger)
+    {
+        _logger = logger;
+        var opts = options.Value;
+        _tokenPath = string.IsNullOrWhiteSpace(opts.PoeTokenPath)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "pob2-mcp", "token.json")
+            : opts.PoeTokenPath;
+        _detailMinSpacing = TimeSpan.FromSeconds(Math.Max(1, opts.BuildPollMinSpacingSeconds));
+        _detailCacheTtl = TimeSpan.FromSeconds(Math.Max(1, opts.CharacterDetailCacheSeconds));
+        _http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
+    }
+
+    /// <summary>
+    /// One character's full build snapshot, for diffing. Rate-limit-guarded: a fresh cached snapshot
+    /// (&lt; CharacterDetailCacheSeconds) is returned as-is, and a real network call is skipped if the
+    /// last one was under BuildPollMinSpacingSeconds ago (the bounce-in/out-of-town guard). Returns
+    /// null only when there is no session and nothing cached.
+    /// </summary>
+    public async Task<BuildSnapshot?> GetCharacterAsync(string name, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        lock (_detailCache)
+            if (_detailCache.TryGetValue(name, out var hit) && DateTime.UtcNow - hit.AtUtc < _detailCacheTtl)
+                return hit.Snap;
+
+        await _detailGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            BuildSnapshot? cached = null;
+            lock (_detailCache)
+                if (_detailCache.TryGetValue(name, out var hit))
+                {
+                    if (DateTime.UtcNow - hit.AtUtc < _detailCacheTtl) return hit.Snap;
+                    cached = hit.Snap;
+                }
+
+            // Rate-limit guard: too soon since the last real call → reuse what we have.
+            if (DateTime.UtcNow - _lastDetailCallUtc < _detailMinSpacing) return cached;
+
+            var token = await GetValidTokenAsync(ct).ConfigureAwait(false);
+            if (token is null) return cached;
+
+            _lastDetailCallUtc = DateTime.UtcNow;
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{ApiBase}/character/poe2/{Uri.EscapeDataString(name)}");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            req.Headers.Accept.ParseAdd("application/json");
+            using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                _logger.LogInformation("Detalhe do personagem retornou {Status}.", (int)resp.StatusCode);
+                return cached;
+            }
+            var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(json);
+            var el = doc.RootElement.TryGetProperty("character", out var ce) ? ce : doc.RootElement;
+            var snap = BuildSnapshot.Parse(el);
+            lock (_detailCache) _detailCache[name] = (snap, DateTime.UtcNow);
+            return snap;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { _logger.LogDebug(ex, "Falha ao buscar detalhe do personagem."); return null; }
+        finally { _detailGate.Release(); }
+    }
+
+    /// <summary>The account's PoE2 characters (cached ~2 min). Empty if not logged in or on failure.</summary>
+    public async Task<IReadOnlyList<AccountCharacter>> ListAsync(CancellationToken ct)
+    {
+        if (DateTime.UtcNow - _cachedAtUtc < CacheTtl) return _cache;
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (DateTime.UtcNow - _cachedAtUtc < CacheTtl) return _cache; // filled while we waited
+            var token = await GetValidTokenAsync(ct).ConfigureAwait(false);
+            if (token is null) return _cache; // not logged in / refresh failed → keep last-known
+            var list = await FetchAsync(token, ct).ConfigureAwait(false);
+            if (list is not null) { _cache = list; _cachedAtUtc = DateTime.UtcNow; }
+            return _cache;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { _logger.LogDebug(ex, "Falha ao listar personagens da conta."); return _cache; }
+        finally { _gate.Release(); }
+    }
+
+    private async Task<IReadOnlyList<AccountCharacter>?> FetchAsync(string token, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, $"{ApiBase}/character/poe2");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        req.Headers.Accept.ParseAdd("application/json");
+        using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode)
+        {
+            _logger.LogInformation("API de personagens retornou {Status} — usando detecção pelo log.", (int)resp.StatusCode);
+            return null;
+        }
+        var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("characters", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            return Array.Empty<AccountCharacter>();
+        var result = new List<AccountCharacter>();
+        foreach (var c in arr.EnumerateArray())
+        {
+            var name = c.TryGetProperty("name", out var n) ? n.GetString() : null;
+            if (string.IsNullOrWhiteSpace(name)) continue;
+            var level = c.TryGetProperty("level", out var l) && l.TryGetInt32(out var lv) ? lv : 0;
+            var cls = c.TryGetProperty("class", out var cl) ? cl.GetString() ?? "" : "";
+            var league = c.TryGetProperty("league", out var lg) ? lg.GetString() ?? "" : "";
+            result.Add(new AccountCharacter(name!, level, cls, league));
+        }
+        return result;
+    }
+
+    // ---- token: read cache, refresh if near expiry (like poe_oauth.get_valid_token), write back ----
+    private sealed record TokenFile(
+        [property: JsonPropertyName("access_token")] string AccessToken,
+        [property: JsonPropertyName("refresh_token")] string? RefreshToken,
+        [property: JsonPropertyName("expiry")] double Expiry);
+
+    private async Task<string?> GetValidTokenAsync(CancellationToken ct)
+    {
+        var tok = LoadToken();
+        if (tok is null) return null;
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (tok.Expiry - now >= 30) return tok.AccessToken;
+
+        var refreshed = await RefreshAsync(tok, ct).ConfigureAwait(false);
+        if (refreshed is null) return null;
+        SaveToken(refreshed);
+        return refreshed.AccessToken;
+    }
+
+    private TokenFile? LoadToken()
+    {
+        try
+        {
+            return File.Exists(_tokenPath)
+                ? JsonSerializer.Deserialize<TokenFile>(File.ReadAllText(_tokenPath))
+                : null;
+        }
+        catch { return null; }
+    }
+
+    private void SaveToken(TokenFile t)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_tokenPath)!);
+            File.WriteAllText(_tokenPath, JsonSerializer.Serialize(t));
+        }
+        catch { /* best-effort; the pob_mcp will re-auth if needed */ }
+    }
+
+    private async Task<TokenFile?> RefreshAsync(TokenFile tok, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(tok.RefreshToken)) return null;
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, TokenUrl)
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["client_id"] = ClientId,
+                    ["grant_type"] = "refresh_token",
+                    ["refresh_token"] = tok.RefreshToken!,
+                }),
+            };
+            using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                _logger.LogInformation("Refresh do token OAuth retornou {Status} — faça login pelo Assist.", (int)resp.StatusCode);
+                return null;
+            }
+            var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("access_token", out var at)) return null;
+            var access = at.GetString()!;
+            var refresh = root.TryGetProperty("refresh_token", out var rt) ? rt.GetString() : tok.RefreshToken;
+            var expiresIn = root.TryGetProperty("expires_in", out var ei) && ei.TryGetInt32(out var e) ? e : 600;
+            var expiry = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + expiresIn;
+            return new TokenFile(access, refresh, expiry);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { _logger.LogDebug(ex, "Refresh do token falhou."); return null; }
+    }
+}

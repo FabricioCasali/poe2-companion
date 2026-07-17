@@ -1,10 +1,12 @@
 using System.Net.WebSockets;
 using Microsoft.Extensions.Options;
 using PoeCompanion.Service;
+using PoeCompanion.Service.Account;
 using PoeCompanion.Service.Api;
 using PoeCompanion.Service.Assist;
 using PoeCompanion.Service.Llm;
 using PoeCompanion.Service.Lore;
+using PoeCompanion.Service.Narration;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -58,9 +60,53 @@ builder.Services.AddSingleton<AssistGate>(sp =>
 // Per-character coaching memory (claude session id per char, persisted to disk).
 builder.Services.AddSingleton<AssistSessions>();
 
+// Account character list from the official GGG API (reuses the pob_mcp OAuth token).
+builder.Services.AddSingleton<PoeAccount>();
+
+// ===== Story: live chronicle narration =====
+builder.Services.AddSingleton<NarrationHub>();
+builder.Services.AddSingleton<NarrationSessions>();
+builder.Services.AddSingleton<NarrationPrefs>();
+builder.Services.AddSingleton<ChronicleStore>();
+builder.Services.AddSingleton<NpcLore>(sp =>
+    new NpcLore(sp.GetRequiredService<IOptions<CompanionOptions>>().Value.NpcLorePath));
+
+builder.Services.AddSingleton<NarrationGate>(sp =>
+{
+    var opts = sp.GetRequiredService<IOptions<CompanionOptions>>().Value;
+    string? systemOverride = null;
+    if (!string.IsNullOrWhiteSpace(opts.StorySystemPromptPath) && File.Exists(opts.StorySystemPromptPath))
+        systemOverride = File.ReadAllText(opts.StorySystemPromptPath).Trim();
+    return new NarrationGate(systemOverride);
+});
+
+// Narration reuses the assist CLI provider but with NO MCP (just prose). Wrapped so DI can tell
+// it apart from the coaching IAssistProvider.
+builder.Services.AddSingleton<NarrationProvider>(sp =>
+{
+    var opts = sp.GetRequiredService<IOptions<CompanionOptions>>().Value;
+    return new NarrationProvider(new CliAssistProvider(mcp: null, opts.ClaudeExecutable));
+});
+
+// Build-diff poll (GGG API): feeds "learning arts" + completed-quest cues into the narration.
+builder.Services.AddSingleton<ReturnToTownSignal>();
+builder.Services.AddSingleton<BuildSnapshotStore>();
+builder.Services.AddSingleton<BuildPollService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<BuildPollService>());
+
+builder.Services.AddSingleton<NarrationEngine>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<NarrationEngine>());
+
 builder.Services.AddHostedService<LogWatcherService>();
 
 var app = builder.Build();
+
+// Wire the narration engine to the milestone stream before any events flow.
+{
+    var gameState = app.Services.GetRequiredService<GameState>();
+    var engine = app.Services.GetRequiredService<NarrationEngine>();
+    gameState.Observe(engine.Enqueue);
+}
 
 app.UseWebSockets();
 
@@ -72,7 +118,8 @@ app.MapGet("/health", (GameState state) =>
 
 app.Map("/ws", async (HttpContext ctx, GameState state, ILlmProvider llm,
     IAssistProvider assist, AssistGate assistGate, AssistSessions sessions,
-    IOptions<CompanionOptions> options, ILoggerFactory loggerFactory) =>
+    NarrationHub narrationHub, NarrationEngine narration, ChronicleStore chronicles,
+    PoeAccount account, IOptions<CompanionOptions> options, ILoggerFactory loggerFactory) =>
 {
     if (!ctx.WebSockets.IsWebSocketRequest)
     {
@@ -81,7 +128,8 @@ app.Map("/ws", async (HttpContext ctx, GameState state, ILlmProvider llm,
     }
     using var socket = await ctx.WebSockets.AcceptWebSocketAsync();
     var logger = loggerFactory.CreateLogger("CompanionSocket");
-    await CompanionSocket.HandleAsync(socket, state, llm, assist, assistGate, sessions, options.Value, logger, ctx.RequestAborted);
+    await CompanionSocket.HandleAsync(socket, state, llm, assist, assistGate, sessions,
+        narrationHub, narration, chronicles, account, options.Value, logger, ctx.RequestAborted);
 });
 
 app.Run();

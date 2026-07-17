@@ -29,4 +29,35 @@ public sealed class CompanionOptions
 
     /// <summary>Path to the editable Assist coach system prompt; falls back to the built-in default.</summary>
     public string AssistSystemPromptPath { get; set; } = Path.Combine("prompts", "assist-system.txt");
+
+    /// <summary>Model for the live Story narration. Sonnet by default (prose quality at low cost).</summary>
+    public string NarrationModel { get; set; } = "sonnet";
+
+    /// <summary>Path to the editable Story narration system prompt; falls back to the built-in default.</summary>
+    public string StorySystemPromptPath { get; set; } = Path.Combine("prompts", "story-system.txt");
+
+    /// <summary>DEPRECATED — the segment state machine no longer debounces by quiet time. Kept for compat.</summary>
+    public int NarrationQuietSeconds { get; set; } = 12;
+
+    /// <summary>Floor between narration flushes, used now only to coalesce a rapid death-loop into one passage.</summary>
+    public int NarrationMinIntervalSeconds { get; set; } = 20;
+
+    /// <summary>Safety cap: trim the oldest buffered cues once a segment buffer grows past this.</summary>
+    public int NarrationMaxBufferEvents { get; set; } = 40;
+
+    /// <summary>How often (minutes) to poll the GGG API for the current character's build, to diff it.</summary>
+    public int BuildPollMinutes { get; set; } = 5;
+
+    /// <summary>Minimum spacing (seconds) between REAL character-detail API calls — the rate-limit guard
+    /// for bouncing in/out of town. Calls within this window reuse the cached detail.</summary>
+    public int BuildPollMinSpacingSeconds { get; set; } = 15;
+
+    /// <summary>TTL (seconds) of the cached per-character detail, reused when a poll is requested again soon.</summary>
+    public int CharacterDetailCacheSeconds { get; set; } = 60;
+
+    /// <summary>Path to the curated NPC fact sheet (name → gender/role) used to ground narration.</summary>
+    public string NpcLorePath { get; set; } = Path.Combine("lore", "npcs.json");
+
+    /// <summary>Path to the pob_mcp OAuth token cache. Empty → %LOCALAPPDATA%/pob2-mcp/token.json.</summary>
+    public string PoeTokenPath { get; set; } = "";
 }

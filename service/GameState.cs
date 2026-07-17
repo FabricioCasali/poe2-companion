@@ -6,6 +6,9 @@ namespace PoeCompanion.Service;
 /// <summary>Point-in-time view of the player's progress for the UI.</summary>
 public sealed record StateSnapshot(string Frontier, IReadOnlyList<string> Characters);
 
+/// <summary>A fresh chronicle milestone plus who it belongs to — the seam the Story engine watches.</summary>
+public sealed record ChronicleEvent(ChronicleEntry Entry, DetectedCharacter? Character);
+
 /// <summary>
 /// Thread-safe home for the <see cref="LoreGate"/> and <see cref="Chronicle"/>. The
 /// log watcher feeds events from a background task while WebSocket requests read the
@@ -16,15 +19,69 @@ public sealed record StateSnapshot(string Frontier, IReadOnlyList<string> Charac
 public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTracker tracker)
 {
     private readonly object _lock = new();
+    private readonly List<Action<ChronicleEvent>> _observers = new();
+    private string? _charOverride; // manual "I'm on this char" pick from the UI (wins over detection)
+
+    /// <summary>
+    /// Register a cheap, non-blocking callback fired once per NEW chronicle milestone (outside the
+    /// state lock). The Story engine uses this to enqueue events for narration — the callback MUST
+    /// only enqueue and return; it must never do LLM/async work or it would stall the log pipeline.
+    /// Call at startup, before events flow.
+    /// </summary>
+    public void Observe(Action<ChronicleEvent> callback) => _observers.Add(callback);
 
     public void Feed(LogEvent ev)
     {
+        ChronicleEntry? entry;
+        DetectedCharacter? current;
         lock (_lock)
         {
             gate.Feed(ev);
-            chronicle.Feed(ev);
+            entry = chronicle.Feed(ev);
             tracker.Feed(ev);
+            current = tracker.Current;
         }
+
+        // A manual pick wins over log detection (e.g. a fresh char that hasn't leveled yet).
+        if (_charOverride is not null) current = tracker.Resolve(_charOverride);
+
+        // Notify observers outside the lock, only when a real milestone was produced.
+        if (entry is not null && _observers.Count > 0)
+        {
+            var msg = new ChronicleEvent(entry, current);
+            for (var i = 0; i < _observers.Count; i++) _observers[i](msg);
+        }
+    }
+
+    /// <summary>
+    /// Record a build-change milestone from the GGG API poll (skills/passives/gear diffs). Appends a
+    /// "build" entry to the timeline and notifies observers through the SAME seam as log milestones,
+    /// so the Story engine folds it in as context. Attributed to the polled character.
+    /// </summary>
+    public void RecordBuildChange(string character, IReadOnlyList<string> cues)
+    {
+        if (string.IsNullOrWhiteSpace(character) || cues is null || cues.Count == 0) return;
+        ChronicleEntry entry;
+        DetectedCharacter who;
+        lock (_lock)
+        {
+            entry = chronicle.AddBuild(DateTime.Now, string.Join("; ", cues));
+            who = tracker.Resolve(character);
+        }
+        var msg = new ChronicleEvent(entry, who);
+        for (var i = 0; i < _observers.Count; i++) _observers[i](msg);
+    }
+
+    /// <summary>All characters we've seen belong to the player (for the manual picker).</summary>
+    public IReadOnlyList<DetectedCharacter> KnownCharacters()
+    {
+        lock (_lock) return tracker.Known();
+    }
+
+    /// <summary>Manually pin the current character (null/empty clears it back to auto-detect).</summary>
+    public void SetCharacterOverride(string? name)
+    {
+        lock (_lock) _charOverride = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
     }
 
     public LorePrompt BuildPrompt(string question)
@@ -51,9 +108,9 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
                 chronicle.CurrentLocation, chronicle.RecentDeaths(), chronicle.RecentCharacters());
     }
 
-    /// <summary>The player's current character (best guess from the log), or null.</summary>
+    /// <summary>The player's current character: the manual pick if set, else the log's best guess.</summary>
     public DetectedCharacter? CurrentCharacter()
     {
-        lock (_lock) return tracker.Current;
+        lock (_lock) return _charOverride is not null ? tracker.Resolve(_charOverride) : tracker.Current;
     }
 }

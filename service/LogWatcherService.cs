@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using PoeCompanion.Service.Logging;
+using PoeCompanion.Service.Narration;
 
 namespace PoeCompanion.Service;
 
@@ -10,6 +11,7 @@ namespace PoeCompanion.Service;
 /// </summary>
 public sealed class LogWatcherService(
     GameState state,
+    NarrationEngine narration,
     IOptions<CompanionOptions> options,
     ILogger<LogWatcherService> logger) : BackgroundService
 {
@@ -45,6 +47,9 @@ public sealed class LogWatcherService(
         {
             logger.LogWarning("Client.txt não encontrado em {Path} (ainda). Vou seguir quando aparecer.", path);
         }
+
+        // Replay done: from here on, events are live and eligible for narration.
+        narration.GoLive();
 
         // Follow new lines from the end (history already seeded above).
         var watcher = new LogWatcher(path);

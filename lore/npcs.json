@@ -1,0 +1,9 @@
+{
+  "_comment": "Ficha enxuta de NPCs para aterrar a narração (gênero + papel, sem spoiler). Chave = nome do falante como aparece no log; casa também com 'Nome, o título' pelo prefixo antes da vírgula. Estenda à vontade — só inclua o que tiver certeza; o que não estiver aqui cai no conhecimento do próprio modelo.",
+  "Doryani": { "gender": "masculino", "role": "um homem obcecado por poder ancestral" },
+  "Una": { "gender": "feminino", "role": "uma menestrel de uma vila em ruínas" },
+  "Renly": { "gender": "masculino", "role": "um ferreiro" },
+  "Alva": { "gender": "feminino", "role": "uma exploradora de ruínas antigas" },
+  "Navali": { "gender": "feminino", "role": "uma vidente que lê o destino" },
+  "Rog": { "gender": "masculino", "role": "um negociante e apostador" }
+}

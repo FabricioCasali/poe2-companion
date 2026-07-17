@@ -24,6 +24,8 @@ public sealed class CharacterTracker
 {
     // char name -> class, learned from level-up lines (the player's own characters).
     private readonly Dictionary<string, string> _knownMine = new();
+    // char name -> last time we saw it level up or die (to order the picker by recency).
+    private readonly Dictionary<string, DateTime> _seenAt = new();
 
     /// <summary>The player's current character, or null if none seen yet.</summary>
     public DetectedCharacter? Current { get; private set; }
@@ -38,6 +40,7 @@ public sealed class CharacterTracker
                 if (string.IsNullOrEmpty(name)) return;
                 var cls = ev.GetString("cls") ?? _knownMine.GetValueOrDefault(name) ?? "";
                 _knownMine[name] = cls;
+                _seenAt[name] = ev.Ts;
                 Current = new DetectedCharacter(name, cls, ev.Ts);
                 break;
             }
@@ -47,9 +50,25 @@ public sealed class CharacterTracker
                 // A death only identifies the player if we've seen this name level up —
                 // otherwise it's likely a party member.
                 if (!string.IsNullOrEmpty(name) && _knownMine.TryGetValue(name, out var cls))
+                {
+                    _seenAt[name] = ev.Ts;
                     Current = new DetectedCharacter(name, cls, ev.Ts);
+                }
                 break;
             }
         }
     }
+
+    /// <summary>Every character we've seen belong to the player, most-recently-active first.</summary>
+    public IReadOnlyList<DetectedCharacter> Known() =>
+        _knownMine
+            .Select(kv => new DetectedCharacter(kv.Key, kv.Value, _seenAt.GetValueOrDefault(kv.Key)))
+            .OrderByDescending(c => c.Ts)
+            .ToList();
+
+    /// <summary>Resolve a name to a known character (with its class), or a bare one if unseen.</summary>
+    public DetectedCharacter Resolve(string name) =>
+        _knownMine.TryGetValue(name, out var cls)
+            ? new DetectedCharacter(name, cls, _seenAt.GetValueOrDefault(name))
+            : new DetectedCharacter(name, "", DateTime.MinValue);
 }
