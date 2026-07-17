@@ -120,6 +120,32 @@ public class LogParserTests
         Assert.Equal("dialogue", ev!.Kind);
         Assert.False(ev.Get<bool>("likely_npc"));
     }
+
+    // Level-up / death lines are localized. Parse EN and PT-BR alike, or a non-English
+    // client's own character is never detected.
+    [Theory]
+    [InlineData("2026/06/09 20:34:22 564953187 3ef23347 [INFO Client 51340] : SkaraLee (Monk) is now level 30", "SkaraLee", "Monk", 30)]
+    [InlineData("2026/07/12 15:24:56 535870343 3ef231e0 [INFO Client 55224] : Provalecido (Guerreiro) chegou ao nível 2", "Provalecido", "Guerreiro", 2)]
+    public void ParseLine_ParsesLevelUp_EnAndPt(string line, string ch, string cls, int lvl)
+    {
+        var ev = LogParser.ParseLine(line);
+        Assert.NotNull(ev);
+        Assert.Equal("level_up", ev!.Kind);
+        Assert.Equal(ch, ev.GetString("char"));
+        Assert.Equal(cls, ev.GetString("cls"));
+        Assert.Equal(lvl, ev.Get<int>("level"));
+    }
+
+    [Theory]
+    [InlineData("2026/06/10 18:56:43 645494343 3ef23347 [INFO Client 51212] : Pocavoia has been slain.", "Pocavoia")]
+    [InlineData("2026/07/12 17:26:22 543155812 3ef231e0 [INFO Client 55224] : Biscarier morreu.", "Biscarier")]
+    public void ParseLine_ParsesDeath_EnAndPt(string line, string ch)
+    {
+        var ev = LogParser.ParseLine(line);
+        Assert.NotNull(ev);
+        Assert.Equal("death", ev!.Kind);
+        Assert.Equal(ch, ev.GetString("char"));
+    }
 }
 
 /// <summary>Monotonic frontier behaviour — the spoiler ceiling only ever rises.</summary>

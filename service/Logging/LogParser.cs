@@ -26,10 +26,13 @@ public static partial class LogParser
     [GeneratedRegex(@"^Generating level (?<lvl>\d+) area ""(?<code>[^""]+)""(?: with seed (?<seed>\d+))?")]
     private static partial Regex AreaRe();
 
-    [GeneratedRegex(@"^: (?<char>.+?) \((?<cls>[^)]+)\) is now level (?<lvl>\d+)")]
+    // Localized: EN "X (Class) is now level N" and PT-BR "X (Classe) chegou ao nível N".
+    // (Client.txt language follows the game client; area lines below are NOT localized.)
+    [GeneratedRegex(@"^: (?<char>.+?) \((?<cls>[^)]+)\) (?:is now level|chegou ao n[íi]vel) (?<lvl>\d+)")]
     private static partial Regex LevelUpRe();
 
-    [GeneratedRegex(@"^: (?<char>.+?) has been slain\.")]
+    // EN "X has been slain." and PT-BR "X morreu."
+    [GeneratedRegex(@"^: (?<char>.+?) (?:has been slain|morreu)\.")]
     private static partial Regex DeathRe();
 
     [GeneratedRegex(@"^Connecting to instance server at (?<ip>[\d.]+):(?<port>\d+)")]
