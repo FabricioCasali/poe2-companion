@@ -34,6 +34,9 @@ const storyBody = document.getElementById('story-body');
 const storyProse = document.getElementById('story-prose');
 const storyChip = document.getElementById('story-chip');
 const storyEmpty = document.getElementById('story-empty');
+const storyToast = document.getElementById('story-toast');
+const storyToastStatus = document.getElementById('story-toast-status');
+const storyToastPreview = document.getElementById('story-toast-preview');
 const toneModal = document.getElementById('tone-modal');
 const toneChar = document.getElementById('tone-char');
 const toneOpts = document.getElementById('tone-opts');
@@ -68,9 +71,13 @@ let streaming = false;
 let streamTarget = null;      // elemento que recebe os chunks
 let characters = [];
 let assistNeedBreak = false;  // insere quebra de parágrafo quando o texto retoma após uma ferramenta
-let assistStepRows = [];      // etapas ao vivo do Assist (uma por ferramenta do MCP)
+let assistStepRows = [];      // etapas visíveis do Assist (só as 3 últimas ficam no DOM)
+let assistStepTotal = 0;      // total de ferramentas consultadas (para o resumo final)
+const ASSIST_STEPS_VISIBLE = 3;
 let storyCurrent = null;      // <span.story-text> da passagem em streaming (isolado do streamTarget)
 let storyBuf = '';            // markdown cru acumulado da passagem em streaming (renderizado ao fim)
+let toastBuf = '';            // texto cru acumulado para o preview do toast do diário
+let toastHideTimer = null;    // timer que esconde o toast alguns segundos após terminar
 let pendingToneChar = null;   // char aguardando o onboarding no modal
 let selectedBgText = '';      // background preset escolhido (custom no textarea sobrepõe)
 let selectedTone = null;      // key do tom escolhido
@@ -316,7 +323,46 @@ function renderStoryHistory(m) {
   storyScrollEnd();
 }
 
+// ---- toast do diário: avisa no canto que uma entrada está sendo escrita (click-through) ----
+function toastShow(character) {
+  if (!storyToast) return;
+  if (toastHideTimer) { clearTimeout(toastHideTimer); toastHideTimer = null; }
+  toastBuf = '';
+  if (storyToastPreview) storyToastPreview.textContent = '';
+  if (storyToastStatus) storyToastStatus.textContent = character ? `Escrevendo no diário de ${character}…` : 'Escrevendo no diário…';
+  storyToast.classList.remove('done');
+  storyToast.classList.add('writing');
+  storyToast.hidden = false;
+  // força reflow antes de aplicar .show para a transição de fade-in disparar
+  void storyToast.offsetWidth;
+  storyToast.classList.add('show');
+}
+
+function toastChunk(text) {
+  if (!storyToast || storyToast.hidden) return;
+  toastBuf += text || '';
+  if (storyToastPreview) {
+    // mostra a cauda (palavras mais recentes) — o clamp de 3 linhas cuida do resto
+    const tail = toastBuf.length > 180 ? '…' + toastBuf.slice(-180) : toastBuf;
+    storyToastPreview.textContent = tail.replace(/\s+/g, ' ').trim();
+  }
+}
+
+function toastDone() {
+  if (!storyToast || storyToast.hidden) return;
+  storyToast.classList.remove('writing');
+  storyToast.classList.add('done');
+  if (storyToastStatus) storyToastStatus.textContent = '✓ Nova entrada no diário';
+  if (toastHideTimer) clearTimeout(toastHideTimer);
+  toastHideTimer = setTimeout(() => {
+    storyToast.classList.remove('show');
+    // esconde de vez após a transição de fade-out
+    toastHideTimer = setTimeout(() => { storyToast.hidden = true; toastHideTimer = null; }, 400);
+  }, 4000);
+}
+
 function storyStart(m) {
+  toastShow(m && m.character);
   if (!storyProse) return;
   if (storyEmpty) storyEmpty.style.display = 'none';
   if (m && m.character) setStoryChip(m.character);
@@ -331,6 +377,7 @@ function storyStart(m) {
 
 function storyChunk(m) {
   if (!storyCurrent) storyStart({});
+  toastChunk(m && m.text);
   storyBuf += (m && m.text) || '';
   storyCurrent.textContent += (m && m.text) || '';
   storyScrollEnd();
@@ -343,6 +390,7 @@ function storyDone() {
   storyBuf = '';
   storyCurrent = null;
   storyScrollEnd();
+  toastDone();
 }
 
 // ---- modal de onboarding da crônica (origem + tom) ----
@@ -447,7 +495,7 @@ function lockInput(locked) {
 }
 
 // ---- Assist: etapas ao vivo ----
-function assistResetActivity() { assistActivity.innerHTML = ''; assistStepRows = []; }
+function assistResetActivity() { assistActivity.innerHTML = ''; assistStepRows = []; assistStepTotal = 0; }
 function assistAddStep(text) {
   const prev = assistStepRows[assistStepRows.length - 1];
   if (prev) { prev.classList.remove('run'); prev.classList.add('done'); }
@@ -458,15 +506,19 @@ function assistAddStep(text) {
   row.append(mark, name);
   assistActivity.appendChild(row);
   assistStepRows.push(row);
+  assistStepTotal++;
+  // Mantém só as N últimas etapas visíveis; as antigas saem do DOM (o total fica no resumo).
+  while (assistStepRows.length > ASSIST_STEPS_VISIBLE) assistStepRows.shift().remove();
 }
 function assistFinishActivity() {
   const prev = assistStepRows[assistStepRows.length - 1];
   if (prev) { prev.classList.remove('run'); prev.classList.add('done'); }
-  if (assistStepRows.length) {
+  if (assistStepTotal) {
     assistActivity.innerHTML =
-      `<span class="act-summary">${assistStepRows.length} ferramentas consultadas · fundamentado na sua build</span>`;
+      `<span class="act-summary">${assistStepTotal} ferramentas consultadas · fundamentado na sua build</span>`;
   }
   assistStepRows = [];
+  assistStepTotal = 0;
 }
 
 // ---- Assist (coaching) ----

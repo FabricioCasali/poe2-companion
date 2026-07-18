@@ -221,6 +221,29 @@
     .story-meta { display: block; font-family: var(--f-mono); font-size: 10px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; opacity: 0.7; }
     .story-empty { color: var(--ink-dim); font-style: italic; font-size: 13px; padding: 6px 0; }
 
+    /* ===== Toast do diário (canto superior esquerdo, click-through) ===== */
+    .story-toast {
+      position: fixed; top: 54px; left: 14px; z-index: 2500; width: 300px; max-width: 40vw;
+      pointer-events: none; /* nunca captura o mouse */
+      padding: 10px 13px; color: var(--ink);
+      background: linear-gradient(180deg, oklch(0.19 0.014 63 / 0.96), oklch(0.14 0.012 61 / 0.96));
+      border: 1px solid var(--border-soft); box-shadow: 0 6px 20px oklch(0.05 0.01 60 / 0.5);
+      opacity: 0; transform: translateY(-6px); transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    .story-toast.show { opacity: 1; transform: translateY(0); }
+    .story-toast[hidden] { display: none; }
+    .story-toast-head { display: flex; align-items: center; gap: 8px; }
+    .story-toast-quill { color: var(--gold); font-size: 14px; }
+    .story-toast.writing .story-toast-quill { animation: quill-pulse 1.1s ease-in-out infinite; }
+    .story-toast.done .story-toast-quill { animation: none; }
+    .story-toast-status { font-family: var(--f-display); font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); }
+    .story-toast-preview {
+      margin-top: 6px; font-family: var(--f-body); font-size: 12.5px; line-height: 1.5; color: var(--ink-dim);
+      font-style: italic; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .story-toast-preview:empty { display: none; }
+    @keyframes quill-pulse { 0%, 100% { opacity: 0.45; transform: rotate(-4deg); } 50% { opacity: 1; transform: rotate(4deg); } }
+
     /* ===== modal de escolha de tom (global) ===== */
     .tone-modal { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; background: oklch(0.10 0.01 60 / 0.72); }
     .tone-modal[hidden] { display: none; }
@@ -307,6 +330,13 @@
       <span id="ctx-deaths" class="strip-chip"></span>
       <span id="ctx-chars" class="strip-chars"></span>
       <span id="link" class="strip-link" title="Serviço offline"></span>
+    </div>
+
+    <!-- Toast do diário: aparece no canto quando uma entrada da crônica está sendo escrita.
+         pointer-events:none → nunca captura o mouse (não atrapalha o jogo nem as janelas). -->
+    <div id="story-toast" class="story-toast" hidden>
+      <div class="story-toast-head"><span class="story-toast-quill">✍</span><span id="story-toast-status" class="story-toast-status"></span></div>
+      <div id="story-toast-preview" class="story-toast-preview"></div>
     </div>
 
     <div id="windows">
