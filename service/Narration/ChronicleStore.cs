@@ -17,8 +17,12 @@ public sealed record ChroniclePassage(DateTime Ts, string Location, string Text)
 public sealed class ChronicleStore
 {
     private const string Marker = "<!-- ";
+    private const string ChapterMarker = "<!--chapter ";
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
     private readonly string _dir;
     private readonly object _lock = new();
+    // char → chave do último capítulo gravado (yyyy-MM-dd), para não repetir o heading do dia.
+    private readonly Dictionary<string, string> _lastChapter = new(StringComparer.OrdinalIgnoreCase);
 
     public ChronicleStore(string? dir = null)
     {
@@ -33,16 +37,58 @@ public sealed class ChronicleStore
         if (string.IsNullOrWhiteSpace(charName) || string.IsNullOrWhiteSpace(passage)) return;
         var stamp = ts.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
         var loc = (location ?? "").Replace("-->", "→");
+        var chapterKey = ts.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var block = $"{Marker}{stamp} · {loc} -->\n{passage.Trim()}\n\n";
         lock (_lock)
         {
             try
             {
                 Directory.CreateDirectory(_dir);
-                File.AppendAllText(PathFor(charName), block, Encoding.UTF8);
+                var path = PathFor(charName);
+                if (NeedsChapterHeading(charName, path, chapterKey))
+                {
+                    block = ChapterHeading(chapterKey, ts) + block;
+                    _lastChapter[charName] = chapterKey;
+                }
+                File.AppendAllText(path, block, Encoding.UTF8);
             }
             catch { /* best-effort — a lost passage is not worth crashing the run */ }
         }
+    }
+
+    /// <summary>
+    /// True if this passage opens a new day (session) and so should be preceded by a chapter heading.
+    /// The cache is seeded once per character from the file's last chapter marker, so reopening the
+    /// app on the same day does not repeat the heading.
+    /// </summary>
+    private bool NeedsChapterHeading(string charName, string path, string chapterKey)
+    {
+        if (!_lastChapter.TryGetValue(charName, out var last))
+        {
+            last = LastChapterInFile(path);
+            _lastChapter[charName] = last;
+        }
+        return chapterKey != last;
+    }
+
+    private static string LastChapterInFile(string path)
+    {
+        if (!File.Exists(path)) return "";
+        string text;
+        try { text = File.ReadAllText(path, Encoding.UTF8); }
+        catch { return ""; }
+        var at = text.LastIndexOf(ChapterMarker, StringComparison.Ordinal);
+        if (at < 0) return "";
+        var start = at + ChapterMarker.Length;
+        var end = text.IndexOf("-->", start, StringComparison.Ordinal);
+        return end < 0 ? "" : text[start..end].Trim();
+    }
+
+    private static string ChapterHeading(string chapterKey, DateTime ts)
+    {
+        var pretty = ts.ToLocalTime().ToString("dddd, dd 'de' MMMM 'de' yyyy", PtBr);
+        if (pretty.Length > 0) pretty = char.ToUpper(pretty[0], PtBr) + pretty[1..];
+        return $"{ChapterMarker}{chapterKey}-->\n## {pretty}\n\n";
     }
 
     /// <summary>The character's saga so far, oldest passage first (empty if none yet).</summary>
@@ -70,7 +116,7 @@ public sealed class ChronicleStore
             var end = part.IndexOf("-->", StringComparison.Ordinal);
             if (end < 0) continue;
             var meta = part[..end].Trim();
-            var body = part[(end + 3)..].Trim();
+            var body = StripDecorations(part[(end + 3)..]).Trim();
             if (body.Length == 0) continue;
 
             var ts = DateTime.MinValue;
@@ -85,6 +131,23 @@ public sealed class ChronicleStore
             result.Add(new ChroniclePassage(ts, location, body));
         }
         return result;
+    }
+
+    /// <summary>
+    /// Drop the readable chapter headings we inject between passages. In the split-by-marker layout
+    /// they land at the end of the previous passage's body, so removing lines that start with a
+    /// chapter marker or a Markdown heading (#) keeps the recovered prose clean — for new files and
+    /// old ones alike.
+    /// </summary>
+    private static string StripDecorations(string body)
+    {
+        if (body.IndexOf(ChapterMarker, StringComparison.Ordinal) < 0 && !body.Contains('#'))
+            return body;
+        var kept = body.Split('\n')
+            .Where(l => { var t = l.TrimStart();
+                          return !t.StartsWith(ChapterMarker, StringComparison.Ordinal)
+                              && !t.StartsWith('#'); });
+        return string.Join('\n', kept);
     }
 
     private string PathFor(string charName) => Path.Combine(_dir, Sanitize(charName) + ".md");

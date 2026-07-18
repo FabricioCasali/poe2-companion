@@ -70,6 +70,7 @@ let characters = [];
 let assistNeedBreak = false;  // insere quebra de parágrafo quando o texto retoma após uma ferramenta
 let assistStepRows = [];      // etapas ao vivo do Assist (uma por ferramenta do MCP)
 let storyCurrent = null;      // <span.story-text> da passagem em streaming (isolado do streamTarget)
+let storyBuf = '';            // markdown cru acumulado da passagem em streaming (renderizado ao fim)
 let pendingToneChar = null;   // char aguardando o onboarding no modal
 let selectedBgText = '';      // background preset escolhido (custom no textarea sobrepõe)
 let selectedTone = null;      // key do tom escolhido
@@ -227,14 +228,64 @@ function metaLabel(e) {
   return '';
 }
 
+// Escapa só o que abre tag/entidade (< e &). Um '>' solto na prosa é inofensivo e é
+// preservado para o marcador de citação do markdown.
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+}
+
+// Formatação inline sobre texto JÁ escapado: **negrito**, *itálico*/_itálico_.
+function inlineMd(s) {
+  return s
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>')
+    .replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>');
+}
+
+// Mini-renderizador de markdown, seguro e sem dependência (o renderer é vanilla, sem bundler).
+// Cobre o subconjunto que a narração produz: parágrafos, quebra simples, títulos #/## e > citação.
+// Nada de links/imagens/HTML cru — a entrada é saída de LLM.
+function renderMd(raw) {
+  const text = escapeHtml((raw || '').replace(/\r\n/g, '\n').trim());
+  if (!text) return '';
+  const out = [];
+  for (const block of text.split(/\n{2,}/)) {
+    const lines = block.split('\n');
+    const h = lines.length === 1 && lines[0].match(/^(#{1,6})\s+(.*)$/);
+    if (h) { const lvl = Math.min(h[1].length + 2, 6); out.push(`<h${lvl}>${inlineMd(h[2])}</h${lvl}>`); continue; }
+    if (lines.every((l) => /^>\s?/.test(l))) {
+      out.push(`<blockquote>${lines.map((l) => inlineMd(l.replace(/^>\s?/, ''))).join('<br>')}</blockquote>`);
+      continue;
+    }
+    out.push(`<p>${lines.map(inlineMd).join('<br>')}</p>`);
+  }
+  return out.join('');
+}
+
 function makePassage(text, meta) {
   const p = document.createElement('div');
   p.className = 'story-passage';
   if (meta) { const mt = document.createElement('span'); mt.className = 'story-meta'; mt.textContent = meta; p.appendChild(mt); }
-  const tx = document.createElement('span'); tx.className = 'story-text'; tx.textContent = text || '';
+  const tx = document.createElement('span'); tx.className = 'story-text md'; tx.innerHTML = renderMd(text);
   p.appendChild(tx);
   return { p, tx };
 }
+
+function makeChapterHeading(label) {
+  const h = document.createElement('div');
+  h.className = 'story-chapter';
+  h.textContent = label;
+  return h;
+}
+
+// Data por extenso em pt-BR, inicial capitalizada — o mesmo capítulo do .md.
+function chapterLabel(ts) {
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return '';
+  const s = d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+function chapterKey(ts) { const d = new Date(ts); return isNaN(d.getTime()) ? '' : d.toDateString(); }
 
 function setStoryChip(character) {
   if (!storyChip) return;
@@ -248,7 +299,12 @@ function renderStoryHistory(m) {
   storyCurrent = null;
   const entries = m.entries || [];
   setStoryChip(m.character);
-  for (const e of entries) storyProse.appendChild(makePassage(e.text, metaLabel(e)).p);
+  let lastKey = '';
+  for (const e of entries) {
+    const k = chapterKey(e.ts);
+    if (k && k !== lastKey) { storyProse.appendChild(makeChapterHeading(chapterLabel(e.ts))); lastKey = k; }
+    storyProse.appendChild(makePassage(e.text, metaLabel(e)).p);
+  }
   if (storyEmpty) storyEmpty.style.display = entries.length ? 'none' : '';
   storyScrollEnd();
 }
@@ -259,13 +315,16 @@ function storyStart(m) {
   if (m && m.character) setStoryChip(m.character);
   const { p, tx } = makePassage('', '');
   p.classList.add('caret');
+  tx.classList.remove('md'); // durante o stream é texto puro; renderiza markdown ao fim
   storyProse.appendChild(p);
   storyCurrent = tx;
+  storyBuf = '';
   storyScrollEnd();
 }
 
 function storyChunk(m) {
   if (!storyCurrent) storyStart({});
+  storyBuf += (m && m.text) || '';
   storyCurrent.textContent += (m && m.text) || '';
   storyScrollEnd();
 }
@@ -273,7 +332,10 @@ function storyChunk(m) {
 function storyDone() {
   const caret = storyProse && storyProse.querySelector('.story-passage.caret');
   if (caret) caret.classList.remove('caret');
+  if (storyCurrent) { storyCurrent.classList.add('md'); storyCurrent.innerHTML = renderMd(storyBuf); }
+  storyBuf = '';
   storyCurrent = null;
+  storyScrollEnd();
 }
 
 // ---- modal de onboarding da crônica (origem + tom) ----

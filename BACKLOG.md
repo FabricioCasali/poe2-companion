@@ -4,11 +4,15 @@ Itens para trabalhar depois (levantados no teste ao vivo de 2026-07-16).
 
 ## Novas features
 
-- [ ] **Crônica em Markdown legível (2026-07-18)** — hoje o `ChronicleStore` salva `.md`, mas o
-  corpo é prosa corrida com um comentário HTML de metadado por passagem. Melhorar a formatação
-  para leitura do player: títulos/capítulos legíveis (data por extenso ou "Capítulo N"), talvez
-  agrupar por sessão/ato, e **renderizar o markdown** no painel Story (hoje é texto puro). Opcional:
-  botão "abrir pasta da crônica" e export (juntar tudo num arquivo/PDF).
+- [x] **Crônica em Markdown legível** — FEITO (2026-07-18). O `.md` agora ganha um **capítulo por dia**
+  (`<!--chapter yyyy-MM-dd-->` + `## <data por extenso pt-BR>`), gravado uma vez só por dia (dedupe via
+  cache semeado do arquivo, sobrevive a reinício). O `Parse` ficou robusto a headings (`StripDecorations`),
+  então arquivos antigos continuam lendo limpos. No painel Story há um **mini-renderer de markdown seguro**
+  (`renderMd`, sem dependência, escapa HTML antes — é saída de LLM): parágrafos, quebra, `**negrito**`,
+  `*/_ itálico`, `#`/`##` e `>` citação; streaming mostra texto puro e renderiza o markdown ao `story-done`.
+  Histórico ganhou **separadores de capítulo por dia** (mesma data por extenso do `.md`). Testes: 38/38
+  (3 novos em `ChronicleStoreTests.cs`). Opcional ainda **em aberto**: botão "abrir pasta da crônica"
+  (precisa bridge no `preload.js` + `shell.openPath`) e export/juntar em PDF.
 
 - [x] **Click-through no overlay** — FEITO (2026-07-17). `setIgnoreMouseEvents(true,{forward:true})`
   por padrão; o renderer captura só sobre `.win.open`/`#dock`/`#char-combo`/modal via `mousemove`.
