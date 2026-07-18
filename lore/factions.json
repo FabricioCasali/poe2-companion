@@ -1,0 +1,23 @@
+{
+  "_comment": "Facções/povos do mundo de PoE2, para a narração dar cor sem inventar. 'tema' = uma linha diegética; 'traços' = adjetivos/marcas. Spoiler-safe (não revele destinos). Corpus curado — usado como referência pela narração (e pelas tools de lore na fase agentic). Expanda à vontade.",
+  "Vaal": {
+    "tema": "o império Vaal, uma civilização caída que dominou a carne, o sangue e o metal, e ousou desafiar a própria morte com máquinas e sacrifícios.",
+    "tracos": ["sacrifício de sangue", "maquinário de bronze", "hubris divina", "corrupção antiga"]
+  },
+  "Maraketh": {
+    "tema": "o povo Maraketh, tribos nômades dos desertos de Vastiri, guiadas pela lua e pela lâmina, honradas e implacáveis.",
+    "tracos": ["deserto", "honra tribal", "lâminas curvas", "ancestrais e a lua"]
+  },
+  "Ezomyte": {
+    "tema": "os Ezomitas, colonos e exilados de Wraeclast, gente comum tentando sobreviver entre ruínas e mortos que não descansam.",
+    "tracos": ["colonos", "fé desesperada", "vilarejos assombrados"]
+  },
+  "MortosVivos": {
+    "tema": "os mortos que se recusam a descansar — cadáveres reanimados por uma praga antiga que escorre pela terra de Wraeclast.",
+    "tracos": ["carniça reanimada", "praga necrótica", "hordas silenciosas"]
+  },
+  "Feras": {
+    "tema": "as feras selvagens do mundo — predadores encouraçados, aberrações das marés e monstros das matas, indiferentes às guerras dos homens.",
+    "tracos": ["predadores naturais", "instinto puro", "territoriais"]
+  }
+}

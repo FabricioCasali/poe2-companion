@@ -11,7 +11,7 @@ namespace PoeCompanion.Service;
 /// <param name="AreaKind">On area transitions only: town | hideout | campaign | map | league | other.
 /// The Story engine reads it as a segment control signal (town-group vs field-group).</param>
 public sealed record ChronicleEntry(
-    string Kind, DateTime Ts, string Text, string Location, string? AreaKind = null);
+    string Kind, DateTime Ts, string Text, string Location, string? AreaKind = null, string? AreaCode = null);
 
 /// <summary>Compact live context for the "Agora" strip.</summary>
 public sealed record ContextSnapshot(
@@ -97,7 +97,7 @@ public sealed class Chronicle
         if (kind == "map" && !_seenEndgame)
         {
             _seenEndgame = true;
-            return Add("endgame", ev.Ts, "Chegou ao endgame (mapas)", kind);
+            return Add("endgame", ev.Ts, "Chegou ao endgame (mapas)", kind, code);
         }
 
         // Act transition (campaign/town areas only).
@@ -107,21 +107,21 @@ public sealed class Chronicle
             if (_lastActKey != key)
             {
                 _lastActKey = key;
-                return Add("act", ev.Ts, $"Ato {a} {DiffLabel(diff)}", kind);
+                return Add("act", ev.Ts, $"Ato {a} {DiffLabel(diff)}", kind, code);
             }
         }
 
         // Otherwise, still emit a bare area transition when the kind changed (e.g. map→town,
         // town→map same act, →hideout) so the engine can open/close segments.
-        return kindChanged ? Add("area", ev.Ts, $"→ {kind}", kind) : null;
+        return kindChanged ? Add("area", ev.Ts, $"→ {kind}", kind, code) : null;
     }
 
     /// <summary>Record a build-change milestone (from the GGG API poll) into the timeline.</summary>
     public ChronicleEntry AddBuild(DateTime ts, string text) => Add("build", ts, text);
 
-    private ChronicleEntry Add(string kind, DateTime ts, string text, string? areaKind = null)
+    private ChronicleEntry Add(string kind, DateTime ts, string text, string? areaKind = null, string? areaCode = null)
     {
-        var entry = new ChronicleEntry(kind, ts, text, _location, areaKind);
+        var entry = new ChronicleEntry(kind, ts, text, _location, areaKind, areaCode);
         _entries.Add(entry);
         return entry;
     }

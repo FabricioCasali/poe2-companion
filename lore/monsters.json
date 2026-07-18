@@ -1,0 +1,27 @@
+{
+  "_comment": "Tipos/famílias de monstros de PoE2, para a narração descrever os inimigos como criaturas do mundo (nunca 'mob'/'pack'/'rare'). 'descricao' = uma linha diegética; 'faccao' liga à facção (factions.json) quando fizer sentido. Corpus curado, spoiler-safe. Usado como referência pela narração e pelas tools de lore. Expanda à vontade.",
+  "mortos-vivos": {
+    "descricao": "cadáveres reanimados que se arrastam em silêncio, movidos por uma praga que rouba o descanso da morte.",
+    "faccao": "MortosVivos"
+  },
+  "construtos-vaal": {
+    "descricao": "autômatos de bronze e carne, guardiões incansáveis forjados pelo engenho profano do império Vaal.",
+    "faccao": "Vaal"
+  },
+  "cultistas": {
+    "descricao": "fanáticos que derramam o próprio sangue em altares, buscando o favor de deuses que não deveriam ser acordados.",
+    "faccao": "Vaal"
+  },
+  "feras": {
+    "descricao": "predadores selvagens — encouraçados, famintos e territoriais, que não conhecem senão o instinto.",
+    "faccao": "Feras"
+  },
+  "bandidos": {
+    "descricao": "saqueadores e desertores que fazem das estradas e ruínas o seu caçadouro.",
+    "faccao": "Ezomyte"
+  },
+  "demonios": {
+    "descricao": "aberrações de outro plano, corpos que desafiam a forma, exalando corrupção onde pisam.",
+    "faccao": "Vaal"
+  }
+}

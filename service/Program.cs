@@ -72,6 +72,8 @@ builder.Services.AddSingleton<NarrationPrefs>();
 builder.Services.AddSingleton<ChronicleStore>();
 builder.Services.AddSingleton<NpcLore>(sp =>
     new NpcLore(sp.GetRequiredService<IOptions<CompanionOptions>>().Value.NpcLorePath));
+builder.Services.AddSingleton<WorldLore>(sp =>
+    new WorldLore(sp.GetRequiredService<IOptions<CompanionOptions>>().Value.WorldLorePath));
 
 builder.Services.AddSingleton<NarrationGate>(sp =>
 {

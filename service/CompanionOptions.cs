@@ -58,6 +58,9 @@ public sealed class CompanionOptions
     /// <summary>Path to the curated NPC fact sheet (name → gender/role) used to ground narration.</summary>
     public string NpcLorePath { get; set; } = Path.Combine("lore", "npcs.json");
 
+    /// <summary>Path to the curated world lore (acts/regions) used to weave the saga into the game's arc.</summary>
+    public string WorldLorePath { get; set; } = Path.Combine("lore", "world.json");
+
     /// <summary>Path to the pob_mcp OAuth token cache. Empty → %LOCALAPPDATA%/pob2-mcp/token.json.</summary>
     public string PoeTokenPath { get; set; } = "";
 

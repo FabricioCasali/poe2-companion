@@ -1,0 +1,110 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace PoeCompanion.Service.Narration;
+
+/// <summary>
+/// Curated world lore (acts/regions of Path of Exile 2), loaded from <c>lore/world.json</c>. Turns
+/// the player's current frontier label ("Ato 2 Normal", "Endgame / mapas") into an in-world "where
+/// you are now" line, so the chronicle can weave the character's saga into the game's actual arc
+/// instead of generic "novas terras". Spoiler-safe by construction: the file only describes what is
+/// already lived at that point. Missing/broken file → no place line (falls back to nothing). Molde:
+/// <see cref="NpcLore"/>.
+/// </summary>
+public sealed partial class WorldLore
+{
+    private readonly record struct Region(string Name, string Situation);
+    private readonly Dictionary<string, Region> _acts;        // "1".."3","endgame" -> região (ato)
+    private readonly Dictionary<string, string> _areas;       // código de área -> flavor específico
+
+    public WorldLore(string? worldPath = null, string? areasPath = null)
+    {
+        _acts = LoadWorld(worldPath);
+        _areas = LoadAreas(areasPath);
+    }
+
+    /// <summary>
+    /// A diegetic "onde está agora" line. Prefers the specific area flavor (areas.json, by código);
+    /// falls back to the act/region (world.json, by frontier label). Null if nothing known.
+    /// </summary>
+    public string? PlaceLine(string? areaCode, string? frontierLabel)
+    {
+        if (!string.IsNullOrWhiteSpace(areaCode) && _areas.TryGetValue(areaCode!, out var flavor))
+            return flavor;
+        var key = KeyFor(frontierLabel);
+        if (key is null || !_acts.TryGetValue(key, out var r)) return null;
+        var cruel = frontierLabel is not null && frontierLabel.Contains("Cruel", StringComparison.OrdinalIgnoreCase);
+        var line = $"{r.Name} — {r.Situation}";
+        if (cruel) line += " (o herói cruza de novo estas terras, agora sob uma sombra mais pesada)";
+        return line;
+    }
+
+    /// <summary>Just the region name for a frontier label (for the saga digest), or null.</summary>
+    public string? RegionName(string? frontierLabel)
+    {
+        var key = KeyFor(frontierLabel);
+        return key is not null && _acts.TryGetValue(key, out var r) && r.Name.Length > 0 ? r.Name : null;
+    }
+
+    /// <summary>Maps a frontier label to a world.json key: "endgame" or the act number.</summary>
+    private static string? KeyFor(string? label)
+    {
+        if (string.IsNullOrWhiteSpace(label)) return null;
+        if (label.Contains("Endgame", StringComparison.OrdinalIgnoreCase)
+            || label.Contains("mapas", StringComparison.OrdinalIgnoreCase)) return "endgame";
+        var m = ActRe().Match(label);
+        return m.Success ? m.Groups[1].Value : null;
+    }
+
+    private static Dictionary<string, Region> LoadWorld(string? path)
+    {
+        var map = new Dictionary<string, Region>(StringComparer.OrdinalIgnoreCase);
+        var file = Resolve(path, "world.json");
+        if (file is null) return map;
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(file));
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (prop.Name.StartsWith('_') || prop.Value.ValueKind != JsonValueKind.Object) continue;
+                var regiao = prop.Value.TryGetProperty("regiao", out var r) ? r.GetString() : null;
+                var situacao = prop.Value.TryGetProperty("situacao", out var s) ? s.GetString() : null;
+                if (string.IsNullOrWhiteSpace(regiao) && string.IsNullOrWhiteSpace(situacao)) continue;
+                map[prop.Name] = new Region(regiao ?? "", situacao ?? "");
+            }
+        }
+        catch { /* missing/corrupt → no lore */ }
+        return map;
+    }
+
+    // areas.json: código de área -> { flavor } (o "onde está" específico do lugar, ex.: O Conclave).
+    private static Dictionary<string, string> LoadAreas(string? path)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var file = Resolve(path, "areas.json");
+        if (file is null) return map;
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(file));
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (prop.Name.StartsWith('_') || prop.Value.ValueKind != JsonValueKind.Object) continue;
+                var flavor = prop.Value.TryGetProperty("flavor", out var f) ? f.GetString() : null;
+                if (!string.IsNullOrWhiteSpace(flavor)) map[prop.Name] = flavor!.Trim();
+            }
+        }
+        catch { /* missing/corrupt → no area flavor */ }
+        return map;
+    }
+
+    private static string? Resolve(string? path, string defaultFile)
+    {
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(path)) candidates.Add(path!);
+        candidates.Add(Path.Combine(AppContext.BaseDirectory, "lore", defaultFile));
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    [GeneratedRegex(@"Ato\s+(\d+)", RegexOptions.IgnoreCase)]
+    private static partial Regex ActRe();
+}

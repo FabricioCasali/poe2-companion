@@ -1,0 +1,94 @@
+using PoeCompanion.Service;
+using PoeCompanion.Service.Narration;
+
+namespace PoeCompanion.Tests;
+
+/// <summary>
+/// Verifies the world-lore grounding and the derived saga digest that make the narration's memory
+/// durable (independent of the claude session) and anchored in the game's arc.
+/// </summary>
+public class NarrationLoreTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(
+        Path.GetTempPath(), "poe2-world-tests", Guid.NewGuid().ToString("N"));
+    private readonly string _worldPath;
+    private readonly string _areasPath;
+
+    public NarrationLoreTests()
+    {
+        Directory.CreateDirectory(_dir);
+        _worldPath = Path.Combine(_dir, "world.json");
+        _areasPath = Path.Combine(_dir, "areas.json");
+        File.WriteAllText(_worldPath, """
+        {
+          "1": { "regiao": "as terras de Wraeclast", "situacao": "costa amaldiçoada." },
+          "2": { "regiao": "os desertos de Vastiri", "situacao": "dunas sem fim." },
+          "endgame": { "regiao": "reinos distantes", "situacao": "terras fraturadas." }
+        }
+        """);
+        File.WriteAllText(_areasPath, """
+        { "MapVaalFactory": { "nome": "O Conclave", "flavor": "O Conclave — engrenagens Vaal que moem a carne." } }
+        """);
+    }
+
+    public void Dispose()
+    {
+        try { if (Directory.Exists(_dir)) Directory.Delete(_dir, true); } catch { }
+    }
+
+    private WorldLore World() => new(_worldPath, _areasPath);
+
+    [Fact]
+    public void PlaceLine_PrefersSpecificAreaFlavor_ByCode()
+    {
+        Assert.Contains("O Conclave", World().PlaceLine("MapVaalFactory", "Endgame / mapas (área nível 72)"));
+    }
+
+    [Fact]
+    public void PlaceLine_ResolvesActAndEndgame_FromFrontierLabel()
+    {
+        var w = World();
+        Assert.Contains("desertos de Vastiri", w.PlaceLine(null, "Ato 2 Normal (área nível 34)"));
+        Assert.Contains("reinos distantes", w.PlaceLine(null, "Endgame / mapas (área nível 79)"));
+        Assert.Null(w.PlaceLine(null, "lugar desconhecido"));
+    }
+
+    [Fact]
+    public void PlaceLine_Cruel_AddsReturnNote()
+    {
+        var line = World().PlaceLine(null, "Ato 1 Cruel (área nível 45)");
+        Assert.Contains("Wraeclast", line);
+        Assert.Contains("sombra mais pesada", line); // nota de retorno em Cruel
+    }
+
+    [Fact]
+    public void SagaDigest_SummarizesRegionsDeathsAndPeople()
+    {
+        var w = World();
+        var ts = new DateTime(2026, 7, 18, 10, 0, 0);
+        var timeline = new List<ChronicleEntry>
+        {
+            new("act", ts, "Ato 1 Normal", "Ato 1 Normal (área nível 5)"),
+            new("beat", ts, "Una: bem-vindo", "Ato 1 Normal (área nível 5)"),
+            new("death", ts, "Morreu", "Ato 1 Normal (área nível 6)"),
+            new("act", ts, "Ato 2 Normal", "Ato 2 Normal (área nível 30)"),
+            new("beat", ts, "Alva: um portal!", "Ato 2 Normal (área nível 30)"),
+            new("endgame", ts, "Endgame", "Endgame / mapas (área nível 79)"),
+        };
+        var digest = SagaDigest.Build(timeline, w);
+
+        Assert.Contains("as terras de Wraeclast", digest);
+        Assert.Contains("os desertos de Vastiri", digest);
+        Assert.Contains("reinos distantes", digest);
+        Assert.Contains("→", digest);                 // trajetória encadeada
+        Assert.Contains("Tombou em combate 1 vez", digest);
+        Assert.Contains("Una", digest);
+        Assert.Contains("Alva", digest);
+    }
+
+    [Fact]
+    public void SagaDigest_Empty_WhenNothingHappened()
+    {
+        Assert.Equal("", SagaDigest.Build(new List<ChronicleEntry>(), World()));
+    }
+}

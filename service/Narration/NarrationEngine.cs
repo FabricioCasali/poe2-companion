@@ -32,6 +32,7 @@ public sealed class NarrationEngine(
     NarrationSessions sessions,
     NarrationPrefs prefs,
     NpcLore npcLore,
+    WorldLore worldLore,
     ChronicleStore store,
     NarrationHub hub,
     ReturnToTownSignal returnToTown,
@@ -59,6 +60,7 @@ public sealed class NarrationEngine(
     private SegKind _seg = SegKind.Field;
     private bool _segInit;
     private string? _bufChar, _bufCls, _bufLocation;
+    private string? _bufAreaCode; // código da última área de CAMPO (mapa) da excursão, p/ o flavor do lugar
     private DateTime _returnDeadlineUtc = DateTime.MaxValue; // != Max while a return passage awaits the poll
     private DateTime _lastFlushUtc = DateTime.MinValue;
 
@@ -166,6 +168,9 @@ public sealed class NarrationEngine(
                 _bufChar = name;
                 _bufCls = ev.Character?.Class;
                 _bufLocation = ev.Entry.Location;
+                // guarda o código do mapa em exploração (não sobrescreve com cidade/hideout), p/ o flavor
+                if (!string.IsNullOrEmpty(ev.Entry.AreaCode) && ev.Entry.AreaKind is not ("town" or "hideout"))
+                    _bufAreaCode = ev.Entry.AreaCode;
 
                 // New character with no tone yet → ask once; passages HOLD until onboarding.
                 if (prefs.Get(name) is null && _prompted.Add(name))
@@ -292,7 +297,12 @@ public sealed class NarrationEngine(
         IReadOnlyList<string> seed, IReadOnlyList<string> events, IReadOnlyList<string> npcFacts,
         string segTag, bool isFirst, CancellationToken ct)
     {
-        var prompt = gate.BuildPrompt(profile.Tone, ch, profile.Background, seed, events, npcFacts, segTag, isFirst);
+        // Onde está no mundo (ancora no arco do jogo) + memória durável da saga (sobrevive a perder
+        // a sessão do resume; vai na Question, que é sempre enviada — inclusive no fallback fresh).
+        var placeLine = worldLore.PlaceLine(_bufAreaCode, location);
+        var sagaDigest = SagaDigest.Build(state.Timeline(300), worldLore);
+        var prompt = gate.BuildPrompt(profile.Tone, ch, profile.Background, seed, events, npcFacts,
+            segTag, isFirst, placeLine, sagaDigest);
         var resumeId = isFirst ? null : sessions.Get(ch);
 
         await hub.PublishAsync(new { type = "story-start", character = ch }, ct).ConfigureAwait(false);

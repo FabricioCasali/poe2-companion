@@ -1,9 +1,11 @@
 {
-  "_comment": "Ficha enxuta de NPCs para aterrar a narração (gênero + papel, sem spoiler). Chave = nome do falante como aparece no log; casa também com 'Nome, o título' pelo prefixo antes da vírgula. Estenda à vontade — só inclua o que tiver certeza; o que não estiver aqui cai no conhecimento do próprio modelo.",
-  "Doryani": { "gender": "masculino", "role": "um homem obcecado por poder ancestral" },
-  "Una": { "gender": "feminino", "role": "uma menestrel de uma vila em ruínas" },
-  "Renly": { "gender": "masculino", "role": "um ferreiro" },
-  "Alva": { "gender": "feminino", "role": "uma exploradora de ruínas antigas" },
-  "Navali": { "gender": "feminino", "role": "uma vidente que lê o destino" },
-  "Rog": { "gender": "masculino", "role": "um negociante e apostador" }
+  "_comment": "Ficha de NPCs para aterrar a narração. 'gender' + 'role' (uma linha, sem spoiler) já são injetados quando a pessoa aparece numa passagem; 'detail' é contexto extra (consultável pelas tools de lore na fase agentic). Chave = nome como aparece no log; casa também com 'Nome, o título' pelo prefixo antes da vírgula. Só inclua o que tiver certeza — o resto cai no conhecimento do próprio modelo. Estenda à vontade.",
+  "Doryani": { "gender": "masculino", "role": "um homem obcecado por poder ancestral", "detail": "figura ligada ao império Vaal e aos seus experimentos com sangue e metal.", "faccao": "Vaal" },
+  "Una": { "gender": "feminino", "role": "uma menestrel de uma vila em ruínas", "detail": "guarda as canções e a memória de Clearfell, uma vila assombrada pelos mortos.", "faccao": "Ezomyte" },
+  "Renly": { "gender": "masculino", "role": "um ferreiro", "detail": "forja e conserta o aço de quem ainda ousa lutar." },
+  "Alva": { "gender": "feminino", "role": "uma exploradora de ruínas antigas", "detail": "obcecada pelos templos Vaal que aparecem e somem no tempo.", "faccao": "Vaal" },
+  "Navali": { "gender": "feminino", "role": "uma vidente que lê o destino", "detail": "lê presságios e fragmentos do porvir para os que a procuram." },
+  "Rog": { "gender": "masculino", "role": "um negociante e apostador", "detail": "troca sorte por moeda, sempre com um sorriso torto." },
+  "The Hooded One": { "gender": "indefinido", "role": "um guia enigmático e encapuzado", "detail": "uma presença silenciosa que orienta o exilado sem revelar o próprio rosto nem seus fins." },
+  "Sin": { "gender": "masculino", "role": "um estranho de fala serena e propósitos obscuros", "detail": "sabe mais do mundo e de sua ruína do que deixa transparecer." }
 }

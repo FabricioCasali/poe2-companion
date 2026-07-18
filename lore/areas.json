@@ -1,0 +1,23 @@
+{
+  "_comment": "Flavor DIEGÉTICO por CÓDIGO de área do PoE2 (o código bruto do log, ex.: MapVaalFactory). 'flavor' é a linha 'onde está agora' que a narração tece na cena — spoiler-safe, sem termos de jogo. O nome legível pode vir do próprio jogo (ex.: MapVaalFactory = 'O Conclave', visto no log). Só é preciso curar os lugares notáveis; o resto cai no fallback por região (world.json). Expanda à vontade — é dado, não código.",
+  "MapVaalFactory": {
+    "nome": "O Conclave",
+    "flavor": "O Conclave — entranhas de metal de uma fábrica Vaal, onde engrenagens colossais moem carne e minério, e autômatos de bronze e músculo guardam segredos que deviam ter morrido com o império."
+  },
+  "MapRockpools": {
+    "nome": "Poças de Pedra",
+    "flavor": "poças salgadas entre rochas negras à beira-mar, onde criaturas encouraçadas espreitam nas marés e o vento carrega o cheiro de sal e podridão."
+  },
+  "IncursionTemple": {
+    "nome": "Templo de Atzoatl",
+    "flavor": "um templo Vaal que teima em existir fora do tempo, corredores que se reescrevem a cada passo, erguidos e ruídos pela mão de arquitetos há muito mortos."
+  },
+  "HideoutFelled": {
+    "nome": "Refúgio",
+    "flavor": "seu refúgio — um respiro contra o mundo, onde o herói cuida das feridas, afia as armas e reúne forças antes da próxima incursão."
+  },
+  "G_Endgame_Town": {
+    "nome": "O último bastião",
+    "flavor": "o último porto seguro nas fronteiras do mundo conhecido, um punhado de almas resistindo à beira do desconhecido."
+  }
+}

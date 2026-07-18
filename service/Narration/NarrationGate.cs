@@ -85,7 +85,8 @@ public sealed class NarrationGate
     public AssistPrompt BuildPrompt(
         string tone, string charName, string? background,
         IReadOnlyList<string> seedBeats, IReadOnlyList<string> events,
-        IReadOnlyList<string> npcFacts, string segment, bool isFirst)
+        IReadOnlyList<string> npcFacts, string segment, bool isFirst,
+        string? placeLine = null, string? sagaDigest = null)
     {
         // Context establishes the saga on the FIRST turn (tone + origin + opening). On resumes the
         // CLI ignores it, so anything that must reach every passage goes in the Question below.
@@ -106,6 +107,14 @@ public sealed class NarrationGate
             : segment == "town"
                 ? "De volta a um refúgio seguro, escreva UMA passagem sobre este intervalo — encontros, preparativos e o que o herói aprendeu — cobrindo, em ordem:\n"
                 : "Escreva UMA passagem coesa sobre esta expedição pelo mundo e seu desfecho, cobrindo estes acontecimentos, em ordem:\n");
+        // Onde o herói está AGORA, no mundo real do jogo (para ancorar a passagem no arco do PoE2).
+        if (!string.IsNullOrWhiteSpace(placeLine))
+            q.Append("ONDE O HERÓI ESTÁ AGORA (ambiente real do mundo — teça isto na cena): ")
+             .Append(placeLine!.Trim()).Append('\n');
+        // Memória durável da saga (não depende do resume): use só para manter voz/coerência, NÃO re-narre.
+        if (!isFirst && !string.IsNullOrWhiteSpace(sagaDigest))
+            q.Append("A SAGA ATÉ AQUI (memória de continuidade — NÃO re-narre; use para não repetir nem se contradizer):\n")
+             .Append(sagaDigest!.Trim()).Append('\n');
         if (events.Count > 0)
             foreach (var e in events) q.Append("  - ").Append(e).Append('\n');
         else
