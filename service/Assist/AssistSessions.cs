@@ -33,6 +33,13 @@ public sealed class AssistSessions
         lock (_lock) { _map[charKey] = sessionId; Save(); }
     }
 
+    /// <summary>Forget a character's session so the next question starts a brand-new conversation.</summary>
+    public bool Remove(string charKey)
+    {
+        if (string.IsNullOrWhiteSpace(charKey)) return false;
+        lock (_lock) { if (_map.Remove(charKey)) { Save(); return true; } return false; }
+    }
+
     private Dictionary<string, string> Load()
     {
         try

@@ -157,6 +157,17 @@ public static class CompanionSocket
                         state.SetCharacterOverride(name);
                         break;
                     }
+                    case "assist-forget":
+                    {
+                        // Reset leve: esquece a sessão salva do char; a próxima pergunta começa uma
+                        // conversa nova (reimporta a build) sem rodar nada agora.
+                        var name = doc.RootElement.TryGetProperty("character", out var fc) ? fc.GetString() : null;
+                        var key = !string.IsNullOrWhiteSpace(name) ? name! : state.CurrentCharacter()?.Name;
+                        var forgotten = !string.IsNullOrWhiteSpace(key) && sessions.Remove(key!);
+                        await SendAsync(socket, new { type = "assist-forgotten", character = key, forgotten }, sendGate, ct)
+                            .ConfigureAwait(false);
+                        break;
+                    }
                     case "story-history":
                     {
                         var character = doc.RootElement.TryGetProperty("character", out var c0) ? c0.GetString() : null;
@@ -237,13 +248,18 @@ public static class CompanionSocket
 
         var prompt = gate.BuildPrompt(name, cls, code, question, location);
         await SendAsync(socket, new { type = "start", frontier = prompt.BuildLabel }, sendGate, ct).ConfigureAwait(false);
-        try
+
+        // Streams one attempt to the socket; returns whether any prose reached the client (so a
+        // failed resume can safely be retried fresh only when nothing was shown yet).
+        var sawText = false;
+        async Task<bool> StreamOnceAsync(string? rid)
         {
-            await foreach (var ev in assist.StreamAsync(prompt, model, resumeId, ct).ConfigureAwait(false))
+            await foreach (var ev in assist.StreamAsync(prompt, model, rid, ct).ConfigureAwait(false))
             {
                 switch (ev.Kind)
                 {
                     case AssistEventKind.Text:
+                        sawText = true;
                         await SendAsync(socket, new { type = "chunk", text = ev.Text }, sendGate, ct).ConfigureAwait(false);
                         break;
                     case AssistEventKind.Tool:
@@ -253,6 +269,23 @@ public static class CompanionSocket
                         if (charKey.Length > 0) sessions.Set(charKey, ev.Text); // remember for next time
                         break;
                 }
+            }
+            return true;
+        }
+
+        try
+        {
+            try
+            {
+                await StreamOnceAsync(resumeId).ConfigureAwait(false);
+            }
+            catch (LlmException) when (resumeId is not null && !sawText)
+            {
+                // The stored session no longer exists in claude (expired/cleaned) — recomeça do zero
+                // reimportando a build, em vez de estourar erro na cara do jogador.
+                logger.LogWarning("Assist: resume da sessão de '{Char}' falhou, recomeçando do zero.", charKey);
+                if (charKey.Length > 0) sessions.Remove(charKey);
+                await StreamOnceAsync(null).ConfigureAwait(false);
             }
             await SendAsync(socket, new { type = "done" }, sendGate, ct).ConfigureAwait(false);
         }

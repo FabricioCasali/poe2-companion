@@ -338,16 +338,13 @@
               <div class="assist-bar">
                 <span id="assist-chip" class="assist-chip none">Detectando personagem…</span>
                 <span class="assist-actions">
-                  <button id="assist-toggle" class="btn assist-mini">trocar / colar código</button>
-                  <button id="assist-reset" class="btn assist-mini" title="Reimportar a build e reanalisar do zero (ignora a memória do char)">↺ do zero</button>
+                  <button id="assist-toggle" class="btn assist-mini" title="Analisar uma build colada (share code / link pobb.in)">colar código</button>
+                  <button id="assist-forget" class="btn assist-mini" title="Nova conversa: esquece a memória desta sessão. A próxima pergunta reimporta a build e começa do zero.">nova conversa</button>
+                  <button id="assist-reset" class="btn assist-mini" title="Reimportar a build e reanalisar do zero agora (ignora a memória do char)">↺ do zero</button>
                 </span>
               </div>
               <div id="assist-override" class="assist-override" hidden>
-                <div class="cmd">
-                  <span class="prompt">@</span>
-                  <input id="assist-char" type="text" autocomplete="off" spellcheck="false" placeholder="Nome do personagem (sobrescreve a detecção)" />
-                </div>
-                <textarea id="assist-code" class="assist-code" spellcheck="false" placeholder="…ou cole um share code / link pobb.in da build"></textarea>
+                <textarea id="assist-code" class="assist-code" spellcheck="false" placeholder="Cole um share code / link pobb.in da build para analisar…"></textarea>
               </div>
               <div class="cmd">
                 <span class="prompt">❦</span>

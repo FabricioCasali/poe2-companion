@@ -19,8 +19,8 @@ const itemText = document.getElementById('item-text');
 const assistChip = document.getElementById('assist-chip');
 const assistToggle = document.getElementById('assist-toggle');
 const assistReset = document.getElementById('assist-reset');
+const assistForget = document.getElementById('assist-forget');
 const assistOverride = document.getElementById('assist-override');
-const assistChar = document.getElementById('assist-char');
 const assistCode = document.getElementById('assist-code');
 const assistQ = document.getElementById('assist-q');
 const assistSend = document.getElementById('assist-send');
@@ -125,6 +125,13 @@ function handle(raw) {
       break;
     case 'timeline': renderTimeline(m.entries || []); break;
     case 'assist-status': renderAssistStatus(m); break;
+    case 'assist-forgotten':
+      if (assistStatus) {
+        assistStatus.textContent = m.forgotten
+          ? `✓ memória de ${m.character} esquecida — a próxima pergunta começa do zero`
+          : 'nada a esquecer (sem sessão salva para este personagem)';
+      }
+      break;
     case 'status':
       // Cada ferramenta do MCP chega aqui. No Assist vira uma etapa nova; senão, uma linha de status.
       if (streamTarget === assistAnswer) assistAddStep(m.text || '');
@@ -515,17 +522,16 @@ function renderAssistStatus(m) {
     return;
   }
   const chosen = savedChar();
-  if (chosen && !assistChar.value) assistChar.value = chosen;
   if (chosen) {
     assistChip.className = 'assist-chip';
     assistChip.textContent = `Analisando: ${chosen}`;
   } else if (m.character) {
     assistChip.className = 'assist-chip';
-    assistChip.textContent = `Analisando: ${m.character.name} · ${m.character.cls} (detectado — confirme)`;
+    assistChip.textContent = `Analisando: ${m.character.name} · ${m.character.cls} (detectado)`;
   } else {
     assistChip.className = 'assist-chip none';
     assistChip.textContent = m.login
-      ? 'Personagem não definido — digite o nome ou cole um código'
+      ? 'Escolha o personagem na faixa “Agora” ↑ (ou cole um código)'
       : 'Sem login GGG — cole um share code / link da build';
   }
 }
@@ -549,7 +555,7 @@ function askAssist(reset = false) {
   assistStatus.textContent = reset ? '▸ reimportando do zero' : '▸ conjurando análise';
   const msg = { type: 'assist', question };
   const code = assistCode.value.trim();
-  const character = assistChar.value.trim() || savedChar();
+  const character = savedChar();
   if (code) msg.code = code;
   if (character) { msg.character = character; localStorage.setItem('assistChar', character); }
   if (reset) msg.reset = true;
@@ -643,14 +649,18 @@ itemRead.addEventListener('click', async () => {
 
 assistToggle.addEventListener('click', () => {
   assistOverride.hidden = !assistOverride.hidden;
-  if (!assistOverride.hidden) assistChar.focus();
+  if (!assistOverride.hidden && assistCode) assistCode.focus();
+  reevalIgnore();
 });
 assistSend.addEventListener('click', () => askAssist(false));
 assistReset.addEventListener('click', () => askAssist(true));
+// Reset leve: esquece a sessão salva do char atual; a próxima pergunta começa uma conversa nova.
+if (assistForget) assistForget.addEventListener('click', () => {
+  sendMsg({ type: 'assist-forget', character: savedChar() });
+});
 assistQ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); askAssist(false); } });
 // Aplica o char atual globalmente (Assist + Story) e recarrega o que depende dele.
 function applyChar(name) {
-  if (assistChar) assistChar.value = name;
   if (name) localStorage.setItem('assistChar', name); else localStorage.removeItem('assistChar');
   sendMsg({ type: 'set-character', character: name });
   sendMsg({ type: 'state' });    // repopula o combo (com a seleção certa)
