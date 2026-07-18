@@ -201,7 +201,9 @@ function handle(raw) {
         if (isOpen('trade')) sendMsg({ type: 'trade-latest' }); // o agente pode ter buscado no trade
         assistScrollEnd();
       } else if (streamTarget) {
-        streamTarget.className = 'answer';
+        // Lore/Codex: renderiza o markdown acumulado (antes ficava cru na tela)
+        streamTarget.className = 'answer md';
+        streamTarget.innerHTML = renderMd(streamTarget.textContent);
       }
       break;
     case 'error':
