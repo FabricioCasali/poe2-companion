@@ -90,7 +90,18 @@ async function init() {
   buildOnboard();
   connect();
   restoreWindows();
-  window.companion.onShown(() => { refresh(); reevalIgnore(); if (isOpen('lore')) q.focus(); });
+  restoreToastPos();
+  document.body.classList.add('hud-off'); // começa com o HUD recolhido; só a camada ambiente fica ativa
+  window.companion.onSetHud(setHud);
+}
+
+// HUD (faixa/dock/painéis) ligado/desligado pelo F6. A janela nunca some — a camada ambiente da
+// crônica (o preview do story) continua podendo aparecer com o HUD recolhido.
+function setHud(on) {
+  document.body.classList.toggle('hud-off', !on);
+  if (on) { refresh(); if (isOpen('lore')) q.focus(); }
+  updateToastPositionable(on);
+  reevalIgnore();
 }
 
 function connect() {
@@ -364,9 +375,48 @@ function renderStoryHistory(m) {
   storyScrollEnd();
 }
 
-// ---- toast do diário: avisa no canto que uma entrada está sendo escrita (click-through) ----
+// ---- prévia do diário: mostra a crônica sendo escrita, semi-transparente e posicionável, sobre o
+// jogo (click-through). Aparece sozinha durante a narração — mesmo com o HUD recolhido. Com o HUD
+// ligado (F6), entra em modo "posicionar" (arrastável) mesmo sem narração, pro jogador escolher onde. ----
+let toastNarrating = false;
+
+function restoreToastPos() {
+  if (!storyToast) return;
+  try {
+    const p = JSON.parse(localStorage.getItem('storyToastPos') || 'null');
+    if (p && Number.isFinite(p.left) && Number.isFinite(p.top)) {
+      storyToast.style.left = p.left + 'px';
+      storyToast.style.top = p.top + 'px';
+      storyToast.style.right = 'auto';
+    }
+  } catch { /* posição padrão do CSS */ }
+}
+function saveToastPos() {
+  if (!storyToast) return;
+  const r = storyToast.getBoundingClientRect();
+  localStorage.setItem('storyToastPos', JSON.stringify({ left: Math.round(r.left), top: Math.round(r.top) }));
+}
+
+// Com o HUD ligado a prévia vira arrastável e aparece (placeholder, se não estiver narrando) pro
+// jogador posicioná-la; com o HUD recolhido, só aparece durante a narração e é click-through.
+function updateToastPositionable(hudOn) {
+  if (!storyToast) return;
+  storyToast.classList.toggle('positionable', !!hudOn);
+  if (hudOn && !toastNarrating) {
+    if (toastHideTimer) { clearTimeout(toastHideTimer); toastHideTimer = null; }
+    if (storyToastStatus) storyToastStatus.textContent = 'Prévia da crônica — arraste para posicionar';
+    if (storyToastPreview) storyToastPreview.textContent = 'O texto do diário aparece aqui enquanto é escrito.';
+    storyToast.classList.remove('writing', 'done');
+    storyToast.hidden = false; void storyToast.offsetWidth; storyToast.classList.add('show');
+  } else if (!hudOn && !toastNarrating) {
+    storyToast.classList.remove('show');
+    storyToast.hidden = true;
+  }
+}
+
 function toastShow(character) {
   if (!storyToast) return;
+  toastNarrating = true;
   if (toastHideTimer) { clearTimeout(toastHideTimer); toastHideTimer = null; }
   toastBuf = '';
   if (storyToastPreview) storyToastPreview.textContent = '';
@@ -374,33 +424,51 @@ function toastShow(character) {
   storyToast.classList.remove('done');
   storyToast.classList.add('writing');
   storyToast.hidden = false;
-  // força reflow antes de aplicar .show para a transição de fade-in disparar
-  void storyToast.offsetWidth;
+  void storyToast.offsetWidth; // força reflow p/ a transição de fade-in
   storyToast.classList.add('show');
 }
 
 function toastChunk(text) {
-  if (!storyToast || storyToast.hidden) return;
+  if (!storyToast || !toastNarrating) return;
   toastBuf += text || '';
   if (storyToastPreview) {
-    // mostra a cauda (palavras mais recentes) — o clamp de 3 linhas cuida do resto
-    const tail = toastBuf.length > 180 ? '…' + toastBuf.slice(-180) : toastBuf;
+    // mostra a cauda (o mais recente) — o texto rola conforme escreve; o clamp cuida da altura
+    const tail = toastBuf.length > 500 ? '…' + toastBuf.slice(-500) : toastBuf;
     storyToastPreview.textContent = tail.replace(/\s+/g, ' ').trim();
   }
 }
 
 function toastDone() {
-  if (!storyToast || storyToast.hidden) return;
+  if (!storyToast || !toastNarrating) return;
   storyToast.classList.remove('writing');
   storyToast.classList.add('done');
   if (storyToastStatus) storyToastStatus.textContent = '✓ Nova entrada no diário';
   if (toastHideTimer) clearTimeout(toastHideTimer);
   toastHideTimer = setTimeout(() => {
-    storyToast.classList.remove('show');
-    // esconde de vez após a transição de fade-out
-    toastHideTimer = setTimeout(() => { storyToast.hidden = true; toastHideTimer = null; }, 400);
+    toastNarrating = false;
+    if (!document.body.classList.contains('hud-off')) {
+      updateToastPositionable(true);           // HUD ligado → volta ao modo posicionar
+    } else {
+      storyToast.classList.remove('show');
+      toastHideTimer = setTimeout(() => { storyToast.hidden = true; toastHideTimer = null; }, 400);
+    }
   }, 4000);
 }
+
+// arrastar a prévia (só quando posicionável, i.e., HUD ligado); persiste a posição escolhida
+if (storyToast) storyToast.addEventListener('mousedown', (e) => {
+  if (!storyToast.classList.contains('positionable')) return;
+  e.preventDefault();
+  const r = storyToast.getBoundingClientRect();
+  const offX = e.clientX - r.left, offY = e.clientY - r.top;
+  function move(ev) {
+    const left = Math.max(0, Math.min(window.innerWidth - 60, ev.clientX - offX));
+    const top = Math.max(0, Math.min(window.innerHeight - 30, ev.clientY - offY));
+    storyToast.style.left = left + 'px'; storyToast.style.top = top + 'px'; storyToast.style.right = 'auto';
+  }
+  function up() { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); saveToastPos(); }
+  document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+});
 
 function storyStart(m) {
   toastShow(m && m.character);
@@ -912,7 +980,7 @@ function pointerOnChrome(x, y) {
   if (toneModal && !toneModal.hidden) return true;   // modal aberto captura tudo (bloqueia o jogo atrás)
   if (document.activeElement === charCombo || document.activeElement === charNew) return true;
   const el = document.elementFromPoint(x, y);
-  return !!(el && el.closest('.win.open, #dock, #char-combo, #char-new'));
+  return !!(el && el.closest('.win.open, #dock, #char-combo, #char-new, #story-toast.positionable'));
 }
 function updateIgnore(x, y) {
   if (drag || rz) { setIgnore(false); return; } // arrastando/redimensionando: mantém captura

@@ -260,9 +260,12 @@ function createWindow() {
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 
-  // Start click-through: the whole overlay lets the mouse pass to the game until the renderer
-  // says the cursor is over a panel/dock. forward:true still delivers mousemove so it can tell.
-  win.webContents.once('did-finish-load', () => win.setIgnoreMouseEvents(true, { forward: true }));
+  // Start click-through and mostra a janela SEM roubar foco (showInactive): assim a camada
+  // ambiente da crônica já pode aparecer sobre o jogo, com o HUD recolhido, sem tirar o foco.
+  win.webContents.once('did-finish-load', () => {
+    win.setIgnoreMouseEvents(true, { forward: true });
+    win.showInactive();
+  });
 
   // A overlay nunca navega: links externos abrem no navegador (via 'open-external'); qualquer
   // tentativa de navegação/nova janela é bloqueada para não substituir o HUD.
@@ -273,16 +276,19 @@ function createWindow() {
   });
 }
 
-function toggleWindow() {
+// A janela do overlay fica SEMPRE visível (transparente + click-through), para que a camada
+// ambiente da crônica (o preview do story) possa aparecer sozinha enquanto uma entrada é escrita,
+// mesmo com o HUD recolhido. O F6 alterna só o HUD (faixa/dock/painéis) — não a janela — e ao
+// ligar traz o foco (para digitar no Assist); ao desligar devolve o foco ao jogo.
+let hudOn = false;
+function setHud(on) {
   if (!win) return;
-  if (win.isVisible()) {
-    win.hide();
-  } else {
-    win.show();
-    win.focus();
-    win.webContents.send('shown');
-  }
+  hudOn = on;
+  if (on) { if (!win.isVisible()) win.show(); win.focus(); }
+  else if (win.isVisible()) win.blur();
+  win.webContents.send('set-hud', on);
 }
+function toggleHud() { setHud(!hudOn); }
 
 let isQuitting = false;
 function quitApp() { isQuitting = true; app.quit(); } // will-quit encerra serviço + watcher
@@ -295,12 +301,12 @@ function createTray() {
     tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon);
     tray.setToolTip('PoE2 Companion');
     tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'Mostrar / ocultar overlay', click: toggleWindow },
+      { label: 'Mostrar / ocultar HUD (F6)', click: toggleHud },
       { label: 'Conectar conta do trade (POESESSID)…', click: () => { tradeLogin(); } },
       { type: 'separator' },
       { label: 'Sair (encerrar app e serviço)', click: quitApp },
     ]));
-    tray.on('click', toggleWindow);
+    tray.on('click', toggleHud);
   } catch (e) {
     console.error('[companion] não consegui criar o ícone da bandeja:', e.message);
   }
@@ -312,7 +318,7 @@ app.whenReady().then(() => {
   createTray();
   startForegroundWatch();
 
-  const ok = globalShortcut.register(CONFIG.hotkey, toggleWindow);
+  const ok = globalShortcut.register(CONFIG.hotkey, toggleHud);
   if (!ok) console.error(`[companion] não consegui registrar o hotkey "${CONFIG.hotkey}".`);
 
   ipcMain.handle('get-config', () => ({
@@ -321,7 +327,7 @@ app.whenReady().then(() => {
     hotkey: CONFIG.hotkey,
   }));
   ipcMain.handle('clipboard-read', () => clipboard.readText());
-  ipcMain.on('hide', () => win && win.hide());
+  ipcMain.on('hide', () => setHud(false)); // ESC recolhe o HUD (a janela continua visível p/ o preview)
   // Toggle mouse capture for click-through. forward:true keeps mousemove flowing while ignoring,
   // so the renderer can detect when the cursor comes back over a panel.
   ipcMain.on('set-ignore-mouse', (_e, ignore) => {
