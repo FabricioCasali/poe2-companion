@@ -135,6 +135,9 @@ public sealed class Chronicle
     /// <summary>Deaths within the last few log-minutes of the latest event.</summary>
     public int RecentDeaths()
     {
+        // No events fed yet (cold-start race: a client asks for context before the initial
+        // replay lands) → _latestTs is still MinValue and subtracting the window would overflow.
+        if (_latestTs == DateTime.MinValue) return 0;
         var cutoff = _latestTs.AddMinutes(-DeathWindowMinutes);
         return _entries.Count(e => e.Kind == "death" && e.Ts >= cutoff);
     }

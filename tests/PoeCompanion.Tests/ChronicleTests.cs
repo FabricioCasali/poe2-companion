@@ -80,4 +80,12 @@ public class ChronicleTests
         // 10-minute recency window, so it does not show as "recent".
         Assert.Equal(0, Build().RecentDeaths());
     }
+
+    [Fact]
+    public void RecentDeaths_BeforeAnyEvent_IsZero_NotOverflow()
+    {
+        // Cold-start race: a client asks for context before the initial replay lands. With no
+        // events fed, _latestTs is still MinValue — subtracting the window must not overflow.
+        Assert.Equal(0, new Chronicle().RecentDeaths());
+    }
 }
