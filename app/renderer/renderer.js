@@ -15,6 +15,7 @@ const loreAnswer = document.getElementById('lore-answer');
 const codexList = document.getElementById('codex-list');
 const codexAnswer = document.getElementById('codex-answer');
 const itemRead = document.getElementById('item-read');
+const itemEval = document.getElementById('item-eval');
 const itemText = document.getElementById('item-text');
 const assistChip = document.getElementById('assist-chip');
 const assistToggle = document.getElementById('assist-toggle');
@@ -860,7 +861,9 @@ function renderAssistStatus(m) {
   }
 }
 
-function askAssist(reset = false) {
+// Núcleo do Assist: abre um turn (com o rótulo 'bubble' no balão) e envia 'question' pro agente.
+// bubble pode ser um rótulo curto (ex.: "Avaliar item copiado") enquanto question leva o texto cheio.
+function runAssist({ question, bubble = null, code = null, reset = false, status = '▸ conjurando análise…' }) {
   if (streaming) return;
   if (!ws || ws.readyState !== WebSocket.OPEN) {
     const turn = assistNewTurn('(serviço offline)');
@@ -869,22 +872,45 @@ function askAssist(reset = false) {
     currentTurn = null;
     return;
   }
-  let question = assistQ.value.trim();
-  if (!question) {
-    if (!reset) return;
-    question = 'Reanalise minha build atual do zero e aponte a maior fraqueza.';
-  }
-  const turn = assistNewTurn(question);        // ecoa a pergunta no chat e abre o turn corrente
-  turn.answerEl.textContent = reset ? '▸ reimportando do zero' : '▸ conjurando análise…';
+  const turn = assistNewTurn(bubble || question);
+  turn.answerEl.textContent = status;
   streamTarget = turn.answerEl;
   streamIsAssist = true;
   const msg = { type: 'assist', question };
-  const code = assistCode.value.trim();
   const character = savedChar();
   if (code) msg.code = code;
   if (character) { msg.character = character; localStorage.setItem('assistChar', character); }
   if (reset) msg.reset = true;
   sendMsg(msg);
+}
+
+function askAssist(reset = false) {
+  let question = assistQ.value.trim();
+  if (!question) {
+    if (!reset) return;
+    question = 'Reanalise minha build atual do zero e aponte a maior fraqueza.';
+  }
+  runAssist({ question, code: assistCode.value.trim() || null, reset,
+    status: reset ? '▸ reimportando do zero' : '▸ conjurando análise…' });
+}
+
+// Avaliar item copiado (Ctrl-C): o agente diz se é UPGRADE (simulate_item vs. equipado) e o PREÇO
+// no trade (trade_stat_ids/trade_search). Resultado aparece no chat do Assist.
+function evalItem(rawItem) {
+  const item = (rawItem || '').trim();
+  if (!item || !/(Item Class|Rarity|Rarete|Raridade|---)/i.test(item)) {
+    if (itemText) itemText.textContent = '(clipboard não parece um item do PoE2 — dê Ctrl-C num item e tente de novo)';
+    return;
+  }
+  const question =
+    'Avalie este item que acabei de pegar (texto do jogo abaixo). Seja CONCISO e direto:\n' +
+    '1) É UPGRADE pra minha build atual? Identifique o slot, use get_equipped nesse slot e simulate_item ' +
+    'com o texto do item pra comparar, e diga o ganho/perda real (DPS, vida/ES, resistências).\n' +
+    '2) QUANTO VALE no trade? Use trade_stat_ids nos mods relevantes e trade_search; me dê a faixa de ' +
+    'preço (do mais barato à mediana), 1-2 whispers e o link da busca.\n' +
+    'Responda em Markdown, curto. ITEM:\n' + item;
+  if (!isOpen('assist')) openWindow('assist');
+  runAssist({ question, bubble: 'Avaliar item copiado (upgrade + preço)', status: '▸ avaliando o item…' });
 }
 
 // ================= janelas (movíveis · redimensionáveis · múltiplas) =================
@@ -971,6 +997,11 @@ q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault
 itemRead.addEventListener('click', async () => {
   const t = ((await window.companion.clipboardRead()) || '').trim();
   itemText.textContent = t || '(clipboard vazio — dê Ctrl-C num item no jogo e clique de novo)';
+});
+if (itemEval) itemEval.addEventListener('click', async () => {
+  const t = ((await window.companion.clipboardRead()) || '').trim();
+  if (itemText) itemText.textContent = t || '(clipboard vazio — dê Ctrl-C num item no jogo)';
+  evalItem(t);
 });
 
 assistToggle.addEventListener('click', () => {

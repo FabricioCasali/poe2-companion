@@ -193,6 +193,7 @@
     .chip:hover, .chip.active { border-color: var(--gold); color: var(--gold); }
 
     /* ===== Item (tooltip) ===== */
+    .item-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
     .item-text {
       margin: 12px 0 8px; padding: 12px 14px; font-family: var(--f-body); font-size: 14px; line-height: 1.5;
       color: var(--ink); white-space: pre-wrap; text-align: center;
@@ -468,10 +469,13 @@
           <div class="win-card">
             <header class="win-head"><span class="win-title">Item Check</span><span class="win-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
             <div class="win-body">
-              <button id="item-read" class="btn">Ler item do clipboard</button>
-              <span class="hint">  (dê Ctrl-C num item no jogo primeiro)</span>
+              <div class="item-actions">
+                <button id="item-read" class="btn">Ler item</button>
+                <button id="item-eval" class="btn">✦ Avaliar (upgrade + preço)</button>
+              </div>
+              <span class="hint">  Dê Ctrl-C num item no jogo, depois clique.</span>
               <pre id="item-text" class="item-text">—</pre>
-              <div class="hint">Avaliação (é upgrade? preço no trade?) chega quando o módulo Trade entrar.</div>
+              <div class="hint">"Avaliar" pergunta ao assistente: é upgrade pra sua build (simula no PoB) e quanto vale no trade. A resposta aparece no painel Assist.</div>
             </div>
           </div>
           <span class="win-resize" title="Redimensionar"></span>
