@@ -19,6 +19,9 @@ builder.Services.PostConfigure<CompanionOptions>(o =>
     if (string.IsNullOrWhiteSpace(o.AssistMcpConfigPath))
         o.AssistMcpConfigPath = Path.GetFullPath(
             Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".mcp.json"));
+    if (string.IsNullOrWhiteSpace(o.NarrationMcpConfigPath))
+        o.NarrationMcpConfigPath = Path.GetFullPath(
+            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".mcp.narration.json"));
 });
 
 // LoreGate seeded with the editable system prompt (falls back to the built-in default).
@@ -85,12 +88,17 @@ builder.Services.AddSingleton<NarrationGate>(sp =>
     return new NarrationGate(systemOverride);
 });
 
-// Narration reuses the assist CLI provider but with NO MCP (just prose). Wrapped so DI can tell
-// it apart from the coaching IAssistProvider.
+// Narration reuses the assist CLI provider, agora COM um MCP de lore dedicado (poe2-lore): o
+// cronista pode consultar pessoas/chefes/lugares/facções/monstros e a própria saga quando o
+// contexto vier raso. Config separado (só as tools de lore, sem o engine do PoB). Wrapped so DI
+// can tell it apart from the coaching IAssistProvider.
 builder.Services.AddSingleton<NarrationProvider>(sp =>
 {
     var opts = sp.GetRequiredService<IOptions<CompanionOptions>>().Value;
-    return new NarrationProvider(new CliAssistProvider(mcp: null, opts.ClaudeExecutable));
+    McpSettings? loreMcp = File.Exists(opts.NarrationMcpConfigPath)
+        ? new McpSettings(opts.NarrationMcpConfigPath, opts.NarrationServerName)
+        : null; // sem o config → narração segue funcionando só com prosa (sem tools)
+    return new NarrationProvider(new CliAssistProvider(loreMcp, opts.ClaudeExecutable));
 });
 
 // Build-diff poll (GGG API): feeds "learning arts" + completed-quest cues into the narration.

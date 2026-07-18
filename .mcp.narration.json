@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "poe2-lore": {
+      "command": "python",
+      "args": ["-m", "pob_mcp.lore_tools"],
+      "env": {
+        "PYTHONPATH": "C:/Desenv/particular/poe2 - overlay + pob/server"
+      }
+    }
+  }
+}

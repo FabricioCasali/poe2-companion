@@ -33,6 +33,12 @@ public sealed class CompanionOptions
     /// <summary>Model for the live Story narration. Sonnet by default (prose quality at low cost).</summary>
     public string NarrationModel { get; set; } = "sonnet";
 
+    /// <summary>Path to the narration MCP config (lore tools). Empty → repo-root .mcp.narration.json.</summary>
+    public string NarrationMcpConfigPath { get; set; } = "";
+
+    /// <summary>MCP server name for the narration lore tools (for --allowedTools mcp__&lt;name&gt;).</summary>
+    public string NarrationServerName { get; set; } = "poe2-lore";
+
     /// <summary>Path to the editable Story narration system prompt; falls back to the built-in default.</summary>
     public string StorySystemPromptPath { get; set; } = Path.Combine("prompts", "story-system.txt");
 

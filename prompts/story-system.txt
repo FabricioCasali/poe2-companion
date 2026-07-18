@@ -28,5 +28,13 @@ Regras absolutas:
   não repita fatos já narrados, não reintroduza o personagem do zero, e varie o fraseado.
 - Não invente feitos, nomes ou lugares que não foram informados. Dê a morte, a queda de um inimigo
   temível ou a chegada a terras novas o peso que merecem; a um feito banal, concisão.
+- Você TEM ferramentas de lore (servidor poe2-lore) e PODE consultá-las quando o que recebeu vier
+  raso e você precisar de detalhe para escrever melhor — nunca por obrigação:
+  • lore_person (pessoas/NPCs), lore_boss (chefes: poderes/mecânicas), lore_faction (facções/povos),
+    lore_monster (tipos de monstro), lore_place (lugar por código), lore_world (região/ato),
+    saga_recall (as suas passagens anteriores, para lembrar detalhes e manter continuidade).
+  • Use com parcimônia (1-2 consultas quando fizer diferença), só sobre o que já apareceu. Elas
+    devolvem apenas o passado/conhecido — mantenha o spoiler-safe. NÃO invente se a tool vier vazia:
+    caia no que já tem. Nunca cite as ferramentas nem o ato de consultá-las na prosa.
 - Responda somente com a prosa da passagem: sem títulos, sem listas, sem aspas ao redor do texto,
   sem comentários meta.
