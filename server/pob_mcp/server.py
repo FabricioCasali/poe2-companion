@@ -14,6 +14,7 @@ from the caller's point of view.
 from __future__ import annotations
 
 import threading
+from datetime import datetime, timezone
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
@@ -453,7 +454,10 @@ def trade_search(
         top: quantas listagens trazer (padrão 6).
     """
     try:
-        return _trade_client().search_filtered(filters, league=league, top=top)
+        result = _trade_client().search_filtered(filters, league=league, top=top)
+        # ponte para o painel Trade do overlay (best-effort; não atrapalha a resposta ao agente)
+        trade.write_last_trade(result, ts=datetime.now(timezone.utc).isoformat(), filters=filters)
+        return result
     except trade.TradeError as exc:
         raise ValueError(str(exc)) from exc
 

@@ -40,7 +40,7 @@ public static class CompanionSocket
     public static async Task HandleAsync(WebSocket socket, GameState state, ILlmProvider llm,
         IAssistProvider assist, AssistGate assistGate, AssistSessions sessions, AssistTranscript transcript,
         NarrationHub narrationHub, NarrationEngine narration, ChronicleStore chronicles,
-        PoeAccount account, CompanionOptions options, ILogger logger, CancellationToken ct)
+        PoeAccount account, TradeService trade, CompanionOptions options, ILogger logger, CancellationToken ct)
     {
         // One gate serializes EVERY write to this socket — both request/response replies and the
         // server-pushed Story stream — since a WebSocket cannot be written concurrently. Not
@@ -129,6 +129,23 @@ public static class CompanionSocket
                             : options.AssistModel;
                         await StreamAssistAsync(socket, state, assist, assistGate, sessions, transcript,
                             question!, code, character, reset, model, sendGate, logger, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    case "trade-currencies":
+                    {
+                        var payload = await trade.GetCurrenciesAsync(ct).ConfigureAwait(false);
+                        await SendAsync(socket, payload, sendGate, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    case "trade-listings":
+                    {
+                        var payload = await trade.GetMyListingsAsync(ct).ConfigureAwait(false);
+                        await SendAsync(socket, payload, sendGate, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    case "trade-latest":
+                    {
+                        await SendAsync(socket, trade.GetLatest(), sendGate, ct).ConfigureAwait(false);
                         break;
                     }
                     case "assist-history":

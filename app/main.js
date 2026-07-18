@@ -327,6 +327,7 @@ app.whenReady().then(() => {
     hotkey: CONFIG.hotkey,
   }));
   ipcMain.handle('clipboard-read', () => clipboard.readText());
+  ipcMain.on('clipboard-write', (_e, text) => { if (typeof text === 'string') clipboard.writeText(text); });
   ipcMain.on('hide', () => setHud(false)); // ESC recolhe o HUD (a janela continua visível p/ o preview)
   // Toggle mouse capture for click-through. forward:true keeps mousemove flowing while ignoring,
   // so the renderer can detect when the cursor comes back over a panel.

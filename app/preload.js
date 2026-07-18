@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('companion', {
   getConfig: () => ipcRenderer.invoke('get-config'),
   hide: () => ipcRenderer.send('hide'),
   clipboardRead: () => ipcRenderer.invoke('clipboard-read'),
+  clipboardWrite: (text) => ipcRenderer.send('clipboard-write', text),
   onShown: (cb) => ipcRenderer.on('shown', () => cb()),
   // HUD ligado/desligado (F6/ESC/bandeja). A janela em si nunca some — só o HUD (faixa/dock/painéis).
   onSetHud: (cb) => ipcRenderer.on('set-hud', (_e, on) => cb(!!on)),

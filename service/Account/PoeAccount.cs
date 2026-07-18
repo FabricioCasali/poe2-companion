@@ -106,6 +106,33 @@ public sealed class PoeAccount
         finally { _detailGate.Release(); }
     }
 
+    private string? _accountName;
+
+    /// <summary>
+    /// The GGG account name (for the trade "seller = me" filter). From the OAuth profile endpoint
+    /// (scope account:profile), cached for the process. Null if not logged in / on failure.
+    /// </summary>
+    public async Task<string?> GetAccountNameAsync(CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(_accountName)) return _accountName;
+        try
+        {
+            var token = await GetValidTokenAsync(ct).ConfigureAwait(false);
+            if (token is null) return null;
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{ApiBase}/profile");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            req.Headers.Accept.ParseAdd("application/json");
+            using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) { _logger.LogInformation("Perfil retornou {Status}.", (int)resp.StatusCode); return null; }
+            var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("name", out var n)) _accountName = n.GetString();
+            return _accountName;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { _logger.LogDebug(ex, "Falha ao buscar o nome da conta."); return null; }
+    }
+
     /// <summary>The account's PoE2 characters (cached ~2 min). Empty if not logged in or on failure.</summary>
     public async Task<IReadOnlyList<AccountCharacter>> ListAsync(CancellationToken ct)
     {

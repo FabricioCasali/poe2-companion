@@ -34,6 +34,11 @@ const storyBody = document.getElementById('story-body');
 const storyProse = document.getElementById('story-prose');
 const storyChip = document.getElementById('story-chip');
 const storyEmpty = document.getElementById('story-empty');
+const tradeCurrencies = document.getElementById('trade-currencies');
+const tradeListings = document.getElementById('trade-listings');
+const tradeLatest = document.getElementById('trade-latest');
+const tradeCurRefresh = document.getElementById('trade-cur-refresh');
+const tradeListRefresh = document.getElementById('trade-list-refresh');
 const storyToast = document.getElementById('story-toast');
 const storyToastStatus = document.getElementById('story-toast-status');
 const storyToastPreview = document.getElementById('story-toast-preview');
@@ -144,6 +149,9 @@ function handle(raw) {
     case 'timeline': renderTimeline(m.entries || []); break;
     case 'assist-status': renderAssistStatus(m); break;
     case 'assist-history': renderAssistHistory(m); break;
+    case 'trade-currencies': renderTradeCurrencies(m); break;
+    case 'trade-listings': renderTradeListings(m); break;
+    case 'trade-latest': renderTradeLatest(m); break;
     case 'assist-forgotten':
       // "nova conversa": o servidor já esqueceu sessão + transcrição — limpa o chat na hora.
       assistClearChat();
@@ -187,6 +195,7 @@ function handle(raw) {
         a.innerHTML = renderMd(currentTurn.raw);
         currentTurn = null; streamIsAssist = false;
         if (assistQ) assistQ.value = ''; // limpa o campo após a resposta
+        if (isOpen('trade')) sendMsg({ type: 'trade-latest' }); // o agente pode ter buscado no trade
         assistScrollEnd();
       } else if (streamTarget) {
         streamTarget.className = 'answer';
@@ -585,6 +594,67 @@ function renderCodexList() {
   }
 }
 
+// ---- Trade: cotações, minhas listagens, sugestões do assistente ----
+function renderTradeCurrencies(m) {
+  if (!tradeCurrencies) return;
+  if (m.error) { tradeCurrencies.innerHTML = ''; const e = document.createElement('div'); e.className = 'trade-err'; e.textContent = m.error; tradeCurrencies.appendChild(e); return; }
+  tradeCurrencies.innerHTML = '';
+  const items = m.items || [];
+  if (!items.length) { tradeCurrencies.innerHTML = '<span class="hint">sem cotações.</span>'; return; }
+  for (const it of items) {
+    const n = document.createElement('span'); n.className = 'trade-cur-name'; n.textContent = it.name;
+    const v = document.createElement('span'); v.className = 'trade-cur-val'; v.textContent = fmtEx(it.value);
+    tradeCurrencies.append(n, v);
+  }
+}
+function fmtEx(v) {
+  if (typeof v !== 'number') return '—';
+  if (v >= 1000) return Math.round(v).toLocaleString('pt-BR') + ' ex';
+  if (v >= 1) return v.toFixed(1) + ' ex';
+  return v.toFixed(3) + ' ex';
+}
+
+// Um item de trade (nome · preço · mods · copiar whisper). Reusado por listagens e sugestões.
+function makeTradeItem(it) {
+  const el = document.createElement('div'); el.className = 'trade-item';
+  const top = document.createElement('div'); top.className = 'trade-item-top';
+  const nm = document.createElement('span'); nm.className = 'trade-item-name'; nm.textContent = it.item_name || '?';
+  const pr = document.createElement('span'); pr.className = 'trade-item-price'; pr.textContent = it.price || 's/ preço';
+  top.append(nm, pr); el.appendChild(top);
+  const mods = (it.mods || []).filter(Boolean);
+  if (mods.length) { const md = document.createElement('div'); md.className = 'trade-item-mods'; md.textContent = mods.join(' · '); el.appendChild(md); }
+  if (it.whisper) {
+    const act = document.createElement('div'); act.className = 'trade-item-actions';
+    const b = document.createElement('button'); b.className = 'trade-copy'; b.textContent = 'copiar whisper';
+    b.addEventListener('click', () => {
+      if (window.companion && window.companion.clipboardWrite) window.companion.clipboardWrite(it.whisper);
+      b.textContent = '✓ copiado'; setTimeout(() => { b.textContent = 'copiar whisper'; }, 1500);
+    });
+    act.appendChild(b); el.appendChild(act);
+  }
+  return el;
+}
+
+function renderTradeList(container, m, emptyMsg) {
+  if (!container) return;
+  container.innerHTML = '';
+  if (m.error) { const e = document.createElement('div'); e.className = 'trade-err'; e.textContent = m.error; container.appendChild(e); return; }
+  const listings = m.listings || [];
+  if (m.searchUrl) {
+    const a = document.createElement('a'); a.className = 'ext-link'; a.dataset.href = m.searchUrl; a.textContent = 'abrir a busca no site ↗';
+    const wrap = document.createElement('div'); wrap.style.marginBottom = '8px'; wrap.appendChild(a); container.appendChild(wrap);
+  }
+  if (!listings.length) { const h = document.createElement('span'); h.className = 'hint'; h.textContent = emptyMsg; container.appendChild(h); return; }
+  for (const it of listings) container.appendChild(makeTradeItem(it));
+}
+function renderTradeListings(m) { renderTradeList(tradeListings, m, 'nenhum item seu à venda no momento.'); }
+function renderTradeLatest(m) {
+  renderTradeList(tradeLatest, m, 'peça um upgrade no Assist — os itens aparecem aqui.');
+  if (tradeLatest && m.ts) { const t = document.createElement('div'); t.className = 'trade-updated'; const d = new Date(m.ts); t.textContent = isNaN(d) ? '' : 'atualizado ' + d.toLocaleString('pt-BR'); tradeLatest.appendChild(t); }
+}
+if (tradeCurRefresh) tradeCurRefresh.addEventListener('click', () => sendMsg({ type: 'trade-currencies' }));
+if (tradeListRefresh) tradeListRefresh.addEventListener('click', () => { if (tradeListings) tradeListings.innerHTML = '<span class="hint">buscando…</span>'; sendMsg({ type: 'trade-listings' }); });
+
 // ---- asking ----
 function askInto(target, question) {
   if (streaming) return;
@@ -606,8 +676,8 @@ function lockInput(locked) {
 
 // ---- Assist: chat (histórico rolável por personagem) ----
 function assistScrollEnd() {
-  const wb = assistChat && assistChat.closest('.win-body');
-  if (wb) wb.scrollTop = wb.scrollHeight;
+  // só o histórico rola (a barra + a caixa de pergunta ficam fixas); vai pro fim (mais recente)
+  if (assistChat) assistChat.scrollTop = assistChat.scrollHeight;
 }
 function assistClearChat() {
   if (!assistChat) return;
@@ -816,6 +886,7 @@ function openWindow(mod) {
   else if (mod === 'codex') { sendMsg({ type: 'state' }); renderCodexList(); }
   else if (mod === 'assist') { sendMsg({ type: 'assist-status' }); sendMsg({ type: 'assist-history' }); assistQ.focus(); }
   else if (mod === 'story') { sendMsg({ type: 'story-history' }); }
+  else if (mod === 'trade') { sendMsg({ type: 'trade-currencies' }); sendMsg({ type: 'trade-listings' }); sendMsg({ type: 'trade-latest' }); }
 }
 function closeWindow(mod) {
   const w = winOf[mod]; if (!w) return;

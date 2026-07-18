@@ -60,4 +60,7 @@ public sealed class CompanionOptions
 
     /// <summary>Path to the pob_mcp OAuth token cache. Empty → %LOCALAPPDATA%/pob2-mcp/token.json.</summary>
     public string PoeTokenPath { get; set; } = "";
+
+    /// <summary>Liga do trade/economia. Vazio → auto-detecta a liga de desafio atual.</summary>
+    public string League { get; set; } = "";
 }

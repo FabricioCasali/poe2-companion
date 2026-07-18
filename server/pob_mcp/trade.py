@@ -255,6 +255,31 @@ def _sessid_file() -> Path:
     return Path(base) / "pob2-mcp" / "poesessid.txt"
 
 
+def _last_trade_file() -> Path:
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    return Path(base) / "pob2-mcp" / "last-trade.json"
+
+
+def write_last_trade(result: dict, ts: str, filters: Optional[dict] = None) -> None:
+    """Grava o último resultado de busca num arquivo-ponte, para o painel Trade (lido pelo C#).
+
+    Best-effort: uma falha aqui nunca deve atrapalhar a resposta ao agente.
+    """
+    try:
+        payload = {
+            "ts": ts,
+            "filters": filters or {},
+            "search_url": result.get("search_url"),
+            "league": result.get("league"),
+            "listings": result.get("listings", []),
+        }
+        path = _last_trade_file()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def load_sessid() -> Optional[str]:
     """POESESSID via env ``POE_SESSID`` ou arquivo ``%LOCALAPPDATA%/pob2-mcp/poesessid.txt``.
 

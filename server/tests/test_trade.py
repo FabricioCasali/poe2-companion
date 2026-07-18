@@ -84,3 +84,20 @@ def test_listing_to_dict_pulls_price_and_mods():
 def test_load_sessid_prefers_env(monkeypatch):
     monkeypatch.setenv("POE_SESSID", "  cookievalue  ")
     assert trade.load_sessid() == "cookievalue"
+
+
+def test_write_last_trade_round_trip(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    result = {
+        "search_url": "https://www.pathofexile.com/trade2/search/poe2/Std/abc",
+        "league": "Std",
+        "listings": [{"price": "5 exalted", "item_name": "Sapphire Ring", "whisper": "@x hi", "mods": ["+70 life"]}],
+    }
+    trade.write_last_trade(result, ts="2026-07-18T12:00:00Z", filters={"type": "Sapphire Ring"})
+
+    import json
+    saved = json.loads((tmp_path / "pob2-mcp" / "last-trade.json").read_text(encoding="utf-8"))
+    assert saved["ts"] == "2026-07-18T12:00:00Z"
+    assert saved["search_url"].endswith("/abc")
+    assert saved["filters"] == {"type": "Sapphire Ring"}
+    assert saved["listings"][0]["item_name"] == "Sapphire Ring"

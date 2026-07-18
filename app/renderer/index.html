@@ -200,6 +200,25 @@
     }
     .soon { padding: 30px 14px; text-align: center; color: var(--ink-dim); font-family: var(--f-display); letter-spacing: 0.08em; font-size: 16px; font-variant: small-caps; }
 
+    /* ===== Trade ===== */
+    .trade-sec { margin-bottom: 16px; }
+    .trade-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--border-soft); padding-bottom: 5px; }
+    .trade-sec-title { font-family: var(--f-display); font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); }
+    .trade-sec-sub { color: var(--ink-dim); font-weight: 400; letter-spacing: 0.04em; }
+    .trade-currencies { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; font-size: 13.5px; }
+    .trade-cur-name { color: var(--ink); } .trade-cur-val { color: var(--gold); font-family: var(--f-mono); text-align: right; }
+    .trade-list { display: flex; flex-direction: column; gap: 8px; }
+    .trade-item { padding: 8px 10px; border: 1px solid var(--border-soft); border-left: 2px solid var(--gold-soft); background: oklch(0.13 0.01 60 / 0.5); }
+    .trade-item-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+    .trade-item-name { color: var(--ink); font-size: 14px; }
+    .trade-item-price { color: var(--gold); font-family: var(--f-mono); font-size: 13px; white-space: nowrap; }
+    .trade-item-mods { margin-top: 4px; color: var(--ink-dim); font-size: 12px; line-height: 1.45; }
+    .trade-item-actions { margin-top: 6px; display: flex; gap: 8px; }
+    .trade-copy { font-family: var(--f-body); font-size: 11px; color: var(--gold); background: none; border: 1px solid var(--gold-soft); padding: 2px 8px; cursor: pointer; }
+    .trade-copy:hover { border-color: var(--gold); }
+    .trade-err { color: var(--r-death); font-size: 13px; font-style: italic; }
+    .trade-updated { color: var(--ink-dim); font-size: 10.5px; font-family: var(--f-mono); margin-top: 6px; }
+
     /* ===== Story: crônica ao vivo ===== */
     .story-chip { font-family: var(--f-body); font-size: 13px; color: var(--gold); border-left: 2px solid var(--gold-soft); padding-left: 10px; margin-bottom: 11px; }
     .story-chip.none { color: var(--ink-dim); border-left-color: var(--border-soft); font-style: italic; }
@@ -288,6 +307,10 @@
     }
     .assist-code:focus { border-color: var(--gold-soft); }
     /* ===== Assist como chat (histórico rolável por personagem) ===== */
+    /* barra + caixa de pergunta fixas; só o histórico (#assist-chat) rola, sempre no fim */
+    #win-assist .win-body { display: flex; flex-direction: column; overflow: hidden; }
+    #win-assist .assist-bar, #win-assist #assist-override, #win-assist .cmd, #win-assist #assist-empty { flex: 0 0 auto; }
+    #win-assist #assist-chat { flex: 1 1 auto; overflow-y: auto; min-height: 0; padding-right: 4px; }
     .assist-chat { display: flex; flex-direction: column; gap: 0; }
     .assist-empty { margin-top: 6px; }
     .assist-empty[hidden] { display: none; }
@@ -472,7 +495,20 @@
         <div class="win-frame filigree">
           <div class="win-card">
             <header class="win-head"><span class="win-title">Trade</span><span class="win-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
-            <div class="win-body"><div class="soon">⚖ Trade — buscas e price-check com buyout. Em breve.</div></div>
+            <div class="win-body">
+              <div class="trade-sec">
+                <div class="trade-sec-head"><span class="trade-sec-title">Cotações <span class="trade-sec-sub">(em Exalted)</span></span><button id="trade-cur-refresh" class="btn assist-mini">atualizar</button></div>
+                <div id="trade-currencies" class="trade-currencies"><span class="hint">carregando…</span></div>
+              </div>
+              <div class="trade-sec">
+                <div class="trade-sec-head"><span class="trade-sec-title">Minhas listagens</span><button id="trade-list-refresh" class="btn assist-mini">atualizar</button></div>
+                <div id="trade-listings" class="trade-list"><span class="hint">abra para carregar seus itens à venda…</span></div>
+              </div>
+              <div class="trade-sec">
+                <div class="trade-sec-head"><span class="trade-sec-title">Sugestões do assistente</span></div>
+                <div id="trade-latest" class="trade-list"><span class="hint">peça um upgrade no Assist — os itens aparecem aqui.</span></div>
+              </div>
+            </div>
           </div>
           <span class="win-resize" title="Redimensionar"></span>
         </div>
