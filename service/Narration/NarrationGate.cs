@@ -86,7 +86,8 @@ public sealed class NarrationGate
         string tone, string charName, string? background,
         IReadOnlyList<string> seedBeats, IReadOnlyList<string> events,
         IReadOnlyList<string> npcFacts, string segment, bool isFirst,
-        string? placeLine = null, string? sagaDigest = null)
+        string? placeLine = null, string? sagaDigest = null,
+        string? combatIdentity = null, IReadOnlyList<string>? bossNotes = null)
     {
         // Context establishes the saga on the FIRST turn (tone + origin + opening). On resumes the
         // CLI ignores it, so anything that must reach every passage goes in the Question below.
@@ -115,6 +116,9 @@ public sealed class NarrationGate
         if (!isFirst && !string.IsNullOrWhiteSpace(sagaDigest))
             q.Append("A SAGA ATÉ AQUI (memória de continuidade — NÃO re-narre; use para não repetir nem se contradizer):\n")
              .Append(sagaDigest!.Trim()).Append('\n');
+        // Como o herói luta (arma/artes/classe) — pra descrever o combate com fidelidade, diegético.
+        if (!string.IsNullOrWhiteSpace(combatIdentity))
+            q.Append(combatIdentity!.Trim()).Append('\n');
         if (events.Count > 0)
             foreach (var e in events) q.Append("  - ").Append(e).Append('\n');
         else
@@ -122,6 +126,10 @@ public sealed class NarrationGate
         if (npcFacts.Count > 0)
             q.Append("Sobre as pessoas desta passagem (respeite; não invente nem troque o gênero): ")
              .Append(string.Join("; ", npcFacts)).Append(".\n");
+        // Adversários temíveis (chefes): poderes/artes/mecânicas para dar peso à luta.
+        if (bossNotes is { Count: > 0 })
+            q.Append("ADVERSÁRIOS TEMÍVEIS nesta passagem (dê peso à luta; descreva seus poderes): ")
+             .Append(string.Join(" | ", bossNotes)).Append('\n');
         q.Append("Escreva como um conto do mundo, sem citar termos de jogo. Não narre nada além destes acontecimentos.");
 
         return new AssistPrompt(_system, context.ToString(), q.ToString(), charName);

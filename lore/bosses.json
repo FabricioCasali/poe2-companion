@@ -1,0 +1,7 @@
+{
+  "_comment": "Chefes/adversários temíveis de PoE2, para a narração dar peso e detalhe às lutas (poderes, artes, mecânicas), tratando-os como seres reais do mundo. Chave = nome como aparece no log (casa também por prefixo antes da vírgula). 'papel' = quem é; 'ameaca' = como luta/quais poderes (diegético, sem termos de jogo). ATENÇÃO: preencha com dados que você tenha certeza — é melhor descrever tematicamente do que errar mecânicas. Starter curável, como o npcs.json.",
+  "Count Geonor": { "papel": "o senhor amaldiçoado de Ogham", "ameaca": "brande o gelo e a ferocidade de uma besta, cercando o inimigo com lâminas geladas e investidas selvagens." },
+  "The Bloated Miller": { "papel": "um carrasco disforme do moinho", "ameaca": "esmaga com um cutelo imenso e usa o próprio peso monstruoso como arma." },
+  "Jamanra": { "papel": "o usurpador que se diz rei dos Maraketh", "ameaca": "comanda a tempestade e a areia, envolvendo o campo em ventos cortantes e raios." },
+  "Doryani": { "papel": "o arconte Vaal obcecado por poder ancestral", "ameaca": "canaliza relâmpagos e o poder do sangue, invocando a engenharia profana do seu império." }
+}

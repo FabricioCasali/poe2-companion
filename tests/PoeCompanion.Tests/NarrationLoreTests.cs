@@ -1,4 +1,5 @@
 using PoeCompanion.Service;
+using PoeCompanion.Service.Account;
 using PoeCompanion.Service.Narration;
 
 namespace PoeCompanion.Tests;
@@ -90,5 +91,47 @@ public class NarrationLoreTests : IDisposable
     public void SagaDigest_Empty_WhenNothingHappened()
     {
         Assert.Equal("", SagaDigest.Build(new List<ChronicleEntry>(), World()));
+    }
+
+    [Fact]
+    public void PlaceLine_AppendsMonsters_WhenPresent()
+    {
+        File.WriteAllText(_areasPath, """
+        { "MapX": { "flavor": "uma caverna sombria.", "monstros": "aranhas gigantes" } }
+        """);
+        var line = new WorldLore(_worldPath, _areasPath).PlaceLine("MapX", "Endgame / mapas");
+        Assert.Contains("caverna sombria", line);
+        Assert.Contains("aranhas gigantes", line);
+    }
+
+    [Fact]
+    public void CombatIdentity_DescribesWeaponSkillsAndClass()
+    {
+        var snap = new BuildSnapshot(
+            79, "Witchhunter", 100, 8,
+            new Dictionary<string, List<string>> { ["Galvanic Shards"] = new(), ["Crossbow Shot"] = new() },
+            new Dictionary<string, string> { ["Weapon1"] = "Expert Twin Crossbow", ["Body Armour"] = "Some Vest" },
+            new Dictionary<string, List<string>>(), new List<string>(), DateTime.UtcNow);
+        var line = CombatIdentity.Describe(snap);
+        Assert.Contains("Expert Twin Crossbow", line);
+        Assert.Contains("Galvanic Shards", line);
+        Assert.Contains("Witchhunter", line);
+    }
+
+    [Fact]
+    public void CombatIdentity_Null_ForNullSnapshot() => Assert.Null(CombatIdentity.Describe(null));
+
+    [Fact]
+    public void BossLore_NotesMatchByNameAndPrefix()
+    {
+        var path = Path.Combine(_dir, "bosses.json");
+        File.WriteAllText(path, """
+        { "Doryani": { "papel": "arconte Vaal", "ameaca": "canaliza relâmpagos" } }
+        """);
+        var boss = new BossLore(path);
+        var notes = boss.Notes(new[] { "Doryani, o Arconte", "Alguém Qualquer" });
+        Assert.Single(notes);
+        Assert.Contains("arconte Vaal", notes[0]);
+        Assert.Contains("relâmpagos", notes[0]);
     }
 }

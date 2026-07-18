@@ -1,23 +1,27 @@
 {
-  "_comment": "Lore CURADO do mundo de Path of Exile 2, por ato/fase, para a narração tecer a saga do char no arco do jogo. Spoiler-safe: descreva só o que já se vive naquele ponto, nunca o que vem depois. Chaves: '1','2','3' (atos da campanha) e 'endgame'. 'situacao' é uma frase diegética curta do momento; 'regiao' é o nome do lugar no mundo; 'figuras' são nomes que rondam o arco (sem revelar destinos). Refine/expanda à vontade — é dado, não código.",
+  "_comment": "Lore CURADO do mundo de PoE2, por ato/fase, para a narração tecer a saga no arco do jogo. Spoiler-safe: descreva só o que já se vive naquele ponto. Chaves: '1','2','3' (atos) e 'endgame'. 'situacao' = frase diegética do momento; 'regiao' = nome do lugar; 'figuras' = nomes que rondam o arco; 'monstros' = criaturas típicas da região (diegético, sem termos de jogo). Refine/expanda à vontade.",
   "1": {
     "regiao": "as terras cinzentas de Wraeclast, ao redor de Clearfell e Ogham",
     "situacao": "uma costa amaldiçoada onde os mortos não descansam e uma corrupção antiga escorre pela terra; um exilado recém-chegado tenta apenas sobreviver ao anoitecer.",
-    "figuras": ["Una", "Renly", "The Hooded One"]
+    "figuras": ["Una", "Renly", "The Hooded One"],
+    "monstros": "mortos reanimados, aldeões corrompidos, feras esfomeadas das matas e coisas que rastejam nas ruínas."
   },
   "2": {
     "regiao": "os desertos de Vastiri e as caravanas do povo Maraketh",
     "situacao": "dunas sem fim sob um sol impiedoso, onde tribos nômades resistem enquanto algo muito antigo se agita sob a areia.",
-    "figuras": ["Alva", "Risu"]
+    "figuras": ["Alva", "Risu"],
+    "monstros": "predadores do deserto, bandidos das dunas, mortos ressecados e servos de um mal soterrado."
   },
   "3": {
     "regiao": "as selvas de Utzaal e as ruínas do império Vaal",
     "situacao": "pirâmides engolidas pela mata, altares de sacrifício e maquinário sinistro de um império que ousou desafiar a morte.",
-    "figuras": ["Doryani", "Alva"]
+    "figuras": ["Doryani", "Alva"],
+    "monstros": "cultistas Vaal, autômatos de bronze e carne, feras da selva e demônios chamados por sangue derramado."
   },
   "endgame": {
     "regiao": "reinos distantes além das fronteiras do mundo conhecido",
     "situacao": "terras fraturadas que se refazem a cada travessia, hostis e instáveis, onde só os mais fortes ousam se embrenhar em busca de poder.",
-    "figuras": ["The Hooded One"]
+    "figuras": ["The Hooded One"],
+    "monstros": "horrores de toda parte reunidos — mortos, feras, construtos Vaal e aberrações de outros planos, mais fortes a cada passo adiante."
   }
 }

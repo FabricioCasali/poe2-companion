@@ -33,6 +33,8 @@ public sealed class NarrationEngine(
     NarrationPrefs prefs,
     NpcLore npcLore,
     WorldLore worldLore,
+    BossLore bossLore,
+    BuildSnapshotStore builds,
     ChronicleStore store,
     NarrationHub hub,
     ReturnToTownSignal returnToTown,
@@ -287,22 +289,24 @@ public sealed class NarrationEngine(
         var isFirst = sessions.Get(ch) is null;
         var seed = isFirst ? SeedBeats() : Array.Empty<string>();
         var npcFacts = npcLore.Facts(speakers);
+        var bossNotes = bossLore.Notes(speakers);
         var location = _bufLocation ?? state.Context().Location;
 
-        await NarrateAsync(ch, profile, location, seed, events, npcFacts, segTag, isFirst, ct).ConfigureAwait(false);
+        await NarrateAsync(ch, profile, location, seed, events, npcFacts, bossNotes, segTag, isFirst, ct).ConfigureAwait(false);
         _lastFlushUtc = DateTime.UtcNow;
     }
 
     private async Task NarrateAsync(string ch, CharProfile profile, string location,
         IReadOnlyList<string> seed, IReadOnlyList<string> events, IReadOnlyList<string> npcFacts,
-        string segTag, bool isFirst, CancellationToken ct)
+        IReadOnlyList<string> bossNotes, string segTag, bool isFirst, CancellationToken ct)
     {
         // Onde está no mundo (ancora no arco do jogo) + memória durável da saga (sobrevive a perder
         // a sessão do resume; vai na Question, que é sempre enviada — inclusive no fallback fresh).
         var placeLine = worldLore.PlaceLine(_bufAreaCode, location);
         var sagaDigest = SagaDigest.Build(state.Timeline(300), worldLore);
+        var combat = CombatIdentity.Describe(builds.Get(ch)); // como o herói luta (arma/artes/classe)
         var prompt = gate.BuildPrompt(profile.Tone, ch, profile.Background, seed, events, npcFacts,
-            segTag, isFirst, placeLine, sagaDigest);
+            segTag, isFirst, placeLine, sagaDigest, combat, bossNotes);
         var resumeId = isFirst ? null : sessions.Get(ch);
 
         await hub.PublishAsync(new { type = "story-start", character = ch }, ct).ConfigureAwait(false);

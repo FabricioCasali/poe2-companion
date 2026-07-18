@@ -13,9 +13,10 @@ namespace PoeCompanion.Service.Narration;
 /// </summary>
 public sealed partial class WorldLore
 {
-    private readonly record struct Region(string Name, string Situation);
+    private readonly record struct Region(string Name, string Situation, string? Monsters);
+    private readonly record struct Area(string Flavor, string? Monsters);
     private readonly Dictionary<string, Region> _acts;        // "1".."3","endgame" -> região (ato)
-    private readonly Dictionary<string, string> _areas;       // código de área -> flavor específico
+    private readonly Dictionary<string, Area> _areas;         // código de área -> flavor + monstros
 
     public WorldLore(string? worldPath = null, string? areasPath = null)
     {
@@ -29,15 +30,18 @@ public sealed partial class WorldLore
     /// </summary>
     public string? PlaceLine(string? areaCode, string? frontierLabel)
     {
-        if (!string.IsNullOrWhiteSpace(areaCode) && _areas.TryGetValue(areaCode!, out var flavor))
-            return flavor;
+        if (!string.IsNullOrWhiteSpace(areaCode) && _areas.TryGetValue(areaCode!, out var a))
+            return WithMonsters(a.Flavor, a.Monsters);
         var key = KeyFor(frontierLabel);
         if (key is null || !_acts.TryGetValue(key, out var r)) return null;
         var cruel = frontierLabel is not null && frontierLabel.Contains("Cruel", StringComparison.OrdinalIgnoreCase);
         var line = $"{r.Name} — {r.Situation}";
         if (cruel) line += " (o herói cruza de novo estas terras, agora sob uma sombra mais pesada)";
-        return line;
+        return WithMonsters(line, r.Monsters);
     }
+
+    private static string WithMonsters(string line, string? monsters) =>
+        string.IsNullOrWhiteSpace(monsters) ? line : $"{line} Criaturas que espreitam por aqui: {monsters!.Trim()}";
 
     /// <summary>Just the region name for a frontier label (for the saga digest), or null.</summary>
     public string? RegionName(string? frontierLabel)
@@ -69,18 +73,19 @@ public sealed partial class WorldLore
                 if (prop.Name.StartsWith('_') || prop.Value.ValueKind != JsonValueKind.Object) continue;
                 var regiao = prop.Value.TryGetProperty("regiao", out var r) ? r.GetString() : null;
                 var situacao = prop.Value.TryGetProperty("situacao", out var s) ? s.GetString() : null;
+                var monstros = prop.Value.TryGetProperty("monstros", out var mo) ? mo.GetString() : null;
                 if (string.IsNullOrWhiteSpace(regiao) && string.IsNullOrWhiteSpace(situacao)) continue;
-                map[prop.Name] = new Region(regiao ?? "", situacao ?? "");
+                map[prop.Name] = new Region(regiao ?? "", situacao ?? "", monstros);
             }
         }
         catch { /* missing/corrupt → no lore */ }
         return map;
     }
 
-    // areas.json: código de área -> { flavor } (o "onde está" específico do lugar, ex.: O Conclave).
-    private static Dictionary<string, string> LoadAreas(string? path)
+    // areas.json: código de área -> { flavor, monstros } (o "onde está" específico, ex.: O Conclave).
+    private static Dictionary<string, Area> LoadAreas(string? path)
     {
-        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var map = new Dictionary<string, Area>(StringComparer.OrdinalIgnoreCase);
         var file = Resolve(path, "areas.json");
         if (file is null) return map;
         try
@@ -90,7 +95,9 @@ public sealed partial class WorldLore
             {
                 if (prop.Name.StartsWith('_') || prop.Value.ValueKind != JsonValueKind.Object) continue;
                 var flavor = prop.Value.TryGetProperty("flavor", out var f) ? f.GetString() : null;
-                if (!string.IsNullOrWhiteSpace(flavor)) map[prop.Name] = flavor!.Trim();
+                if (string.IsNullOrWhiteSpace(flavor)) continue;
+                var monstros = prop.Value.TryGetProperty("monstros", out var mo) ? mo.GetString() : null;
+                map[prop.Name] = new Area(flavor!.Trim(), monstros);
             }
         }
         catch { /* missing/corrupt → no area flavor */ }
