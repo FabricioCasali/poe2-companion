@@ -14,4 +14,9 @@ contextBridge.exposeInMainWorld('companion', {
   // Click-through: the renderer tells main to capture the mouse only while the cursor is over a
   // panel/dock (so empty areas pass clicks to the game). forward:true keeps mousemove flowing.
   setIgnoreMouse: (ignore) => ipcRenderer.send('set-ignore-mouse', ignore),
+  // Abre um link http(s) no navegador padrão (ex.: a busca do trade). Main valida o esquema.
+  openExternal: (url) => ipcRenderer.send('open-external', url),
+  // Conecta a conta do trade: abre o login oficial, captura o POESESSID. Resolve {ok, message}.
+  tradeLogin: () => ipcRenderer.invoke('trade-login'),
+  onTradeConnected: (cb) => ipcRenderer.on('trade-connected', (_e, info) => cb(info)),
 });

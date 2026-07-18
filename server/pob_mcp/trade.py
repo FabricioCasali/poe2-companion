@@ -30,12 +30,19 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Optional
 
-__all__ = ["TradeError", "TradeClient"]
+__all__ = [
+    "TradeError", "TradeClient",
+    "load_sessid", "build_query", "search_url", "filter_stats", "listing_to_dict",
+]
 
 BASE = "https://www.pathofexile.com/api/trade2"
+SITE = "https://www.pathofexile.com/trade2"
 REALM = "poe2"
+# Ligas permanentes / não-desafio, puladas no auto-pick da liga atual.
+_NON_CHALLENGE = ("standard", "hardcore", "ruthless", "solo self-found", "ssf")
 # GGG wants an identifiable UA; a browser-ish one is needed to clear Cloudflare.
 USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
               "pob2-mcp/1.0 (+price-check; contact: pob2-mcp)")
@@ -130,7 +137,7 @@ class Listing:
 
 class TradeClient:
     def __init__(self, sessid: Optional[str] = None, min_interval: float = 1.3) -> None:
-        self.sessid = sessid or os.environ.get("POE_SESSID")
+        self.sessid = sessid or load_sessid()
         self._rl = _RateLimiter(min_interval=min_interval)
 
     # -- low-level HTTP -----------------------------------------------------
@@ -211,6 +218,150 @@ class TradeClient:
         if not ids:
             return []
         return self.fetch(ids, res["id"])
+
+    def resolve_league(self, league: Optional[str] = None) -> str:
+        """Liga a usar: arg > env POE_LEAGUE > auto-pick da liga de desafio atual."""
+        if league:
+            return league
+        env = os.environ.get("POE_LEAGUE")
+        if env and env.strip():
+            return env.strip()
+        picked = pick_current_league(self.leagues())
+        if not picked:
+            raise TradeError("não consegui descobrir a liga atual; passe league= explicitamente")
+        return picked
+
+    def search_filtered(self, filters: dict, league: Optional[str] = None, top: int = 6) -> dict:
+        """Busca de alto nível: monta a query, pega as N mais baratas e devolve um resultado pronto
+        para o agente ({search_url, league, total, listings})."""
+        lg = self.resolve_league(league)
+        query = build_query(filters)
+        res = self.search(query, lg)
+        ids = (res.get("result") or [])[:max(1, top)]
+        listings = [listing_to_dict(x) for x in self.fetch(ids, res["id"])] if ids else []
+        return {
+            "search_url": search_url(lg, res.get("id", "")),
+            "league": lg,
+            "total": res.get("total", len(res.get("result") or [])),
+            "listings": listings,
+        }
+
+
+# --------------------------------------------------------------------------
+# Auth + helpers (puros — testáveis sem rede)
+# --------------------------------------------------------------------------
+def _sessid_file() -> Path:
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    return Path(base) / "pob2-mcp" / "poesessid.txt"
+
+
+def load_sessid() -> Optional[str]:
+    """POESESSID via env ``POE_SESSID`` ou arquivo ``%LOCALAPPDATA%/pob2-mcp/poesessid.txt``.
+
+    O cookie é um segredo de sessão que o jogador cola manualmente no arquivo — nunca é pedido
+    nem manuseado pelo agente. Retorna None se não configurado.
+    """
+    env = os.environ.get("POE_SESSID")
+    if env and env.strip():
+        return env.strip()
+    try:
+        txt = _sessid_file().read_text(encoding="utf-8").strip()
+        return txt or None
+    except OSError:
+        return None
+
+
+def pick_current_league(leagues: list[dict]) -> Optional[str]:
+    """Escolhe a liga de desafio atual (a 1ª que não é Standard/Hardcore/Ruthless/SSF)."""
+    for lg in leagues:
+        lid = str(lg.get("id", ""))
+        low = lid.lower()
+        if lid and not any(tag in low for tag in _NON_CHALLENGE):
+            return lid
+    return leagues[0]["id"] if leagues else None
+
+
+def search_url(league: str, query_id: str) -> str:
+    """URL da busca no site (abre a mesma busca filtrada no navegador)."""
+    return f"{SITE}/search/{REALM}/{urllib.parse.quote(league)}/{query_id}"
+
+
+def build_query(filters: dict) -> dict:
+    """Monta a query da API trade2 a partir de um filtro simples.
+
+    filters: {
+      "type": str|None,            # base type exato, ex.: "Sapphire Ring"
+      "term": str|None,            # texto livre (nome/base), ex.: "Twin Crossbow"
+      "category": str|None,        # opção de categoria, ex.: "accessory.ring", "weapon.crossbow"
+      "stats": [{"id": str, "min": num?, "max": num?}],
+      "price_max": {"amount": num, "currency": str?} | None,
+      "online_only": bool = True,
+    }
+    """
+    q: dict[str, Any] = {"status": {"option": "online" if filters.get("online_only", True) else "any"}}
+    if filters.get("type"):
+        q["type"] = filters["type"]
+    if filters.get("term"):
+        q["term"] = filters["term"]
+
+    inner_filters: dict[str, Any] = {}
+    if filters.get("category"):
+        inner_filters["type_filters"] = {"filters": {"category": {"option": filters["category"]}}}
+    price_max = filters.get("price_max")
+    if price_max and price_max.get("amount") is not None:
+        price: dict[str, Any] = {"max": price_max["amount"]}
+        if price_max.get("currency"):
+            price["option"] = price_max["currency"]
+        inner_filters["trade_filters"] = {"filters": {"price": price}}
+    if inner_filters:
+        q["filters"] = inner_filters
+
+    stat_filters = []
+    for s in filters.get("stats") or []:
+        if not s.get("id"):
+            continue
+        value = {}
+        if s.get("min") is not None:
+            value["min"] = s["min"]
+        if s.get("max") is not None:
+            value["max"] = s["max"]
+        entry: dict[str, Any] = {"id": s["id"], "disabled": False}
+        if value:
+            entry["value"] = value
+        stat_filters.append(entry)
+    stats = [{"type": "and", "filters": stat_filters}] if stat_filters else []
+
+    return {"query": {**q, "stats": stats}, "sort": {"price": "asc"}}
+
+
+def filter_stats(stats_result: list[dict], text: str, limit: int = 15) -> list[dict]:
+    """Procura no vocabulário de stats (``/data/stats``) as entradas cujo texto casa (substring)."""
+    needle = (text or "").strip().lower()
+    out: list[dict] = []
+    for group in stats_result:
+        for entry in group.get("entries", []):
+            etext = str(entry.get("text", ""))
+            if needle in etext.lower():
+                out.append({"id": entry.get("id"), "text": etext, "type": entry.get("type")})
+                if len(out) >= limit:
+                    return out
+    return out
+
+
+def listing_to_dict(lst: "Listing", max_mods: int = 6) -> dict:
+    """Achata uma Listing para o agente: preço, item, conta, whisper e mods principais."""
+    item = (lst.raw or {}).get("item") or {}
+    mods = []
+    for key in ("explicitMods", "runeMods", "implicitMods"):
+        for m in item.get(key) or []:
+            mods.append(m)
+    return {
+        "price": lst.price,
+        "item_name": lst.item_name,
+        "account": lst.account,
+        "whisper": lst.whisper,
+        "mods": mods[:max_mods],
+    }
 
 
 def _to_listing(r: dict) -> Listing:

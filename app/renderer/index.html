@@ -297,6 +297,8 @@
     .chat-a.md h3, .chat-a.md h4 { font-family: var(--f-display); color: var(--gold); letter-spacing: 0.04em; margin: 8px 0; }
     .chat-a.md h3 { font-size: 16px; } .chat-a.md h4 { font-size: 14px; }
     .chat-a.md blockquote { margin: 6px 0; border-left: 2px solid var(--gold-soft); padding-left: 10px; color: var(--ink-dim); font-style: italic; }
+    .ext-link { color: var(--gold); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+    .ext-link:hover { color: var(--ink); }
     /* tabelas markdown (usadas no coaching e, se aparecer, na crônica) */
     .chat-a.md table, .story-text.md table { border-collapse: collapse; margin: 8px 0; width: 100%; font-size: 13.5px; }
     .chat-a.md th, .chat-a.md td, .story-text.md th, .story-text.md td { border: 1px solid var(--border-soft); padding: 5px 9px; text-align: left; }
@@ -391,6 +393,7 @@
                 <span id="assist-chip" class="assist-chip none">Detectando personagem…</span>
                 <span class="assist-actions">
                   <button id="assist-toggle" class="btn assist-mini" title="Analisar uma build colada (share code / link pobb.in)">colar código</button>
+                  <button id="assist-trade" class="btn assist-mini" title="Conectar sua conta do Path of Exile para o trade (captura o POESESSID via login oficial)">conectar trade</button>
                   <button id="assist-forget" class="btn assist-mini" title="Nova conversa: esquece a memória desta sessão. A próxima pergunta reimporta a build e começa do zero.">nova conversa</button>
                   <button id="assist-reset" class="btn assist-mini" title="Reimportar a build e reanalisar do zero agora (ignora a memória do char)">↺ do zero</button>
                 </span>

@@ -4,6 +4,16 @@ Itens para trabalhar depois (levantados no teste ao vivo de 2026-07-16).
 
 ## Novas features
 
+- [x] **Trade — price-check de upgrades pelo Assist** — MVP FEITO (2026-07-18). O agente do Assist
+  agora tem tools de trade no MCP `path-of-building-2`: `trade_leagues`, `trade_stat_ids`,
+  `trade_search` (site `/api/trade2`, mais baratos primeiro, rate-limited). Peça em linguagem natural
+  ("busca um anel com vida e resistências pra mim") → ele acha o slot fraco, monta a busca filtrada,
+  mostra tabela (item · preço · mods) + **link clicável** que abre a mesma busca no navegador.
+  ToS: só price-check manual — sem auto-whisper/compra/varredura.
+  **Setup necessário (uma vez):** cole o cookie **POESESSID** (logado em pathofexile.com, DevTools →
+  Application → Cookies) em `%LOCALAPPDATA%\pob2-mcp\poesessid.txt`. Liga: auto (ou env `POE_LEAGUE`).
+  Fase 2 (aberta): painel Trade dedicado com formulário de busca manual (`win-trade` já esboçado).
+
 - [x] **Crônica em Markdown legível** — FEITO (2026-07-18). O `.md` agora ganha um **capítulo por dia**
   (`<!--chapter yyyy-MM-dd-->` + `## <data por extenso pt-BR>`), gravado uma vez só por dia (dedupe via
   cache semeado do arquivo, sobrevive a reinício). O `Parse` ficou robusto a headings (`StripDecorations`),

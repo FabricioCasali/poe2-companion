@@ -20,6 +20,7 @@ const assistChip = document.getElementById('assist-chip');
 const assistToggle = document.getElementById('assist-toggle');
 const assistReset = document.getElementById('assist-reset');
 const assistForget = document.getElementById('assist-forget');
+const assistTrade = document.getElementById('assist-trade');
 const assistOverride = document.getElementById('assist-override');
 const assistCode = document.getElementById('assist-code');
 const assistQ = document.getElementById('assist-q');
@@ -267,9 +268,12 @@ function escapeHtml(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 }
 
-// Formatação inline sobre texto JÁ escapado: **negrito**, *itálico*/_itálico_.
+// Formatação inline sobre texto JÁ escapado: links [txt](http…), **negrito**, *itálico*/_itálico_.
+// Só links http(s); abrem no navegador via delegação de clique (nunca navegam a overlay).
 function inlineMd(s) {
   return s
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      (_m, txt, url) => `<a class="ext-link" data-href="${url}">${txt}</a>`)
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>')
     .replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>');
@@ -799,6 +803,18 @@ assistReset.addEventListener('click', () => askAssist(true));
 if (assistForget) assistForget.addEventListener('click', () => {
   sendMsg({ type: 'assist-forget', character: savedChar() });
 });
+// Conectar conta do trade: abre o login oficial e captura o POESESSID; mostra o resultado no chat.
+if (assistTrade) assistTrade.addEventListener('click', async () => {
+  if (!window.companion || !window.companion.tradeLogin) return;
+  assistTrade.disabled = true; const label = assistTrade.textContent; assistTrade.textContent = 'conectando…';
+  try {
+    const r = await window.companion.tradeLogin();
+    const turn = assistNewTurn('Conectar conta do trade');
+    turn.answerEl.classList.remove('placeholder');
+    turn.answerEl.textContent = (r && r.ok ? '✓ ' : '⚠ ') + ((r && r.message) || 'sem resposta');
+    currentTurn = null;
+  } finally { assistTrade.disabled = false; assistTrade.textContent = label; }
+});
 assistQ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); askAssist(false); } });
 // Aplica o char atual globalmente (Assist + Story) e recarrega o que depende dele.
 function applyChar(name) {
@@ -907,6 +923,15 @@ function reevalIgnore() { updateIgnore(lastMouse.x, lastMouse.y); }
 window.addEventListener('mousemove', (e) => {
   lastMouse.x = e.clientX; lastMouse.y = e.clientY;
   updateIgnore(e.clientX, e.clientY);
+});
+
+// Links externos renderizados no markdown: abrem no navegador (nunca navegam a overlay).
+document.addEventListener('click', (e) => {
+  const a = e.target && e.target.closest && e.target.closest('.ext-link');
+  if (!a) return;
+  e.preventDefault();
+  const url = a.dataset.href;
+  if (url && window.companion && window.companion.openExternal) window.companion.openExternal(url);
 });
 
 init();

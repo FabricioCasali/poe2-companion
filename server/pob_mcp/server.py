@@ -18,7 +18,7 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
-from . import optimizer, poe_api, poe_oauth
+from . import optimizer, poe_api, poe_oauth, trade
 from .engine import PobEngine
 from .fetch import FetchError, fetch_build_source, looks_like_url, looks_like_xml
 from .share_code import ShareCodeError, decode_share_code
@@ -382,6 +382,80 @@ def compare_builds(code_a: str, code_b: str) -> dict[str, Any]:
     global _current_xml
     _current_xml = _resolve_xml(code_b, None)
     return {"a": {"summary": a, "key": flat_a}, "b": {"summary": b, "key": flat_b}, "delta": delta}
+
+
+# --------------------------------------------------------------------------
+# Trade (price-check manual de upgrades — site /api/trade2, auth por POESESSID)
+# --------------------------------------------------------------------------
+# ToS: só price-check disparado pelo jogador. Sem auto-whisper, sem auto-buy, sem varredura.
+# O rate-limiter de trade.py honra os headers do GGG. O POESESSID é lido de env/arquivo — o
+# agente nunca o manuseia.
+_trade_stats_cache: list[dict] | None = None
+
+
+def _trade_client() -> "trade.TradeClient":
+    client = trade.TradeClient()
+    if not client.sessid:
+        raise ValueError(
+            "POESESSID não configurado. Cole o cookie POESESSID (logado em pathofexile.com) no "
+            "arquivo %LOCALAPPDATA%/pob2-mcp/poesessid.txt, ou defina a env POE_SESSID. É um segredo "
+            "de sessão — configure você mesmo; não compartilhe."
+        )
+    return client
+
+
+@mcp.tool()
+def trade_leagues() -> dict[str, Any]:
+    """Lista as ligas de PoE2 no site de trade (público, sem auth). Use para escolher a liga certa."""
+    try:
+        leagues = trade.TradeClient().leagues()
+    except trade.TradeError as exc:
+        raise ValueError(str(exc)) from exc
+    return {"leagues": [lg.get("id") for lg in leagues], "current_guess": trade.pick_current_league(leagues)}
+
+
+@mcp.tool()
+def trade_stat_ids(text: str) -> dict[str, Any]:
+    """Descobre os IDs de mod (stat filters) do trade a partir de um texto.
+
+    Ex.: text="maximum life" → [{id:"explicit.stat_3299347043", text:"# to maximum Life", ...}].
+    Use os ids em ``trade_search(stats=[{id, min}])``. Público (sem auth).
+
+    Args:
+        text: pedaço do mod desejado, ex.: "increased attack speed", "fire resistance".
+    """
+    global _trade_stats_cache
+    try:
+        if _trade_stats_cache is None:
+            _trade_stats_cache = trade.TradeClient().stats()
+    except trade.TradeError as exc:
+        raise ValueError(str(exc)) from exc
+    return {"matches": trade.filter_stats(_trade_stats_cache, text)}
+
+
+@mcp.tool()
+def trade_search(
+    filters: dict[str, Any],
+    league: str | None = None,
+    top: int = 6,
+) -> dict[str, Any]:
+    """Busca itens no trade2 (mais baratos primeiro) para price-check de um upgrade. Requer POESESSID.
+
+    Fluxo típico: ache o slot fraco (list_items/get_equipped/simulate_item), resolva os mods-alvo com
+    ``trade_stat_ids``, então busque aqui. Apresente ao jogador uma tabela curta + o ``search_url``
+    (que abre a MESMA busca no navegador). NÃO faça whisper/compra automática.
+
+    Args:
+        filters: {"type"?: base exato, "term"?: texto livre, "category"?: ex "accessory.ring",
+                  "stats"?: [{"id", "min"?, "max"?}], "price_max"?: {"amount", "currency"?},
+                  "online_only"?: bool}.
+        league: liga; omita para auto (env POE_LEAGUE ou a liga de desafio atual).
+        top: quantas listagens trazer (padrão 6).
+    """
+    try:
+        return _trade_client().search_filtered(filters, league=league, top=top)
+    except trade.TradeError as exc:
+        raise ValueError(str(exc)) from exc
 
 
 def main() -> None:

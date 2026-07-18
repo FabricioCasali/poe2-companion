@@ -1,7 +1,8 @@
 'use strict';
 
-const { app, BrowserWindow, globalShortcut, ipcMain, screen, clipboard, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, screen, clipboard, shell, session, Tray, Menu, nativeImage } = require('electron');
 const { spawn } = require('child_process');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 
@@ -145,6 +146,89 @@ function applyGameRect(left, top, right, bottom) {
   win.setBounds(bounds);
 }
 
+// ---- Conectar conta do trade: abre o site oficial, o jogador loga lá, e capturamos o cookie
+// POESESSID da sessão dessa janela (o password é digitado no site do GGG, nunca por nós). O cookie
+// é validado com UMA chamada autenticada ao trade antes de salvar, e gravado no arquivo que o
+// pob_mcp lê. Isto NÃO automatiza trade — só captura a sessão que o próprio jogador criou.
+const TRADE_PARTITION = 'persist:poe-trade';
+let tradeLoginWin = null;
+
+function poesessidFilePath() {
+  const base = process.env.LOCALAPPDATA || app.getPath('userData');
+  return path.join(base, 'pob2-mcp', 'poesessid.txt');
+}
+
+async function cookieHeaderFor(ses, url) {
+  const cookies = await ses.cookies.get({ url });
+  return cookies.map((c) => `${c.name}=${c.value}`).join('; ');
+}
+async function readPoesessid(ses) {
+  const cookies = await ses.cookies.get({ url: 'https://www.pathofexile.com', name: 'POESESSID' });
+  return cookies.length ? cookies[0].value : null;
+}
+
+// Prova que a sessão está logada: um POST autenticado ao search do trade (liga Standard, sempre
+// existe). 200/429 = autenticado; 401/403 = ainda não logado. Manda todos os cookies da sessão
+// (inclui cf_clearance do Cloudflare, se houver) pra bater igual ao browser.
+function validateSessid(cookieHeader) {
+  return new Promise((resolve) => {
+    const body = JSON.stringify({ query: { status: { option: 'online' } }, sort: { price: 'asc' } });
+    const req = https.request('https://www.pathofexile.com/api/trade2/search/poe2/Standard', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) pob2-mcp/1.0 (+price-check)',
+        'Cookie': cookieHeader,
+      },
+    }, (res) => { res.resume(); resolve(res.statusCode === 200 || res.statusCode === 429); });
+    req.on('error', () => resolve(false));
+    req.setTimeout(15000, () => { req.destroy(); resolve(false); });
+    req.write(body); req.end();
+  });
+}
+
+async function tradeLogin() {
+  if (tradeLoginWin && !tradeLoginWin.isDestroyed()) { tradeLoginWin.focus(); return { ok: false, message: 'A janela de login já está aberta.' }; }
+  const ses = session.fromPartition(TRADE_PARTITION);
+  const w = new BrowserWindow({
+    width: 980, height: 840, title: 'Entrar na conta do Path of Exile — captura do POESESSID p/ trade',
+    autoHideMenuBar: true, backgroundColor: '#0d0d0d',
+    webPreferences: { partition: TRADE_PARTITION, contextIsolation: true, nodeIntegration: false },
+  });
+  tradeLoginWin = w;
+
+  return await new Promise((resolve) => {
+    let done = false;
+    let checking = false;
+    async function tryCapture() {
+      if (done || checking || w.isDestroyed()) return;
+      const url = w.webContents.getURL();
+      if (/\/login/i.test(url)) return;             // ainda na tela de login
+      const sessid = await readPoesessid(ses);
+      if (!sessid) return;
+      checking = true;
+      const cookieHeader = await cookieHeaderFor(ses, 'https://www.pathofexile.com');
+      const valid = await validateSessid(cookieHeader);
+      checking = false;
+      if (!valid || done) return;                   // ainda não autenticado → segue esperando
+      done = true;
+      try {
+        fs.mkdirSync(path.dirname(poesessidFilePath()), { recursive: true });
+        fs.writeFileSync(poesessidFilePath(), sessid, 'utf8');
+      } catch (e) { console.error('[companion] falha ao salvar POESESSID:', e.message); }
+      if (win) win.webContents.send('trade-connected', { ok: true });
+      resolve({ ok: true, message: 'Trade conectado — POESESSID capturado e salvo.' });
+      if (!w.isDestroyed()) w.close();
+    }
+    w.webContents.on('did-navigate', tryCapture);
+    w.webContents.on('did-navigate-in-page', tryCapture);
+    w.webContents.on('did-frame-navigate', tryCapture);
+    w.on('closed', () => { tradeLoginWin = null; if (!done) resolve({ ok: false, message: 'Login cancelado — POESESSID não capturado.' }); });
+    w.loadURL('https://www.pathofexile.com/login');
+  });
+}
+
 function createWindow() {
   // Cover the whole display: the hub is a full-screen overlay (bottom dock +
   // top context strip + a rising panel), mostly transparent so the game shows.
@@ -179,6 +263,14 @@ function createWindow() {
   // Start click-through: the whole overlay lets the mouse pass to the game until the renderer
   // says the cursor is over a panel/dock. forward:true still delivers mousemove so it can tell.
   win.webContents.once('did-finish-load', () => win.setIgnoreMouseEvents(true, { forward: true }));
+
+  // A overlay nunca navega: links externos abrem no navegador (via 'open-external'); qualquer
+  // tentativa de navegação/nova janela é bloqueada para não substituir o HUD.
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
 }
 
 function toggleWindow() {
@@ -204,6 +296,7 @@ function createTray() {
     tray.setToolTip('PoE2 Companion');
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Mostrar / ocultar overlay', click: toggleWindow },
+      { label: 'Conectar conta do trade (POESESSID)…', click: () => { tradeLogin(); } },
       { type: 'separator' },
       { label: 'Sair (encerrar app e serviço)', click: quitApp },
     ]));
@@ -234,6 +327,12 @@ app.whenReady().then(() => {
   ipcMain.on('set-ignore-mouse', (_e, ignore) => {
     if (win) win.setIgnoreMouseEvents(!!ignore, { forward: true });
   });
+  // Abre link externo (ex.: busca do trade) no navegador — só http/https, nunca na janela do overlay.
+  ipcMain.on('open-external', (_e, url) => {
+    if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url);
+  });
+  // Conectar conta do trade: abre o login oficial e captura o POESESSID por callback.
+  ipcMain.handle('trade-login', () => tradeLogin());
 });
 
 app.on('will-quit', () => {
