@@ -139,9 +139,18 @@ public sealed class NarrationEngine(
 
             case EvMsg(var ev):
                 if (!_live) return;                                                  // pre-live / replay → drop
-                if (ev.Entry.Ts < DateTime.Now.AddMinutes(-RecencyMinutes)) return;   // stale backlog → drop
+                if (ev.Entry.Ts < DateTime.Now.AddMinutes(-RecencyMinutes))
+                {
+                    logger.LogInformation("[diag] narração drop STALE: {Kind} ts={Ts:HH:mm:ss} agora={Now:HH:mm:ss}", ev.Entry.Kind, ev.Entry.Ts, DateTime.Now);
+                    return;                                                           // stale backlog → drop
+                }
                 var name = ev.Character?.Name;
-                if (string.IsNullOrWhiteSpace(name)) return;                          // nobody to attribute to
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    logger.LogInformation("[diag] narração drop SEM PERSONAGEM: {Kind} '{Text}'", ev.Entry.Kind, ev.Entry.Text);
+                    return;                                                           // nobody to attribute to
+                }
+                logger.LogDebug("[diag] narração evento: {Kind} char='{Char}' seg={Seg} loc='{Loc}'", ev.Entry.Kind, name, _seg, ev.Entry.Location);
 
                 // Character switch: close out the old character's passages first.
                 if (_bufChar is not null && _bufChar != name)
@@ -243,7 +252,11 @@ public sealed class NarrationEngine(
         if (_bufChar is not string ch) { buf.Clear(); return; }
 
         var profile = prefs.Get(ch);
-        if (profile is null) return; // onboarding not done → HOLD (keep buffers so cues survive until tone)
+        if (profile is null)
+        {
+            logger.LogInformation("[diag] narração HOLD (sem tom/onboarding): '{Char}' — abra o Story e escolha o tom.", ch);
+            return; // onboarding not done → HOLD (keep buffers so cues survive until tone)
+        }
 
         var events = new List<string>(buf);
         events.AddRange(_pendingBuildCues); // build/quest cues fold into whatever passage flushes next
@@ -252,6 +265,7 @@ public sealed class NarrationEngine(
         var speakers = _bufSpeakers.ToList();
         _bufSpeakers.Clear();
         if (events.Count == 0 && !forceFirst) return; // nothing to narrate
+        logger.LogInformation("[diag] narração FLUSH: seg={Seg} char='{Char}' eventos={N}", segTag, ch, events.Count);
 
         // Coalesce a rapid death-loop into one passage (floor only applies to death flushes).
         if (applyFloor)
@@ -289,7 +303,14 @@ public sealed class NarrationEngine(
 
         await hub.PublishAsync(new { type = "story-done" }, ct).ConfigureAwait(false);
         if (ok && sb.Length > 0)
+        {
             store.Append(ch, DateTime.Now, location, sb.ToString());
+            logger.LogInformation("[diag] narração SALVA: '{Char}' ({Len} chars) em {Loc}.", ch, sb.Length, location);
+        }
+        else
+        {
+            logger.LogWarning("[diag] narração NÃO salvou (ok={Ok}, len={Len}) — o LLM (claude CLI) falhou?", ok, sb.Length);
+        }
     }
 
     private async Task<bool> TryStreamAsync(

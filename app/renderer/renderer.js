@@ -306,8 +306,8 @@ function mdRowCells(line) {
   if (s.endsWith('|')) s = s.slice(0, -1);
   return s.split('|').map((c) => c.trim());
 }
-// É uma linha separadora de tabela? (ex.: |---|:--:|  — só pipes, hífens, dois-pontos e espaço, com hífen)
-function isTableSep(line) { return /-/.test(line) && /^[\s|:-]+$/.test(line) && /\|/.test(line); }
+// É uma linha separadora de tabela? (ex.: |---|:--:|) — pipes, traços (- – —), dois-pontos e espaço.
+function isTableSep(line) { return /[-–—]/.test(line) && /^[\s|:\-–—]+$/.test(line) && line.includes('|'); }
 function mdTable(lines) {
   const head = mdRowCells(lines[0]);
   const body = lines.slice(2).map(mdRowCells);
@@ -317,23 +317,37 @@ function mdTable(lines) {
 }
 
 // Mini-renderizador de markdown, seguro e sem dependência (o renderer é vanilla, sem bundler).
-// Cobre o subconjunto usado pela narração e pelo coaching: parágrafos, quebra simples, títulos
+// Varre linha a linha, então tabelas e títulos são detectados MESMO sem linha em branco separando
+// (o LLM costuma colar a tabela logo após o texto). Cobre: parágrafos, quebra simples, títulos
 // #/##, > citação e tabelas GitHub. Nada de links/imagens/HTML cru — a entrada é saída de LLM.
 function renderMd(raw) {
   const text = escapeHtml((raw || '').replace(/\r\n/g, '\n').trim());
   if (!text) return '';
+  const lines = text.split('\n');
   const out = [];
-  for (const block of text.split(/\n{2,}/)) {
-    const lines = block.split('\n');
-    if (lines.length >= 2 && lines[0].includes('|') && isTableSep(lines[1])) { out.push(mdTable(lines)); continue; }
-    const h = lines.length === 1 && lines[0].match(/^(#{1,6})\s+(.*)$/);
-    if (h) { const lvl = Math.min(h[1].length + 2, 6); out.push(`<h${lvl}>${inlineMd(h[2])}</h${lvl}>`); continue; }
-    if (lines.every((l) => /^>\s?/.test(l))) {
-      out.push(`<blockquote>${lines.map((l) => inlineMd(l.replace(/^>\s?/, ''))).join('<br>')}</blockquote>`);
+  let para = [];
+  let quote = [];
+  const flushPara = () => { if (para.length) { out.push(`<p>${para.map(inlineMd).join('<br>')}</p>`); para = []; } };
+  const flushQuote = () => { if (quote.length) { out.push(`<blockquote>${quote.map((l) => inlineMd(l.replace(/^>\s?/, ''))).join('<br>')}</blockquote>`); quote = []; } };
+  const flushAll = () => { flushQuote(); flushPara(); };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    // tabela: uma linha com '|' seguida de uma linha separadora — pode estar colada no texto acima
+    if (line.includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      flushAll();
+      const tbl = [line, lines[i + 1]]; i += 2;
+      while (i < lines.length && lines[i].includes('|') && lines[i].trim() !== '') { tbl.push(lines[i]); i++; }
+      i--; // compensa o incremento do for
+      out.push(mdTable(tbl));
       continue;
     }
-    out.push(`<p>${lines.map(inlineMd).join('<br>')}</p>`);
+    if (line.trim() === '') { flushAll(); continue; }
+    const h = line.match(/^(#{1,6})\s+(.*)$/);
+    if (h) { flushAll(); const lvl = Math.min(h[1].length + 2, 4); out.push(`<h${lvl}>${inlineMd(h[2])}</h${lvl}>`); continue; }
+    if (/^>\s?/.test(line)) { flushPara(); quote.push(line); continue; }
+    flushQuote(); para.push(line);
   }
+  flushAll();
   return out.join('');
 }
 

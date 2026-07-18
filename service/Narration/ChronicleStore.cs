@@ -18,7 +18,12 @@ public sealed class ChronicleStore
 {
     private const string Marker = "<!-- ";
     private const string ChapterMarker = "<!--chapter ";
-    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+    // Nomes em pt-BR hardcoded: o serviço roda em InvariantGlobalization, onde
+    // CultureInfo.GetCultureInfo("pt-BR") LANÇA exceção. A crônica é pt-BR de qualquer forma.
+    private static readonly string[] PtDays =
+        { "Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado" };
+    private static readonly string[] PtMonths =
+        { "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro" };
     private readonly string _dir;
     private readonly object _lock = new();
     // char → chave do último capítulo gravado (yyyy-MM-dd), para não repetir o heading do dia.
@@ -52,7 +57,12 @@ public sealed class ChronicleStore
                 }
                 File.AppendAllText(path, block, Encoding.UTF8);
             }
-            catch { /* best-effort — a lost passage is not worth crashing the run */ }
+            catch (Exception ex)
+            {
+                // Best-effort (uma passagem perdida não justifica derrubar o run), mas NÃO silencie:
+                // um catch mudo aqui já escondeu um bug de globalização por um dia inteiro.
+                Console.Error.WriteLine($"[chronicle] falha ao gravar a crônica de '{charName}': {ex}");
+            }
         }
     }
 
@@ -86,8 +96,8 @@ public sealed class ChronicleStore
 
     private static string ChapterHeading(string chapterKey, DateTime ts)
     {
-        var pretty = ts.ToLocalTime().ToString("dddd, dd 'de' MMMM 'de' yyyy", PtBr);
-        if (pretty.Length > 0) pretty = char.ToUpper(pretty[0], PtBr) + pretty[1..];
+        var d = ts.ToLocalTime();
+        var pretty = $"{PtDays[(int)d.DayOfWeek]}, {d.Day:00} de {PtMonths[d.Month - 1]} de {d.Year}";
         return $"{ChapterMarker}{chapterKey}-->\n## {pretty}\n\n";
     }
 
