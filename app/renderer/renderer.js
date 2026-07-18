@@ -81,8 +81,11 @@ let assistNeedBreak = false;  // insere quebra de parágrafo quando o texto reto
 const ASSIST_STEPS_VISIBLE = 3;
 let storyCurrent = null;      // <span.story-text> da passagem em streaming (isolado do streamTarget)
 let storyBuf = '';            // markdown cru acumulado da passagem em streaming (renderizado ao fim)
-let toastBuf = '';            // texto cru acumulado para o preview do toast do diário
-let toastHideTimer = null;    // timer que esconde o toast alguns segundos após terminar
+let toastBuf = '';            // texto cru acumulado (recebido do stream) para o preview do diário
+let toastShown = 0;           // quantos chars já foram "impressos" (efeito máquina de escrever)
+let toastTypeTimer = null;    // intervalo do typewriter
+let toastStreamDone = false;  // o stream terminou (o typewriter ainda pode estar drenando o buffer)
+let toastHideTimer = null;    // timer que esconde o toast alguns segundos após terminar de imprimir
 let pendingToneChar = null;   // char aguardando o onboarding no modal
 let selectedBgText = '';      // background preset escolhido (custom no textarea sobrepõe)
 let selectedTone = null;      // key do tom escolhido
@@ -437,32 +440,55 @@ function updateToastPositionable(hudOn) {
   }
 }
 
+// Impressão pausada (estilo RPG): o stream enche o buffer; o typewriter revela devagar. Rola sozinho
+// pro fim, com fade no topo (via máscara CSS). Acelera só quando fica MUITO atrás, pra não durar demais.
+function toastStartTyper() { if (!toastTypeTimer) toastTypeTimer = setInterval(toastTick, 18); }
+function toastStopTyper() { if (toastTypeTimer) { clearInterval(toastTypeTimer); toastTypeTimer = null; } }
+function toastTick() {
+  if (!storyToast || !storyToastPreview) { toastStopTyper(); return; }
+  if (toastShown < toastBuf.length) {
+    const remaining = toastBuf.length - toastShown;
+    const step = remaining > 600 ? 3 : remaining > 250 ? 2 : 1; // pace de leitura; acelera se muito atrás
+    toastShown = Math.min(toastBuf.length, toastShown + step);
+    storyToastPreview.textContent = toastBuf.slice(0, toastShown);
+    storyToastPreview.scrollTop = storyToastPreview.scrollHeight; // acompanha o texto (fade no topo via CSS)
+  } else if (toastStreamDone) {
+    toastStopTyper();
+    toastFinalize();                 // imprimiu tudo e o stream acabou → finaliza
+  } else {
+    toastStopTyper();                // alcançou o buffer; espera mais chunks (toastChunk religa)
+  }
+}
+
 function toastShow(character) {
   if (!storyToast) return;
   toastNarrating = true;
+  toastStreamDone = false;
+  toastBuf = ''; toastShown = 0;
   if (toastHideTimer) { clearTimeout(toastHideTimer); toastHideTimer = null; }
-  toastBuf = '';
-  if (storyToastPreview) storyToastPreview.textContent = '';
+  if (storyToastPreview) { storyToastPreview.textContent = ''; storyToastPreview.scrollTop = 0; }
   if (storyToastStatus) storyToastStatus.textContent = character ? `Escrevendo no diário de ${character}…` : 'Escrevendo no diário…';
   storyToast.classList.remove('done');
   storyToast.classList.add('writing');
   storyToast.hidden = false;
   void storyToast.offsetWidth; // força reflow p/ a transição de fade-in
   storyToast.classList.add('show');
+  toastStartTyper();
 }
 
 function toastChunk(text) {
   if (!storyToast || !toastNarrating) return;
-  toastBuf += text || '';
-  if (storyToastPreview) {
-    // mostra a cauda (o mais recente) — o texto rola conforme escreve; o clamp cuida da altura
-    const tail = toastBuf.length > 500 ? '…' + toastBuf.slice(-500) : toastBuf;
-    storyToastPreview.textContent = tail.replace(/\s+/g, ' ').trim();
-  }
+  toastBuf += (text || '');
+  toastStartTyper();
 }
 
 function toastDone() {
   if (!storyToast || !toastNarrating) return;
+  toastStreamDone = true;   // deixa o typewriter drenar o resto do buffer; toastTick finaliza ao alcançar
+  toastStartTyper();
+}
+
+function toastFinalize() {
   storyToast.classList.remove('writing');
   storyToast.classList.add('done');
   if (storyToastStatus) storyToastStatus.textContent = '✓ Nova entrada no diário';
@@ -475,7 +501,7 @@ function toastDone() {
       storyToast.classList.remove('show');
       toastHideTimer = setTimeout(() => { storyToast.hidden = true; toastHideTimer = null; }, 400);
     }
-  }, 4000);
+  }, 5000);
 }
 
 // arrastar a prévia (só quando posicionável, i.e., HUD ligado); persiste a posição escolhida

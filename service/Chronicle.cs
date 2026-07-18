@@ -41,6 +41,11 @@ public sealed class Chronicle
 
     public string CurrentLocation => _location;
 
+    /// <summary>The kind (town/hideout/map/campaign/…) of the most recent area, or null if none yet.
+    /// Lets the narration engine start in the right segment after the replay, so the first
+    /// return-to-town narrates instead of being absorbed as segment-init.</summary>
+    public string? LastAreaKind => _lastAreaKind;
+
     /// <summary>
     /// Ingest one log event. Returns the chronicle entry it produced (an act transition, endgame
     /// arrival, level milestone, death, or a fresh NPC beat), or null when the event adds nothing

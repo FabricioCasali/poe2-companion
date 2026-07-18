@@ -71,8 +71,12 @@ public sealed class NarrationEngine(
     public void GoLive()
     {
         while (_channel.Reader.TryRead(out _)) { /* drop replayed backlog */ }
+        // Inicializa o segmento a partir da área ATUAL (descoberta no replay), para que a primeira
+        // volta ao hideout já narre — em vez de a 1ª transição ser "gasta" só pra descobrir onde estamos.
+        var kind = state.CurrentAreaKind();
+        if (kind is not null) { _seg = KindOf(kind); _segInit = true; }
         _live = true;
-        logger.LogInformation("Narração ao vivo habilitada.");
+        logger.LogInformation("Narração ao vivo habilitada (segmento inicial: {Seg}).", _seg);
     }
 
     /// <summary>The player finished onboarding a character (tone + origin) — save it and release the hold.</summary>

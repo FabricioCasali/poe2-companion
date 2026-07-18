@@ -100,6 +100,12 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
         lock (_lock) return chronicle.Timeline(limit);
     }
 
+    /// <summary>Kind of the current area (town/hideout/map/…), for the narration segment init.</summary>
+    public string? CurrentAreaKind()
+    {
+        lock (_lock) return chronicle.LastAreaKind;
+    }
+
     /// <summary>Live situational context for the "Agora" strip.</summary>
     public ContextSnapshot Context()
     {

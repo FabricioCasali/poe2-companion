@@ -242,10 +242,10 @@
 
     /* ===== Prévia do diário (semi-transparente, posicionável, sobre o jogo) ===== */
     .story-toast {
-      position: fixed; top: 54px; left: 14px; z-index: 2500; width: 360px; max-width: 46vw;
+      position: fixed; top: 54px; left: 14px; z-index: 2500; width: 460px; max-width: 54vw;
       pointer-events: none; /* click-through por padrão (só posicionável com o HUD ligado) */
-      padding: 11px 14px; color: var(--ink);
-      background: linear-gradient(180deg, oklch(0.16 0.013 62 / 0.72), oklch(0.11 0.011 60 / 0.72));
+      padding: 13px 17px; color: var(--ink);
+      background: linear-gradient(180deg, oklch(0.16 0.013 62 / 0.74), oklch(0.11 0.011 60 / 0.74));
       backdrop-filter: blur(2px);
       border: 1px solid var(--border-soft); box-shadow: 0 6px 22px oklch(0.05 0.01 60 / 0.55);
       opacity: 0; transform: translateY(-6px); transition: opacity 0.35s ease, transform 0.35s ease;
@@ -260,8 +260,11 @@
     .story-toast.done .story-toast-quill { animation: none; }
     .story-toast-status { font-family: var(--f-display); font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); }
     .story-toast-preview {
-      margin-top: 7px; font-family: var(--f-body); font-size: 14px; line-height: 1.6; color: var(--ink);
-      display: -webkit-box; -webkit-line-clamp: 9; -webkit-box-orient: vertical; overflow: hidden;
+      margin-top: 9px; font-family: var(--f-body); font-size: 16.5px; line-height: 1.75; color: var(--ink);
+      white-space: pre-wrap; max-height: 236px; overflow: hidden;
+      /* fade no topo: o texto some suavemente conforme rola pra cima (rolagem via JS) */
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 26px, #000 100%);
+      mask-image: linear-gradient(to bottom, transparent 0, #000 26px, #000 100%);
     }
     .story-toast-preview:empty { display: none; }
     @keyframes quill-pulse { 0%, 100% { opacity: 0.45; transform: rotate(-4deg); } 50% { opacity: 1; transform: rotate(4deg); } }
