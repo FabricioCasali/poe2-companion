@@ -29,11 +29,9 @@ Itens para trabalhar depois (levantados no teste ao vivo de 2026-07-16).
   redimensiona. Investigar: se o `mousedown` na alça está pegando, se o `panelEl.style.width`
   no `mousemove` propaga pro frame/card, e z-index/pointer-events sobre a área do jogo.
 
-- [ ] **D — última tool do Assist fica presa em "rodando".** Quando o agente termina de
-  processar, a última etapa (`.act-step.run`) não vira `.done` — o spinner fica girando. Hoje
-  `assistFinishActivity` só é chamado no evento `start` (`renderer.js`); a etapa final só é
-  marcada `done` quando chega uma etapa nova ou quando o resumo substitui a lista. Investigar
-  o ciclo status→text→done e garantir que a última tool feche. (Registrado 2026-07-18, tratar depois.)
+- [x] **D — última tool do Assist fica presa em "rodando".** FEITO (2026-07-18). `assistFinishActivity`
+  agora roda no evento `done` (não só no `start`), então a última etapa vira `.done` e a lista colapsa
+  no resumo ao terminar. Corrigido junto da refatoração do Assist em chat.
 
 - [x] **1/5 — chip/char errado.** FEITO (2026-07-17). Combo global "Personagem" na faixa Agora,
   populado pela **API oficial** (`GET /character/poe2`, token OAuth `pob` cacheado + auto-refresh) —

@@ -59,6 +59,7 @@ builder.Services.AddSingleton<AssistGate>(sp =>
 
 // Per-character coaching memory (claude session id per char, persisted to disk).
 builder.Services.AddSingleton<AssistSessions>();
+builder.Services.AddSingleton<AssistTranscript>();
 
 // Account character list from the official GGG API (reuses the pob_mcp OAuth token).
 builder.Services.AddSingleton<PoeAccount>();
@@ -117,7 +118,7 @@ app.MapGet("/health", (GameState state) =>
 });
 
 app.Map("/ws", async (HttpContext ctx, GameState state, ILlmProvider llm,
-    IAssistProvider assist, AssistGate assistGate, AssistSessions sessions,
+    IAssistProvider assist, AssistGate assistGate, AssistSessions sessions, AssistTranscript transcript,
     NarrationHub narrationHub, NarrationEngine narration, ChronicleStore chronicles,
     PoeAccount account, IOptions<CompanionOptions> options, ILoggerFactory loggerFactory) =>
 {
@@ -128,7 +129,7 @@ app.Map("/ws", async (HttpContext ctx, GameState state, ILlmProvider llm,
     }
     using var socket = await ctx.WebSockets.AcceptWebSocketAsync();
     var logger = loggerFactory.CreateLogger("CompanionSocket");
-    await CompanionSocket.HandleAsync(socket, state, llm, assist, assistGate, sessions,
+    await CompanionSocket.HandleAsync(socket, state, llm, assist, assistGate, sessions, transcript,
         narrationHub, narration, chronicles, account, options.Value, logger, ctx.RequestAborted);
 });
 

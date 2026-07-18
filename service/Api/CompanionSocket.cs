@@ -38,7 +38,7 @@ public static class CompanionSocket
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static async Task HandleAsync(WebSocket socket, GameState state, ILlmProvider llm,
-        IAssistProvider assist, AssistGate assistGate, AssistSessions sessions,
+        IAssistProvider assist, AssistGate assistGate, AssistSessions sessions, AssistTranscript transcript,
         NarrationHub narrationHub, NarrationEngine narration, ChronicleStore chronicles,
         PoeAccount account, CompanionOptions options, ILogger logger, CancellationToken ct)
     {
@@ -127,8 +127,20 @@ public static class CompanionSocket
                         var model = root.TryGetProperty("model", out var m) && !string.IsNullOrWhiteSpace(m.GetString())
                             ? m.GetString()!
                             : options.AssistModel;
-                        await StreamAssistAsync(socket, state, assist, assistGate, sessions,
+                        await StreamAssistAsync(socket, state, assist, assistGate, sessions, transcript,
                             question!, code, character, reset, model, sendGate, logger, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    case "assist-history":
+                    {
+                        var character = doc.RootElement.TryGetProperty("character", out var hc) ? hc.GetString() : null;
+                        var ch = !string.IsNullOrWhiteSpace(character) ? character : state.CurrentCharacter()?.Name;
+                        var turns = string.IsNullOrWhiteSpace(ch)
+                            ? (IReadOnlyList<AssistTurn>)Array.Empty<AssistTurn>()
+                            : transcript.Read(ch!);
+                        var items = turns.Select(t => new { ts = t.Ts, question = t.Question, answer = t.Answer });
+                        await SendAsync(socket, new { type = "assist-history", character = ch, turns = items }, sendGate, ct)
+                            .ConfigureAwait(false);
                         break;
                     }
                     case "assist-status":
@@ -164,6 +176,7 @@ public static class CompanionSocket
                         var name = doc.RootElement.TryGetProperty("character", out var fc) ? fc.GetString() : null;
                         var key = !string.IsNullOrWhiteSpace(name) ? name! : state.CurrentCharacter()?.Name;
                         var forgotten = !string.IsNullOrWhiteSpace(key) && sessions.Remove(key!);
+                        if (!string.IsNullOrWhiteSpace(key)) transcript.Clear(key!); // nova conversa = chat limpo
                         await SendAsync(socket, new { type = "assist-forgotten", character = key, forgotten }, sendGate, ct)
                             .ConfigureAwait(false);
                         break;
@@ -232,8 +245,8 @@ public static class CompanionSocket
     }
 
     private static async Task StreamAssistAsync(WebSocket socket, GameState state, IAssistProvider assist,
-        AssistGate gate, AssistSessions sessions, string question, string? code, string? characterOverride,
-        bool reset, string model, SemaphoreSlim sendGate, ILogger logger, CancellationToken ct)
+        AssistGate gate, AssistSessions sessions, AssistTranscript transcript, string question, string? code,
+        string? characterOverride, bool reset, string model, SemaphoreSlim sendGate, ILogger logger, CancellationToken ct)
     {
         // Effective character: the dropdown override wins; else the log-detected one.
         var detected = state.CurrentCharacter();
@@ -252,14 +265,17 @@ public static class CompanionSocket
         // Streams one attempt to the socket; returns whether any prose reached the client (so a
         // failed resume can safely be retried fresh only when nothing was shown yet).
         var sawText = false;
+        var answer = new StringBuilder();
         async Task<bool> StreamOnceAsync(string? rid)
         {
+            answer.Clear(); // a retry restarts the answer from scratch
             await foreach (var ev in assist.StreamAsync(prompt, model, rid, ct).ConfigureAwait(false))
             {
                 switch (ev.Kind)
                 {
                     case AssistEventKind.Text:
                         sawText = true;
+                        answer.Append(ev.Text);
                         await SendAsync(socket, new { type = "chunk", text = ev.Text }, sendGate, ct).ConfigureAwait(false);
                         break;
                     case AssistEventKind.Tool:
@@ -287,6 +303,9 @@ public static class CompanionSocket
                 if (charKey.Length > 0) sessions.Remove(charKey);
                 await StreamOnceAsync(null).ConfigureAwait(false);
             }
+            // Persiste a troca (pergunta+resposta) no histórico do char, para reabrir depois.
+            if (charKey.Length > 0 && answer.Length > 0)
+                transcript.Append(charKey, DateTime.Now, question, answer.ToString());
             await SendAsync(socket, new { type = "done" }, sendGate, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { throw; }

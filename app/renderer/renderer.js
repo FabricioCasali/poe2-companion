@@ -24,9 +24,8 @@ const assistOverride = document.getElementById('assist-override');
 const assistCode = document.getElementById('assist-code');
 const assistQ = document.getElementById('assist-q');
 const assistSend = document.getElementById('assist-send');
-const assistStatus = document.getElementById('assist-status');
-const assistActivity = document.getElementById('assist-activity');
-const assistAnswer = document.getElementById('assist-answer');
+const assistChat = document.getElementById('assist-chat');
+const assistEmpty = document.getElementById('assist-empty');
 const charCombo = document.getElementById('char-combo');
 const charLabel = document.querySelector('.strip-char-label');
 const charNew = document.getElementById('char-new');
@@ -68,11 +67,11 @@ const LORE_KINDS = new Set(['beat', 'act', 'endgame']);
 
 let ws = null, wsUrl = null, model = 'sonnet';
 let streaming = false;
-let streamTarget = null;      // elemento que recebe os chunks
+let streamTarget = null;      // elemento que recebe os chunks (Lore)
+let streamIsAssist = false;   // o stream atual é do Assist (chat) e não da Lore
+let currentTurn = null;       // turn do Assist em andamento: { qEl, activityEl, answerEl, raw, stepRows, stepTotal }
 let characters = [];
 let assistNeedBreak = false;  // insere quebra de parágrafo quando o texto retoma após uma ferramenta
-let assistStepRows = [];      // etapas visíveis do Assist (só as 3 últimas ficam no DOM)
-let assistStepTotal = 0;      // total de ferramentas consultadas (para o resumo final)
 const ASSIST_STEPS_VISIBLE = 3;
 let storyCurrent = null;      // <span.story-text> da passagem em streaming (isolado do streamTarget)
 let storyBuf = '';            // markdown cru acumulado da passagem em streaming (renderizado ao fim)
@@ -132,44 +131,64 @@ function handle(raw) {
       break;
     case 'timeline': renderTimeline(m.entries || []); break;
     case 'assist-status': renderAssistStatus(m); break;
+    case 'assist-history': renderAssistHistory(m); break;
     case 'assist-forgotten':
-      if (assistStatus) {
-        assistStatus.textContent = m.forgotten
-          ? `✓ memória de ${m.character} esquecida — a próxima pergunta começa do zero`
-          : 'nada a esquecer (sem sessão salva para este personagem)';
-      }
+      // "nova conversa": o servidor já esqueceu sessão + transcrição — limpa o chat na hora.
+      assistClearChat();
       break;
     case 'status':
-      // Cada ferramenta do MCP chega aqui. No Assist vira uma etapa nova; senão, uma linha de status.
-      if (streamTarget === assistAnswer) assistAddStep(m.text || '');
-      else if (assistStatus) assistStatus.textContent = m.text || '';
-      assistNeedBreak = true; // separa o próximo texto do anterior
+      // Cada ferramenta do MCP chega aqui → vira uma etapa no turn do Assist.
+      if (streamIsAssist) { assistAddStep(m.text || ''); assistNeedBreak = true; }
       break;
     case 'start':
       streaming = true; lockInput(true);
       assistNeedBreak = false;
-      if (streamTarget === assistAnswer) assistFinishActivity();
-      if (assistStatus) assistStatus.textContent = '';
       setFrontier(m.frontier);
-      if (streamTarget) { streamTarget.className = 'answer caret'; streamTarget.textContent = ''; }
+      if (streamIsAssist && currentTurn) {
+        currentTurn.raw = '';
+        currentTurn.answerEl.className = 'chat-a answer placeholder';
+        currentTurn.answerEl.textContent = '▸ conjurando análise…';
+      } else if (streamTarget) {
+        streamTarget.className = 'answer caret'; streamTarget.textContent = '';
+      }
       break;
     case 'chunk':
-      if (streamTarget) {
-        if (assistNeedBreak && streamTarget === assistAnswer && streamTarget.textContent) streamTarget.textContent += '\n\n';
+      if (streamIsAssist && currentTurn) {
+        const a = currentTurn.answerEl;
+        if (a.classList.contains('placeholder')) { a.classList.remove('placeholder'); a.classList.add('caret'); a.textContent = ''; }
+        if (assistNeedBreak && currentTurn.raw) currentTurn.raw += '\n\n';
         assistNeedBreak = false;
+        currentTurn.raw += (m.text || '');
+        a.textContent = currentTurn.raw; // texto puro durante o stream; renderiza markdown no done
+        assistScrollEnd();
+      } else if (streamTarget) {
         streamTarget.textContent += m.text || '';
         streamTarget.scrollTop = streamTarget.scrollHeight;
       }
       break;
     case 'done':
       streaming = false; lockInput(false);
-      if (assistStatus) assistStatus.textContent = '';
-      if (streamTarget) streamTarget.className = 'answer';
+      if (streamIsAssist && currentTurn) {
+        assistFinishActivity(); // fecha a última ferramenta (fix: última tool não fica "rodando")
+        const a = currentTurn.answerEl;
+        a.classList.remove('caret', 'placeholder'); a.classList.add('md');
+        a.innerHTML = renderMd(currentTurn.raw);
+        currentTurn = null; streamIsAssist = false;
+        if (assistQ) assistQ.value = ''; // limpa o campo após a resposta
+        assistScrollEnd();
+      } else if (streamTarget) {
+        streamTarget.className = 'answer';
+      }
       break;
     case 'error':
       streaming = false; lockInput(false);
-      if (assistStatus) assistStatus.textContent = '';
-      if (streamTarget) { streamTarget.className = 'answer error'; streamTarget.textContent = '⚠ ' + (m.message || 'erro'); }
+      if (streamIsAssist && currentTurn) {
+        const a = currentTurn.answerEl;
+        a.className = 'chat-a answer error'; a.textContent = '⚠ ' + (m.message || 'erro');
+        currentTurn = null; streamIsAssist = false;
+      } else if (streamTarget) {
+        streamTarget.className = 'answer error'; streamTarget.textContent = '⚠ ' + (m.message || 'erro');
+      }
       break;
     // ---- Story: push do servidor, totalmente isolado do streamTarget/streaming da Lore/Assist ----
     case 'story-history': renderStoryHistory(m); break;
@@ -256,15 +275,33 @@ function inlineMd(s) {
     .replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>');
 }
 
+// Célula por célula de uma linha de tabela markdown (remove os pipes das bordas).
+function mdRowCells(line) {
+  let s = line.trim();
+  if (s.startsWith('|')) s = s.slice(1);
+  if (s.endsWith('|')) s = s.slice(0, -1);
+  return s.split('|').map((c) => c.trim());
+}
+// É uma linha separadora de tabela? (ex.: |---|:--:|  — só pipes, hífens, dois-pontos e espaço, com hífen)
+function isTableSep(line) { return /-/.test(line) && /^[\s|:-]+$/.test(line) && /\|/.test(line); }
+function mdTable(lines) {
+  const head = mdRowCells(lines[0]);
+  const body = lines.slice(2).map(mdRowCells);
+  const th = head.map((c) => `<th>${inlineMd(c)}</th>`).join('');
+  const rows = body.map((cells) => `<tr>${head.map((_, i) => `<td>${inlineMd(cells[i] || '')}</td>`).join('')}</tr>`).join('');
+  return `<table><thead><tr>${th}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+
 // Mini-renderizador de markdown, seguro e sem dependência (o renderer é vanilla, sem bundler).
-// Cobre o subconjunto que a narração produz: parágrafos, quebra simples, títulos #/## e > citação.
-// Nada de links/imagens/HTML cru — a entrada é saída de LLM.
+// Cobre o subconjunto usado pela narração e pelo coaching: parágrafos, quebra simples, títulos
+// #/##, > citação e tabelas GitHub. Nada de links/imagens/HTML cru — a entrada é saída de LLM.
 function renderMd(raw) {
   const text = escapeHtml((raw || '').replace(/\r\n/g, '\n').trim());
   if (!text) return '';
   const out = [];
   for (const block of text.split(/\n{2,}/)) {
     const lines = block.split('\n');
+    if (lines.length >= 2 && lines[0].includes('|') && isTableSep(lines[1])) { out.push(mdTable(lines)); continue; }
     const h = lines.length === 1 && lines[0].match(/^(#{1,6})\s+(.*)$/);
     if (h) { const lvl = Math.min(h[1].length + 2, 6); out.push(`<h${lvl}>${inlineMd(h[2])}</h${lvl}>`); continue; }
     if (lines.every((l) => /^>\s?/.test(l))) {
@@ -485,6 +522,7 @@ function askInto(target, question) {
     return;
   }
   streamTarget = target;
+  streamIsAssist = false;
   sendMsg({ type: 'ask', question, model });
 }
 
@@ -494,31 +532,81 @@ function lockInput(locked) {
   if (assistSend) { assistSend.disabled = locked; assistSend.textContent = locked ? 'Analisando…' : 'Analisar'; }
 }
 
-// ---- Assist: etapas ao vivo ----
-function assistResetActivity() { assistActivity.innerHTML = ''; assistStepRows = []; assistStepTotal = 0; }
+// ---- Assist: chat (histórico rolável por personagem) ----
+function assistScrollEnd() {
+  const wb = assistChat && assistChat.closest('.win-body');
+  if (wb) wb.scrollTop = wb.scrollHeight;
+}
+function assistClearChat() {
+  if (!assistChat) return;
+  assistChat.innerHTML = '';
+  currentTurn = null; streamIsAssist = false;
+  if (assistEmpty) assistEmpty.hidden = false;
+}
+function makeQBubble(question) {
+  const qEl = document.createElement('div'); qEl.className = 'chat-q';
+  const mark = document.createElement('span'); mark.className = 'chat-q-mark'; mark.textContent = '❯';
+  const tx = document.createElement('span'); tx.className = 'chat-q-text'; tx.textContent = question;
+  qEl.append(mark, tx);
+  return qEl;
+}
+// Cria um turn novo (pergunta + área de ferramentas + resposta) e o torna o turn corrente.
+function assistNewTurn(question) {
+  if (assistEmpty) assistEmpty.hidden = true;
+  const turn = document.createElement('div'); turn.className = 'chat-turn';
+  const activityEl = document.createElement('div'); activityEl.className = 'chat-activity activity';
+  const answerEl = document.createElement('div'); answerEl.className = 'chat-a answer placeholder';
+  turn.append(makeQBubble(question), activityEl, answerEl);
+  assistChat.appendChild(turn);
+  currentTurn = { activityEl, answerEl, raw: '', stepRows: [], stepTotal: 0 };
+  assistScrollEnd();
+  return currentTurn;
+}
+// Renderiza o histórico salvo do personagem (perguntas + respostas em markdown).
+function renderAssistHistory(m) {
+  if (!assistChat) return;
+  assistChat.innerHTML = '';
+  currentTurn = null; streamIsAssist = false;
+  const turns = m.turns || [];
+  for (const t of turns) {
+    const turn = document.createElement('div'); turn.className = 'chat-turn';
+    const answerEl = document.createElement('div'); answerEl.className = 'chat-a answer md';
+    answerEl.innerHTML = renderMd(t.answer);
+    turn.append(makeQBubble(t.question), answerEl);
+    assistChat.appendChild(turn);
+  }
+  if (assistEmpty) assistEmpty.hidden = turns.length > 0;
+  assistScrollEnd();
+}
+// ---- Assist: etapas ao vivo (no turn corrente; só as N últimas ficam visíveis) ----
 function assistAddStep(text) {
-  const prev = assistStepRows[assistStepRows.length - 1];
+  if (!currentTurn) return;
+  const t = currentTurn;
+  const prev = t.stepRows[t.stepRows.length - 1];
   if (prev) { prev.classList.remove('run'); prev.classList.add('done'); }
   const row = document.createElement('div');
   row.className = 'act-step run';
   const mark = document.createElement('span'); mark.className = 'act-mark';
   const name = document.createElement('span'); name.className = 'act-name'; name.textContent = text;
   row.append(mark, name);
-  assistActivity.appendChild(row);
-  assistStepRows.push(row);
-  assistStepTotal++;
-  // Mantém só as N últimas etapas visíveis; as antigas saem do DOM (o total fica no resumo).
-  while (assistStepRows.length > ASSIST_STEPS_VISIBLE) assistStepRows.shift().remove();
+  t.activityEl.appendChild(row);
+  t.stepRows.push(row);
+  t.stepTotal++;
+  while (t.stepRows.length > ASSIST_STEPS_VISIBLE) t.stepRows.shift().remove();
+  assistScrollEnd();
 }
 function assistFinishActivity() {
-  const prev = assistStepRows[assistStepRows.length - 1];
+  if (!currentTurn) return;
+  const t = currentTurn;
+  const prev = t.stepRows[t.stepRows.length - 1];
   if (prev) { prev.classList.remove('run'); prev.classList.add('done'); }
-  if (assistStepTotal) {
-    assistActivity.innerHTML =
-      `<span class="act-summary">${assistStepTotal} ferramentas consultadas · fundamentado na sua build</span>`;
+  if (t.stepTotal) {
+    t.activityEl.innerHTML =
+      `<span class="act-summary">${t.stepTotal} ferramentas consultadas · fundamentado na sua build</span>`;
+  } else {
+    t.activityEl.remove();
   }
-  assistStepRows = [];
-  assistStepTotal = 0;
+  t.stepRows = []; t.stepTotal = 0;
 }
 
 // ---- Assist (coaching) ----
@@ -591,8 +679,10 @@ function renderAssistStatus(m) {
 function askAssist(reset = false) {
   if (streaming) return;
   if (!ws || ws.readyState !== WebSocket.OPEN) {
-    assistAnswer.className = 'answer error';
-    assistAnswer.textContent = '⚠ serviço offline.';
+    const turn = assistNewTurn('(serviço offline)');
+    turn.answerEl.className = 'chat-a answer error';
+    turn.answerEl.textContent = '⚠ serviço offline.';
+    currentTurn = null;
     return;
   }
   let question = assistQ.value.trim();
@@ -600,11 +690,10 @@ function askAssist(reset = false) {
     if (!reset) return;
     question = 'Reanalise minha build atual do zero e aponte a maior fraqueza.';
   }
-  streamTarget = assistAnswer;
-  assistResetActivity();
-  assistAnswer.className = 'answer placeholder';
-  assistAnswer.textContent = '';
-  assistStatus.textContent = reset ? '▸ reimportando do zero' : '▸ conjurando análise';
+  const turn = assistNewTurn(question);        // ecoa a pergunta no chat e abre o turn corrente
+  turn.answerEl.textContent = reset ? '▸ reimportando do zero' : '▸ conjurando análise…';
+  streamTarget = turn.answerEl;
+  streamIsAssist = true;
   const msg = { type: 'assist', question };
   const code = assistCode.value.trim();
   const character = savedChar();
@@ -653,7 +742,7 @@ function openWindow(mod) {
   geo[mod] = Object.assign({}, geo[mod], { open: true }); saveGeo();
   if (mod === 'lore') { sendMsg({ type: 'timeline' }); q.focus(); }
   else if (mod === 'codex') { sendMsg({ type: 'state' }); renderCodexList(); }
-  else if (mod === 'assist') { sendMsg({ type: 'assist-status' }); assistQ.focus(); }
+  else if (mod === 'assist') { sendMsg({ type: 'assist-status' }); sendMsg({ type: 'assist-history' }); assistQ.focus(); }
   else if (mod === 'story') { sendMsg({ type: 'story-history' }); }
 }
 function closeWindow(mod) {
@@ -718,7 +807,7 @@ function applyChar(name) {
   sendMsg({ type: 'state' });    // repopula o combo (com a seleção certa)
   sendMsg({ type: 'context' });
   if (isOpen('story')) sendMsg({ type: 'story-history' }); // o Story percebe na hora
-  if (isOpen('assist')) sendMsg({ type: 'assist-status' });
+  if (isOpen('assist')) { sendMsg({ type: 'assist-status' }); sendMsg({ type: 'assist-history' }); } // troca o chat pro char
 }
 
 function commitNewChar(raw) {

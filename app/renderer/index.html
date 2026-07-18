@@ -279,7 +279,29 @@
       color: var(--ink); font-family: var(--f-mono); font-size: 12px; outline: none; user-select: text;
     }
     .assist-code:focus { border-color: var(--gold-soft); }
-    .assist-status { font-family: var(--f-display); font-weight: 600; font-size: 11px; color: var(--gold); min-height: 0; margin-bottom: 8px; letter-spacing: 0.08em; text-transform: uppercase; }
+    /* ===== Assist como chat (histórico rolável por personagem) ===== */
+    .assist-chat { display: flex; flex-direction: column; gap: 0; }
+    .assist-empty { margin-top: 6px; }
+    .assist-empty[hidden] { display: none; }
+    .chat-turn { padding: 12px 0; }
+    .chat-turn + .chat-turn { border-top: 1px solid var(--border-soft); }
+    .chat-q { font-family: var(--f-body); font-size: 14px; color: var(--ink); margin-bottom: 9px; padding: 8px 12px; border-left: 2px solid var(--gold-soft); background: oklch(0.20 0.014 64 / 0.5); user-select: text; }
+    .chat-q-mark { color: var(--gold); font-weight: 700; margin-right: 7px; }
+    .chat-a { /* herda .answer */ }
+    .chat-a.md { white-space: normal; }
+    .chat-a.md > :first-child { margin-top: 0; }
+    .chat-a.md > :last-child { margin-bottom: 0; }
+    .chat-a.md p { margin: 0 0 9px; }
+    .chat-a.md strong { color: var(--ink); font-weight: 700; }
+    .chat-a.md em { font-style: italic; }
+    .chat-a.md h3, .chat-a.md h4 { font-family: var(--f-display); color: var(--gold); letter-spacing: 0.04em; margin: 8px 0; }
+    .chat-a.md h3 { font-size: 16px; } .chat-a.md h4 { font-size: 14px; }
+    .chat-a.md blockquote { margin: 6px 0; border-left: 2px solid var(--gold-soft); padding-left: 10px; color: var(--ink-dim); font-style: italic; }
+    /* tabelas markdown (usadas no coaching e, se aparecer, na crônica) */
+    .chat-a.md table, .story-text.md table { border-collapse: collapse; margin: 8px 0; width: 100%; font-size: 13.5px; }
+    .chat-a.md th, .chat-a.md td, .story-text.md th, .story-text.md td { border: 1px solid var(--border-soft); padding: 5px 9px; text-align: left; }
+    .chat-a.md th, .story-text.md th { color: var(--gold); font-family: var(--f-display); font-size: 12px; letter-spacing: 0.04em; background: oklch(0.20 0.014 64 / 0.6); }
+    .chat-a.md tbody tr:nth-child(even), .story-text.md tbody tr:nth-child(even) { background: oklch(0.17 0.012 62 / 0.5); }
     .assist-status:empty { display: none; margin: 0; }
 
     /* lista de etapas ao vivo (uma por ferramenta do MCP) */
@@ -381,9 +403,8 @@
                 <input id="assist-q" type="text" autocomplete="off" spellcheck="false" placeholder="O que melhorar na minha build? Uma pergunta de coaching…" />
                 <button id="assist-send" class="btn">Analisar</button>
               </div>
-              <div id="assist-status" class="assist-status"></div>
-              <div id="assist-activity" class="activity"></div>
-              <div id="assist-answer" class="answer placeholder"><span class="hint">Coaching fundamentado na sua build real (Opus + engine do PoB). O primeiro run sobe o engine — leva alguns segundos.</span></div>
+              <div id="assist-chat" class="assist-chat"></div>
+              <div id="assist-empty" class="assist-empty"><span class="hint">Coaching fundamentado na sua build real (Opus + engine do PoB). O primeiro run sobe o engine — leva alguns segundos.</span></div>
             </div>
           </div>
           <span class="win-resize" title="Redimensionar"></span>

@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, globalShortcut, ipcMain, screen, clipboard } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, screen, clipboard, Tray, Menu, nativeImage } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -9,6 +9,7 @@ const CONFIG = loadConfig();
 let win = null;
 let service = null;
 let fgPoller = null;
+let tray = null;
 
 function loadConfig() {
   const defaults = {
@@ -191,9 +192,31 @@ function toggleWindow() {
   }
 }
 
+let isQuitting = false;
+function quitApp() { isQuitting = true; app.quit(); } // will-quit encerra serviço + watcher
+
+// Ícone na bandeja do sistema: o overlay não tem barra de tarefas (skipTaskbar), então este é o
+// único jeito de encerrar de vez — o clique alterna o overlay; "Sair" mata o app e o serviço.
+function createTray() {
+  try {
+    const icon = nativeImage.createFromPath(path.join(__dirname, 'tray-icon.png'));
+    tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon);
+    tray.setToolTip('PoE2 Companion');
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: 'Mostrar / ocultar overlay', click: toggleWindow },
+      { type: 'separator' },
+      { label: 'Sair (encerrar app e serviço)', click: quitApp },
+    ]));
+    tray.on('click', toggleWindow);
+  } catch (e) {
+    console.error('[companion] não consegui criar o ícone da bandeja:', e.message);
+  }
+}
+
 app.whenReady().then(() => {
   startService();
   createWindow();
+  createTray();
   startForegroundWatch();
 
   const ok = globalShortcut.register(CONFIG.hotkey, toggleWindow);
@@ -215,6 +238,7 @@ app.whenReady().then(() => {
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
+  if (tray) { try { tray.destroy(); } catch { /* ignore */ } tray = null; }
   if (fgPoller && !fgPoller.killed) {
     try { fgPoller.kill(); } catch { /* ignore */ }
   }
@@ -223,5 +247,6 @@ app.on('will-quit', () => {
   }
 });
 
-// Overlay app: no dock/taskbar lifecycle; stay alive with no windows open.
-app.on('window-all-closed', (e) => e.preventDefault());
+// Overlay app: no dock/taskbar lifecycle; stay alive with no windows open — a menos que o
+// usuário tenha pedido "Sair" pela bandeja.
+app.on('window-all-closed', (e) => { if (!isQuitting) e.preventDefault(); });
