@@ -20,6 +20,7 @@ public sealed class BuildPollService(
     QuestStatus questStatus,
     NarrationHub hub,
     ReturnToTownSignal returnToTown,
+    PassiveTree passiveTree,
     IOptions<CompanionOptions> options,
     ILogger<BuildPollService> logger) : BackgroundService
 {
@@ -78,7 +79,7 @@ public sealed class BuildPollService(
             var snap = await account.GetCharacterAsync(character, ct).ConfigureAwait(false);
             if (snap is null) return; // no session / nothing cached
             var previous = snapshots.Get(character);
-            var changes = BuildDiff.Summarize(previous, snap, questStatus.Completed);
+            var changes = BuildDiff.Summarize(previous, snap, questStatus.Completed, passiveTree);
             if (changes.Any) state.RecordBuildChange(character, changes);
             snapshots.Set(character, snap);
         }

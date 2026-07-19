@@ -27,10 +27,10 @@ public sealed record McpSettings(string ConfigPath, string Server);
 /// For production this whole class is replaced by an API-key provider behind
 /// <see cref="IAssistProvider"/> — the pob_mcp server and prompt stay identical.
 /// </summary>
-public sealed class CliAssistProvider(McpSettings? mcp, string executable = "claude", UsageStore? usage = null, string usageSource = "assist") : IAssistProvider
+public sealed class CliAssistProvider(McpSettings? mcp, string executable = "claude", UsageStore? usage = null, string source = "assist") : IAssistProvider
 {
     public async IAsyncEnumerable<AssistEvent> StreamAsync(
-        AssistPrompt prompt, string model, string? resumeSessionId,
+        AssistPrompt prompt, string model, string? resumeSessionId, string? usageSource = null,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
         var resuming = !string.IsNullOrWhiteSpace(resumeSessionId);
@@ -142,7 +142,7 @@ public sealed class CliAssistProvider(McpSettings? mcp, string executable = "cla
                     lastSession = parsed.SessionId;
                     yield return new AssistEvent(AssistEventKind.Session, parsed.SessionId);
                 }
-                if (parsed.HasUsage) usage?.Record(usageSource, parsed.InputTokens, parsed.OutputTokens, parsed.CacheCreation, parsed.CacheRead, parsed.CostUsd);
+                if (parsed.HasUsage) usage?.Record(usageSource ?? source, parsed.InputTokens, parsed.OutputTokens, parsed.CacheCreation, parsed.CacheRead, parsed.CostUsd);
                 if (parsed.IsError) { errorMsg ??= parsed.Error; continue; }
 
                 if (parsed.Source == TextSource.Delta)

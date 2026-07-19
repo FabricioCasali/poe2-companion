@@ -20,7 +20,8 @@ public sealed record BuildSnapshot(
     IReadOnlyDictionary<string, string> Equipment,
     IReadOnlyDictionary<string, List<string>> Runes,
     IReadOnlyList<string> QuestStats,
-    DateTime CapturedAtUtc)
+    DateTime CapturedAtUtc,
+    IReadOnlyList<int>? PassiveHashes = null)
 {
     public static BuildSnapshot Parse(JsonElement c)
     {
@@ -66,11 +67,17 @@ public sealed record BuildSnapshot(
         }
 
         var passiveCount = 0;
+        var passiveHashes = new List<int>();
         var specCount = 0;
         var quest = new List<string>();
         if (c.TryGetProperty("passives", out var p) && p.ValueKind == JsonValueKind.Object)
         {
-            if (p.TryGetProperty("hashes", out var h) && h.ValueKind == JsonValueKind.Array) passiveCount = h.GetArrayLength();
+            if (p.TryGetProperty("hashes", out var h) && h.ValueKind == JsonValueKind.Array)
+            {
+                passiveCount = h.GetArrayLength();
+                foreach (var x in h.EnumerateArray())
+                    if (x.TryGetInt32(out var hv)) passiveHashes.Add(hv);
+            }
             if (p.TryGetProperty("specialisations", out var sp))
             {
                 if (sp.ValueKind == JsonValueKind.Array) specCount = sp.GetArrayLength();
@@ -83,7 +90,7 @@ public sealed record BuildSnapshot(
                     if (q.ValueKind == JsonValueKind.String && q.GetString() is { } qstr) quest.Add(qstr);
         }
 
-        return new BuildSnapshot(level, cls, passiveCount, specCount, skills, equipment, runes, quest, DateTime.UtcNow);
+        return new BuildSnapshot(level, cls, passiveCount, specCount, skills, equipment, runes, quest, DateTime.UtcNow, passiveHashes);
     }
 
     private static string? GemName(JsonElement g)

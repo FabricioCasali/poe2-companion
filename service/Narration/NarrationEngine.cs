@@ -405,7 +405,7 @@ public sealed class NarrationEngine(
     {
         try
         {
-            await foreach (var evt in provider.Inner.StreamAsync(prompt, _opts.NarrationModel, resumeId, ct)
+            await foreach (var evt in provider.Inner.StreamAsync(prompt, _opts.NarrationModel, resumeId, ct: ct)
                                .ConfigureAwait(false))
             {
                 switch (evt.Kind)

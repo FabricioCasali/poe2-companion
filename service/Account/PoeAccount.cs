@@ -144,6 +144,42 @@ public sealed class PoeAccount
         catch (Exception ex) { _logger.LogDebug(ex, "Falha ao buscar equipamento."); return Array.Empty<EquippedItem>(); }
     }
 
+    private readonly Dictionary<string, (IReadOnlyList<BuildGem> Gems, DateTime AtUtc)> _skillCache = new();
+
+    /// <summary>As gemas de habilidade ATIVAS da build (com seus suportes), para a ficha do Assist.
+    /// Cacheado ~1 min. Lista vazia sem sessão/erro.</summary>
+    public async Task<IReadOnlyList<BuildGem>> GetSkillsAsync(string name, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return Array.Empty<BuildGem>();
+        lock (_skillCache)
+            if (_skillCache.TryGetValue(name, out var hit) && DateTime.UtcNow - hit.AtUtc < _detailCacheTtl)
+                return hit.Gems;
+        try
+        {
+            var token = await GetValidTokenAsync(ct).ConfigureAwait(false);
+            if (token is null) return Array.Empty<BuildGem>();
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{ApiBase}/character/poe2/{Uri.EscapeDataString(name)}");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            req.Headers.Accept.ParseAdd("application/json");
+            using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return Array.Empty<BuildGem>();
+            var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(json);
+            var c = doc.RootElement.TryGetProperty("character", out var ce) ? ce : doc.RootElement;
+            var gems = new List<BuildGem>();
+            if (c.TryGetProperty("skills", out var sk) && sk.ValueKind == JsonValueKind.Array)
+                foreach (var g in sk.EnumerateArray())
+                {
+                    if (g.TryGetProperty("support", out var sup) && sup.ValueKind == JsonValueKind.True) continue; // só gemas ativas
+                    gems.Add(BuildGem.Parse(g));
+                }
+            lock (_skillCache) _skillCache[name] = (gems, DateTime.UtcNow);
+            return gems;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { _logger.LogDebug(ex, "Falha ao buscar gemas."); return Array.Empty<BuildGem>(); }
+    }
+
     private string? _accountName;
 
     /// <summary>

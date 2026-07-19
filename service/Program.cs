@@ -102,6 +102,8 @@ builder.Services.AddSingleton<BossLore>();
 builder.Services.AddSingleton<StoryBeats>();
 builder.Services.AddSingleton<QuestStatus>();
 builder.Services.AddSingleton<WorldAreas>();
+// Árvore de talentos: mapa id-de-nó → nome (nomeia as passivas alocadas). Carrega o tree.json do PoB.
+builder.Services.AddSingleton<PassiveTree>(_ => new PassiveTree());
 
 builder.Services.AddSingleton<NarrationGate>(sp =>
 {
@@ -154,12 +156,15 @@ app.MapGet("/health", (GameState state) =>
     return Results.Ok(new { ok = true, frontier = snap.Frontier, characters = snap.Characters });
 });
 
+// Layout da árvore de talentos (nós + arestas + limites) para o overlay desenhar o grafo. Estático.
+app.MapGet("/tree", (PassiveTree tree) => Results.Json(tree.Layout()));
+
 app.Map("/ws", async (HttpContext ctx, GameState state, ILlmProvider llm,
     IAssistProvider assist, AssistGate assistGate, AssistSessions sessions, AssistTranscript transcript,
     NarrationHub narrationHub, NarrationEngine narration, ChronicleStore chronicles,
     PoeAccount account, PoeCompanion.Service.Api.TradeService trade, StoryBeats storyBeats,
     WorldLore worldLore, QuestStatus questStatus, BuildSnapshotStore builds, WorldAreas worldAreas,
-    UsageStore usage, IOptions<CompanionOptions> options, ILoggerFactory loggerFactory) =>
+    UsageStore usage, PassiveTree passiveTree, IOptions<CompanionOptions> options, ILoggerFactory loggerFactory) =>
 {
     if (!ctx.WebSockets.IsWebSocketRequest)
     {
@@ -170,7 +175,7 @@ app.Map("/ws", async (HttpContext ctx, GameState state, ILlmProvider llm,
     var logger = loggerFactory.CreateLogger("CompanionSocket");
     await CompanionSocket.HandleAsync(socket, state, llm, assist, assistGate, sessions, transcript,
         narrationHub, narration, chronicles, account, trade, storyBeats, worldLore, questStatus, builds,
-        worldAreas, usage, options.Value, logger, ctx.RequestAborted);
+        worldAreas, usage, passiveTree, options.Value, logger, ctx.RequestAborted);
 });
 
 app.Run();

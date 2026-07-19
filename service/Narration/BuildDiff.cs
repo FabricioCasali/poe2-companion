@@ -36,7 +36,7 @@ public static class BuildDiff
     /// marcos nomeados. Se null (testes), nenhuma quest é reportada.
     /// </summary>
     public static BuildChanges Summarize(BuildSnapshot? old, BuildSnapshot cur,
-        Func<IReadOnlyList<string>, IReadOnlyList<CompletedQuest>>? completed = null)
+        Func<IReadOnlyList<string>, IReadOnlyList<CompletedQuest>>? completed = null, PassiveTree? tree = null)
     {
         if (old is null || cur is null) return BuildChanges.Empty;
 
@@ -61,9 +61,27 @@ public static class BuildDiff
         // ou o 1º ponto de especialização (0 → >0). Pontos alocados depois NÃO re-disparam.
         var ascension = cur.ClassRaw != old.ClassRaw || (old.SpecCount == 0 && cur.SpecCount > 0);
 
-        // Grew in mastery (more nodes on the path).
-        if (cur.PassiveCount > old.PassiveCount)
+        // Árvore de talentos: nomeia os NOTÁVEIS/PEDRAS-CHAVE recém-alocados (o resto conta como "mais
+        // forte no caminho"). Sem a árvore carregada, cai no cue genérico por contagem.
+        var oldHashes = new HashSet<int>(old.PassiveHashes ?? Array.Empty<int>());
+        var added = (cur.PassiveHashes ?? Array.Empty<int>()).Where(id => !oldHashes.Contains(id)).ToList();
+        if (tree is not null && added.Count > 0)
+        {
+            var plain = 0;
+            foreach (var id in added)
+            {
+                var node = tree.Node(id);
+                if (node is null) { plain++; continue; }
+                if (node.Keystone) cues.Add($"gravou a pedra-chave {node.Name}");
+                else if (node.Notable) cues.Add($"trilhou o notável {node.Name}");
+                else plain++;
+            }
+            if (plain > 0) cues.Add("cresceu em maestria, mais forte em seu caminho");
+        }
+        else if (cur.PassiveCount > old.PassiveCount)
+        {
             cues.Add("cresceu em maestria, mais forte em seu caminho");
+        }
 
         // A new weapon in hand (only the weapon slot — the narratively meaningful one).
         if (cur.Equipment.TryGetValue("Weapon", out var w) &&

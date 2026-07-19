@@ -30,6 +30,11 @@ public interface IAssistProvider
     /// When set, continue that prior session (per-character memory — the build is already
     /// imported, so follow-ups are fast). When null, start a fresh session.
     /// </param>
+    /// <param name="usageSource">
+    /// Rótulo de fonte para o medidor de tokens (ex.: "assist" coaching, "trade" item eval). Null →
+    /// o padrão do provider. Só afeta a contabilidade; não muda a execução.
+    /// </param>
     IAsyncEnumerable<AssistEvent> StreamAsync(
-        AssistPrompt prompt, string model, string? resumeSessionId, CancellationToken ct = default);
+        AssistPrompt prompt, string model, string? resumeSessionId, string? usageSource = null,
+        CancellationToken ct = default);
 }

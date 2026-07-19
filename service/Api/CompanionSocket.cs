@@ -42,7 +42,7 @@ public static class CompanionSocket
         NarrationHub narrationHub, NarrationEngine narration, ChronicleStore chronicles,
         PoeAccount account, TradeService trade, StoryBeats storyBeats, WorldLore worldLore,
         QuestStatus questStatus, BuildSnapshotStore builds, WorldAreas worldAreas,
-        PoeCompanion.Service.Usage.UsageStore usage,
+        PoeCompanion.Service.Usage.UsageStore usage, PassiveTree passiveTree,
         CompanionOptions options, ILogger logger, CancellationToken ct)
     {
         // One gate serializes EVERY write to this socket — both request/response replies and the
@@ -155,11 +155,14 @@ public static class CompanionSocket
                         var code = root.TryGetProperty("code", out var c) ? c.GetString() : null;
                         var character = root.TryGetProperty("character", out var ch) ? ch.GetString() : null;
                         var reset = root.TryGetProperty("reset", out var rs) && rs.ValueKind == JsonValueKind.True;
+                        // Fonte p/ o medidor de tokens: "trade" (item eval) vs "assist" (coaching). Default assist.
+                        var source = root.TryGetProperty("source", out var sr) && !string.IsNullOrWhiteSpace(sr.GetString())
+                            ? sr.GetString()! : "assist";
                         var model = root.TryGetProperty("model", out var m) && !string.IsNullOrWhiteSpace(m.GetString())
                             ? m.GetString()!
                             : options.AssistModel;
                         await StreamAssistAsync(socket, state, assist, assistGate, sessions, transcript,
-                            question!, code, character, reset, model, sendGate, logger, ct).ConfigureAwait(false);
+                            account, passiveTree, question!, code, character, reset, model, source, sendGate, logger, ct).ConfigureAwait(false);
                         break;
                     }
                     case "trade-currencies":
@@ -208,6 +211,41 @@ public static class CompanionSocket
                             implicits = i.Implicits, explicits = i.Explicits, runes = i.Runes,
                         });
                         await SendAsync(socket, new { type = "equipped", character = ch, items }, sendGate, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    case "passives":
+                    {
+                        // Árvore de talentos: notáveis + pedras-chave alocados (nomeados via PassiveTree).
+                        var character = doc.RootElement.TryGetProperty("character", out var pc) ? pc.GetString() : null;
+                        var ch = !string.IsNullOrWhiteSpace(character) ? character : state.CurrentCharacter()?.Name;
+                        var snap = string.IsNullOrWhiteSpace(ch) ? null : await account.GetCharacterAsync(ch!, ct).ConfigureAwait(false);
+                        var notables = new List<string>(); var keystones = new List<string>();
+                        if (snap is not null)
+                            foreach (var id in snap.PassiveHashes ?? Array.Empty<int>())
+                            {
+                                var node = passiveTree.Node(id);
+                                if (node is null) continue;
+                                if (node.Keystone) keystones.Add(node.Name);
+                                else if (node.Notable) notables.Add(node.Name);
+                            }
+                        var allocated = snap?.PassiveHashes ?? (IReadOnlyList<int>)Array.Empty<int>();
+                        await SendAsync(socket, new { type = "passives", character = ch, count = snap?.PassiveCount ?? 0, notables, keystones, allocated }, sendGate, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    case "skills":
+                    {
+                        // Gemas ativas da build (com suportes) — para a ficha game-style do Assist.
+                        var character = doc.RootElement.TryGetProperty("character", out var kc) ? kc.GetString() : null;
+                        var ch = !string.IsNullOrWhiteSpace(character) ? character : state.CurrentCharacter()?.Name;
+                        var gems = string.IsNullOrWhiteSpace(ch)
+                            ? Array.Empty<PoeCompanion.Service.Account.BuildGem>()
+                            : await account.GetSkillsAsync(ch!, ct).ConfigureAwait(false);
+                        var items = gems.Select(g => new
+                        {
+                            name = g.Name, level = g.Level, cost = g.Cost, reqLevel = g.ReqLevel,
+                            tags = g.Tags, supports = g.Supports,
+                        });
+                        await SendAsync(socket, new { type = "skills", character = ch, gems = items }, sendGate, ct).ConfigureAwait(false);
                         break;
                     }
                     case "saga-recap":
@@ -366,9 +404,31 @@ public static class CompanionSocket
         }
     }
 
+    // Resumo da árvore alocada (pedras-chave + notáveis, nomeados) para injetar no contexto do coach.
+    private static async Task<string?> PassiveSummaryAsync(PoeAccount account, PassiveTree tree, string? ch, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(ch)) return null;
+        var snap = await account.GetCharacterAsync(ch!, ct).ConfigureAwait(false);
+        if (snap?.PassiveHashes is null || snap.PassiveHashes.Count == 0) return null;
+        var ks = new List<string>(); var nt = new List<string>();
+        foreach (var id in snap.PassiveHashes)
+        {
+            var node = tree.Node(id);
+            if (node is null) continue;
+            if (node.Keystone) ks.Add(node.Name); else if (node.Notable) nt.Add(node.Name);
+        }
+        if (ks.Count == 0 && nt.Count == 0) return null;
+        var sb = new StringBuilder("ÁRVORE DE TALENTOS ATUAL (fundamente conselhos de passiva nisto; sugira o que pegar a seguir):");
+        sb.Append("\n  Pedras-chave: ").Append(ks.Count > 0 ? string.Join(", ", ks) : "(nenhuma)");
+        sb.Append("\n  Notáveis (").Append(nt.Count).Append("): ").Append(string.Join(", ", nt));
+        sb.Append("\n  Total de nós alocados: ").Append(snap.PassiveCount);
+        return sb.ToString();
+    }
+
     private static async Task StreamAssistAsync(WebSocket socket, GameState state, IAssistProvider assist,
-        AssistGate gate, AssistSessions sessions, AssistTranscript transcript, string question, string? code,
-        string? characterOverride, bool reset, string model, SemaphoreSlim sendGate, ILogger logger, CancellationToken ct)
+        AssistGate gate, AssistSessions sessions, AssistTranscript transcript,
+        PoeAccount account, PassiveTree passiveTree, string question, string? code,
+        string? characterOverride, bool reset, string model, string source, SemaphoreSlim sendGate, ILogger logger, CancellationToken ct)
     {
         // Effective character: the dropdown override wins; else the log-detected one.
         var detected = state.CurrentCharacter();
@@ -376,13 +436,15 @@ public static class CompanionSocket
         var cls = name == detected?.Name ? detected?.Class : null;
         var location = state.Context().Location;
         var scarBias = state.ScarAssistBlock(name); // padrões de morte do char → viés do coach
+        // Árvore de talentos atual → fundamenta conselhos de passiva (só no coaching, não no item eval).
+        var passiveSummary = source == "trade" ? null : await PassiveSummaryAsync(account, passiveTree, name, ct).ConfigureAwait(false);
 
         // Per-character memory: resume the char's prior session (build already imported) so
         // follow-ups are fast. Pasted-code runs are always fresh. "reset" forces a re-import.
         var charKey = string.IsNullOrWhiteSpace(code) ? (name ?? "") : "";
         var resumeId = (!reset && charKey.Length > 0) ? sessions.Get(charKey) : null;
 
-        var prompt = gate.BuildPrompt(name, cls, code, question, location, scarBias);
+        var prompt = gate.BuildPrompt(name, cls, code, question, location, scarBias, passiveSummary);
         await SendAsync(socket, new { type = "start", frontier = prompt.BuildLabel }, sendGate, ct).ConfigureAwait(false);
 
         // Streams one attempt to the socket; returns whether any prose reached the client (so a
@@ -392,7 +454,7 @@ public static class CompanionSocket
         async Task<bool> StreamOnceAsync(string? rid)
         {
             answer.Clear(); // a retry restarts the answer from scratch
-            await foreach (var ev in assist.StreamAsync(prompt, model, rid, ct).ConfigureAwait(false))
+            await foreach (var ev in assist.StreamAsync(prompt, model, rid, source, ct).ConfigureAwait(false))
             {
                 switch (ev.Kind)
                 {

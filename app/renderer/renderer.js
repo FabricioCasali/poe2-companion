@@ -83,7 +83,7 @@ const BACKGROUNDS = [
   { label: 'Caçador de relíquias', text: 'Persegue artefatos e poderes esquecidos, disposto a desafiar maldições antigas pela próxima descoberta.' },
 ];
 
-const MODULES = ['lore', 'story', 'saga', 'trade', 'assist', 'codex', 'item', 'stats'];
+const MODULES = ['lore', 'story', 'saga', 'trade', 'assist', 'codex', 'item', 'stats', 'tree'];
 // Beats de história que entram na timeline da Lore (o resto — level/death — é gameplay, vai na faixa "Agora").
 const LORE_KINDS = new Set(['beat', 'act', 'endgame']);
 
@@ -278,6 +278,8 @@ function handle(raw) {
     case 'story-chunk': storyChunk(m); break;
     case 'story-done': storyDone(); break;
     case 'equipped': handleEquipped(m); break;
+    case 'skills': handleSkills(m); break;
+    case 'passives': handleAssistPassives(m); break;
     case 'stats': renderStats(m); break;
     case 'networth': renderNetworth(m); break;
     case 'usage': renderUsage(m); break;
@@ -1114,7 +1116,7 @@ function renderAssistStatus(m) {
 
 // Núcleo do Assist: abre um turn (com o rótulo 'bubble' no balão) e envia 'question' pro agente.
 // bubble pode ser um rótulo curto (ex.: "Avaliar item copiado") enquanto question leva o texto cheio.
-function runAssist({ question, bubble = null, code = null, reset = false, status = '▸ conjurando análise…' }) {
+function runAssist({ question, bubble = null, code = null, reset = false, source = null, status = '▸ conjurando análise…' }) {
   if (streaming) return;
   if (!ws || ws.readyState !== WebSocket.OPEN) {
     const turn = assistNewTurn('(serviço offline)');
@@ -1132,6 +1134,7 @@ function runAssist({ question, bubble = null, code = null, reset = false, status
   if (code) msg.code = code;
   if (character) { msg.character = character; localStorage.setItem('assistChar', character); }
   if (reset) msg.reset = true;
+  if (source) msg.source = source; // medidor de tokens: 'trade' (item eval) vs 'assist' (coaching)
   sendMsg(msg);
 }
 
@@ -1272,6 +1275,7 @@ function requestEquippedCompare(itemRaw) {
   sendMsg({ type: 'equipped', character: (typeof savedChar === 'function' ? savedChar() : '') || undefined });
 }
 function handleEquipped(m) {
+  if (assistBuildPending) { assistBuildPending = false; renderAssistItems(m); return; }
   if (!pendingCompareSlots) return;
   const eq = document.getElementById('item-equipped');
   const matches = (m.items || []).filter((i) => pendingCompareSlots.includes(i.slot));
@@ -1350,6 +1354,146 @@ function renderUsage(m) {
   el.innerHTML = `<div class="stat-grid">${tiles.join('')}</div>` + (rows ? `<div class="stat-rows">${rows}</div>` : '');
 }
 
+// ================= ficha da build no Assist (gemas + equipamento, estilo do jogo) =================
+let assistBuildPending = false;
+let _abGems = null, _abItems = null, _abPassives = null;
+
+function toggleAssistBuild() {
+  const el = document.getElementById('assist-build'); if (!el) return;
+  if (!el.hidden) { el.hidden = true; return; }
+  el.hidden = false;
+  _abGems = null; _abItems = null; _abPassives = null;
+  el.innerHTML = '<span class="hint">carregando a build…</span>';
+  const ch = savedChar() || undefined;
+  assistBuildPending = true;
+  sendMsg({ type: 'skills', character: ch });
+  sendMsg({ type: 'equipped', character: ch });
+  sendMsg({ type: 'passives', character: ch });
+}
+function handleSkills(m) { _abGems = m.gems || []; renderAssistBuild(); }
+function renderAssistItems(m) { _abItems = m.items || []; renderAssistBuild(); }
+function handleAssistPassives(m) {
+  _abPassives = m; renderAssistBuild();
+  if (m.allocated) { _treeAlloc = new Set(m.allocated); drawTree(); } // realça na árvore
+}
+
+// ================= Árvore de talentos (grafo em canvas, pan/zoom) =================
+let _treeLayout = null, _treeNodeMap = null, _treeView = null, _treeAlloc = new Set();
+
+function treeHttpBase() { return (wsUrl || '').replace(/^ws/, 'http').replace(/\/ws$/, ''); }
+
+async function loadTree() {
+  const cv = document.getElementById('tree-canvas'); if (!cv) return;
+  setupTreeCanvas();
+  if (!_treeLayout) {
+    try {
+      const r = await fetch(treeHttpBase() + '/tree');
+      _treeLayout = await r.json();
+      _treeNodeMap = new Map((_treeLayout.nodes || []).map((n) => [n.id, n]));
+    } catch { _treeLayout = { nodes: [], edges: [] }; _treeNodeMap = new Map(); }
+  }
+  sendMsg({ type: 'passives', character: savedChar() || undefined });
+  // espera o layout do painel (canvas com tamanho) antes de ajustar/desenhar
+  requestAnimationFrame(() => { fitTree(); drawTree(); });
+}
+
+function fitTree() {
+  const cv = document.getElementById('tree-canvas'); if (!cv || !_treeLayout) return;
+  const w = cv.clientWidth || 500, h = cv.clientHeight || 400;
+  const bw = (_treeLayout.maxX - _treeLayout.minX) || 1, bh = (_treeLayout.maxY - _treeLayout.minY) || 1;
+  const scale = Math.min(w / bw, h / bh) * 0.92;
+  _treeView = { scale, ox: w / 2 - (_treeLayout.minX + bw / 2) * scale, oy: h / 2 - (_treeLayout.minY + bh / 2) * scale };
+}
+
+function drawTree() {
+  const cv = document.getElementById('tree-canvas');
+  if (!cv || !_treeLayout || !_treeView || !_treeNodeMap) return;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, w, h);
+  const { scale, ox, oy } = _treeView;
+  const sx = (x) => x * scale + ox, sy = (y) => y * scale + oy;
+
+  // arestas apagadas
+  ctx.strokeStyle = 'rgba(130,120,95,0.16)'; ctx.lineWidth = 1; ctx.beginPath();
+  for (const [a, b] of _treeLayout.edges) {
+    const na = _treeNodeMap.get(a), nb = _treeNodeMap.get(b); if (!na || !nb) continue;
+    ctx.moveTo(sx(na.x), sy(na.y)); ctx.lineTo(sx(nb.x), sy(nb.y));
+  }
+  ctx.stroke();
+  // arestas alocadas (douradas)
+  ctx.strokeStyle = 'rgba(224,200,110,0.6)'; ctx.lineWidth = 1.6; ctx.beginPath();
+  for (const [a, b] of _treeLayout.edges) {
+    if (!(_treeAlloc.has(a) && _treeAlloc.has(b))) continue;
+    const na = _treeNodeMap.get(a), nb = _treeNodeMap.get(b); if (!na || !nb) continue;
+    ctx.moveTo(sx(na.x), sy(na.y)); ctx.lineTo(sx(nb.x), sy(nb.y));
+  }
+  ctx.stroke();
+  // nós (raio em pixels de tela, constante no zoom)
+  for (const n of _treeLayout.nodes) {
+    const alloc = _treeAlloc.has(n.id);
+    const r = (n.k === 2 ? 4.5 : n.k === 1 ? 3 : 1.3) + (alloc ? 1.6 : 0);
+    ctx.beginPath(); ctx.arc(sx(n.x), sy(n.y), r, 0, 6.29);
+    ctx.fillStyle = alloc
+      ? (n.k === 2 ? '#ffd76a' : n.k === 1 ? '#cfe0ff' : '#e8c877')
+      : (n.k === 2 ? '#7d6c34' : n.k === 1 ? '#3c4a70' : 'rgba(120,112,92,0.42)');
+    ctx.fill();
+  }
+  const cnt = document.getElementById('tree-count');
+  if (cnt) cnt.textContent = _treeAlloc.size ? `· ${_treeAlloc.size} nós alocados` : '';
+}
+
+function setupTreeCanvas() {
+  const cv = document.getElementById('tree-canvas'); if (!cv || cv._wired) return; cv._wired = true;
+  let drag = null;
+  cv.addEventListener('mousedown', (e) => { drag = { x: e.clientX, y: e.clientY }; e.preventDefault(); });
+  window.addEventListener('mousemove', (e) => {
+    if (!drag || !_treeView) return;
+    _treeView.ox += e.clientX - drag.x; _treeView.oy += e.clientY - drag.y;
+    drag = { x: e.clientX, y: e.clientY }; drawTree();
+  });
+  window.addEventListener('mouseup', () => { drag = null; });
+  cv.addEventListener('wheel', (e) => {
+    if (!_treeView) return; e.preventDefault();
+    const rect = cv.getBoundingClientRect(); const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const f = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+    const wx = (mx - _treeView.ox) / _treeView.scale, wy = (my - _treeView.oy) / _treeView.scale;
+    _treeView.scale *= f; _treeView.ox = mx - wx * _treeView.scale; _treeView.oy = my - wy * _treeView.scale;
+    drawTree();
+  }, { passive: false });
+}
+
+function renderGemCard(g) {
+  const tags = (g.tags || []).slice(0, 5).map((t) => `<span class="ab-tag">${escHtml(t)}</span>`).join('');
+  const sup = (g.supports || []).map((s) => `<span class="ab-sup">${escHtml(s)}</span>`).join('');
+  return `<div class="ab-gem">
+    <div class="ab-gem-head"><span class="ab-gem-name">${escHtml(g.name)}</span>${g.level ? `<span class="ab-gem-lvl">Nv ${escHtml(g.level)}</span>` : ''}</div>
+    ${tags ? `<div class="ab-tags">${tags}</div>` : ''}
+    ${sup ? `<div class="ab-sups">${sup}</div>` : ''}
+  </div>`;
+}
+function renderAssistBuild() {
+  const el = document.getElementById('assist-build'); if (!el || el.hidden) return;
+  if (_abGems === null && _abItems === null) return;
+  const out = [];
+  if (_abGems !== null) {
+    out.push('<div class="ab-sec-title">Gemas</div>');
+    out.push(`<div class="ab-gems">${_abGems.length ? _abGems.map(renderGemCard).join('') : '<span class="hint">—</span>'}</div>`);
+  }
+  if (_abItems !== null) {
+    out.push('<div class="ab-sec-title">Equipamento</div>');
+    out.push(`<div class="ab-items">${_abItems.length ? _abItems.map(renderApiItem).join('') : '<span class="hint">—</span>'}</div>`);
+  }
+  if (_abPassives !== null) {
+    const ks = _abPassives.keystones || [], nt = _abPassives.notables || [];
+    out.push(`<div class="ab-sec-title">Árvore de talentos <span class="stats-sec-sub">${_abPassives.count || 0} nós</span></div>`);
+    const chips = ks.map((k) => `<span class="ab-key">${escHtml(k)}</span>`).join('')
+      + nt.map((n) => `<span class="ab-notable">${escHtml(n)}</span>`).join('');
+    out.push(`<div class="ab-passives">${chips || '<span class="hint">—</span>'}</div>`);
+  }
+  el.innerHTML = out.join('') || '<span class="hint">sem dados da build — faça login GGG no Assist.</span>';
+}
+
 // Avaliar item copiado (Ctrl-C) no Assist. Três modos:
 //   'upgrade' (Alt+V) → só compara com o equipado (simulate_item vs. get_equipped)
 //   'sell'    (Alt+C) → só preço no trade (trade_stat_ids/trade_search)
@@ -1380,7 +1524,7 @@ function evalItem(rawItem, mode = 'both') {
   }
   const question = head + '\n' + body + '\nResponda em Markdown, curto. ITEM:\n' + item;
   if (!isOpen('assist')) openWindow('assist');
-  runAssist({ question, bubble, status });
+  runAssist({ question, bubble, status, source: 'trade' }); // item eval conta como 'trade' no medidor
 }
 
 // ================= janelas (movíveis · redimensionáveis · múltiplas) =================
@@ -1435,6 +1579,7 @@ function sendModuleData(mod) {
   else if (mod === 'saga') { requestSaga(); }
   else if (mod === 'trade') { sendMsg({ type: 'trade-currencies' }); sendMsg({ type: 'trade-listings' }); sendMsg({ type: 'trade-latest' }); }
   else if (mod === 'stats') { sendMsg({ type: 'stats' }); sendMsg({ type: 'usage' }); sendMsg({ type: 'scars' }); sendMsg({ type: 'networth' }); }
+  else if (mod === 'tree') { loadTree(); }
 }
 function closeWindow(mod) {
   const w = winOf[mod]; if (!w) return;
@@ -1491,6 +1636,13 @@ assistToggle.addEventListener('click', () => {
 });
 assistSend.addEventListener('click', () => askAssist(false));
 assistReset.addEventListener('click', () => askAssist(true));
+// Ações rápidas de coaching: 1 clique → pergunta pronta pro Assist.
+document.querySelectorAll('.assist-quick .qa').forEach((b) => b.addEventListener('click', () => {
+  const q = b.dataset.q; if (q) runAssist({ question: q, bubble: b.textContent });
+}));
+// Ver build: mostra/esconde a ficha (gemas + equipamento) no estilo do jogo.
+const assistBuildToggle = document.getElementById('assist-build-toggle');
+if (assistBuildToggle) assistBuildToggle.addEventListener('click', toggleAssistBuild);
 // Reset leve: esquece a sessão salva do char atual; a próxima pergunta começa uma conversa nova.
 if (assistForget) assistForget.addEventListener('click', () => {
   sendMsg({ type: 'assist-forget', character: savedChar() });

@@ -34,7 +34,7 @@ public sealed class AssistGate
     /// </summary>
     public AssistPrompt BuildPrompt(
         string? charName, string? charClass, string? buildCode, string question, string location,
-        string? scarBias = null)
+        string? scarBias = null, string? passiveSummary = null)
     {
         var sb = new StringBuilder();
         string label;
@@ -64,6 +64,10 @@ public sealed class AssistGate
         // Viés das cicatrizes: onde o jogador comprovadamente apanha (padrões de morte).
         if (!string.IsNullOrWhiteSpace(scarBias))
             sb.Append('\n').Append(scarBias);
+
+        // Árvore de talentos atual (pedras-chave + notáveis) — fundamenta conselhos sobre passivas.
+        if (!string.IsNullOrWhiteSpace(passiveSummary))
+            sb.Append('\n').Append(passiveSummary);
 
         return new AssistPrompt(_system, sb.ToString(), question, label);
     }
