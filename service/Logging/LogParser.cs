@@ -55,9 +55,10 @@ public static partial class LogParser
     [GeneratedRegex(@"^(?<who>[^:@#$%&][^:]*): (?<text>.+)$")]
     private static partial Regex SpeechRe();
 
-    // Marcadores internos de estilo/voz do jogo nas falas (ex.: «set:M»«set:S»«set:MS») — ruído que
-    // não deve aparecer na crônica/lore.
-    [GeneratedRegex("«[^»]*»")]
+    // Marcadores internos de estilo/voz do jogo nas falas — ruído que não deve aparecer na crônica/lore.
+    // No Client.txt vêm como "<<set:M>><<set:S>><<set:MS>>" (ASCII << >>); a fonte do jogo os desenha
+    // como «». Cobrimos as duas formas por segurança.
+    [GeneratedRegex("<<[^<>]*>>|«[^»]*»")]
     private static partial Regex VoiceTagRe();
 
     [GeneratedRegex(@"\s{2,}")]
