@@ -166,11 +166,16 @@ public sealed class TradeService
             var json = File.ReadAllText(_lastTradePath);
             using var doc = JsonDocument.Parse(json);
             var r = doc.RootElement;
+            string? median = null;
+            if (r.TryGetProperty("median", out var md) && md.ValueKind == JsonValueKind.Object
+                && md.TryGetProperty("amount", out var ma) && md.TryGetProperty("currency", out var mc))
+                median = $"{ma} {mc.GetString()}";
             return new
             {
                 type = "trade-latest",
                 ts = r.TryGetProperty("ts", out var ts) ? ts.GetString() : null,
                 searchUrl = r.TryGetProperty("search_url", out var su) ? su.GetString() : null,
+                median,
                 listings = r.TryGetProperty("listings", out var ls) && ls.ValueKind == JsonValueKind.Array
                     ? ls.EnumerateArray().Select(MapListing).ToArray()
                     : Array.Empty<object>(),

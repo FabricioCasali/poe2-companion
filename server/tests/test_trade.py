@@ -86,6 +86,24 @@ def test_load_sessid_prefers_env(monkeypatch):
     assert trade.load_sessid() == "cookievalue"
 
 
+def test_price_median_uses_dominant_currency():
+    listings = [
+        {"price_amount": 1, "price_currency": "exalted"},
+        {"price_amount": 5, "price_currency": "exalted"},
+        {"price_amount": 3, "price_currency": "exalted"},
+        {"price_amount": 999, "price_currency": "divine"},  # moeda minoritária: ignorada
+        {"price_amount": None, "price_currency": "exalted"},  # sem preço: ignorada
+    ]
+    med = trade.price_median(listings)
+    assert med["currency"] == "exalted"
+    assert med["amount"] == 3          # mediana de [1,3,5]
+    assert med["sample"] == 3
+
+
+def test_price_median_none_when_no_prices():
+    assert trade.price_median([{"item_name": "x"}]) is None
+
+
 def test_write_last_trade_round_trip(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     result = {

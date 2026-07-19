@@ -35,7 +35,7 @@ from typing import Any, Optional
 
 __all__ = [
     "TradeError", "TradeClient",
-    "load_sessid", "build_query", "search_url", "filter_stats", "listing_to_dict",
+    "load_sessid", "build_query", "search_url", "filter_stats", "listing_to_dict", "price_median",
 ]
 
 BASE = "https://www.pathofexile.com/api/trade2"
@@ -232,18 +232,22 @@ class TradeClient:
         return picked
 
     def search_filtered(self, filters: dict, league: Optional[str] = None, top: int = 6) -> dict:
-        """Busca de alto nível: monta a query, pega as N mais baratas e devolve um resultado pronto
-        para o agente ({search_url, league, total, listings})."""
+        """Busca de alto nível: monta a query, pega uma amostra dos mais baratos ONLINE, calcula a
+        MEDIANA (preço real de mercado — o mais barato costuma ser isca) e devolve pronto para o
+        agente/painel ({search_url, league, total, median, listings})."""
         lg = self.resolve_league(league)
         query = build_query(filters)
         res = self.search(query, lg)
-        ids = (res.get("result") or [])[:max(1, top)]
-        listings = [listing_to_dict(x) for x in self.fetch(ids, res["id"])] if ids else []
+        # amostra maior para a mediana ser significativa; a apresentação usa só as 'top'.
+        sample = min(20, max(top, 12))
+        ids = (res.get("result") or [])[:sample]
+        fetched = [listing_to_dict(x) for x in self.fetch(ids, res["id"])] if ids else []
         return {
             "search_url": search_url(lg, res.get("id", "")),
             "league": lg,
             "total": res.get("total", len(res.get("result") or [])),
-            "listings": listings,
+            "median": price_median(fetched),   # {amount, currency, sample} ou None
+            "listings": fetched[:max(1, top)], # os mais baratos (já ordenado asc pela query)
         }
 
 
@@ -376,17 +380,38 @@ def filter_stats(stats_result: list[dict], text: str, limit: int = 15) -> list[d
 def listing_to_dict(lst: "Listing", max_mods: int = 6) -> dict:
     """Achata uma Listing para o agente: preço, item, conta, whisper e mods principais."""
     item = (lst.raw or {}).get("item") or {}
+    price = ((lst.raw or {}).get("listing") or {}).get("price") or {}
     mods = []
     for key in ("explicitMods", "runeMods", "implicitMods"):
         for m in item.get(key) or []:
             mods.append(m)
     return {
         "price": lst.price,
+        "price_amount": price.get("amount"),
+        "price_currency": price.get("currency"),
         "item_name": lst.item_name,
         "account": lst.account,
         "whisper": lst.whisper,
         "mods": mods[:max_mods],
     }
+
+
+def price_median(listings: list[dict]) -> Optional[dict]:
+    """Mediana de preço robusta: pega a MOEDA dominante entre as listagens e devolve a mediana das
+    que estão nela — a mediana representa o preço real de mercado (o 'mais barato' costuma ser isca).
+    """
+    by_cur: dict[str, list[float]] = {}
+    for x in listings:
+        amt, cur = x.get("price_amount"), x.get("price_currency")
+        if isinstance(amt, (int, float)) and cur:
+            by_cur.setdefault(cur, []).append(float(amt))
+    if not by_cur:
+        return None
+    cur = max(by_cur, key=lambda c: len(by_cur[c]))  # moeda mais comum
+    vals = sorted(by_cur[cur])
+    n = len(vals)
+    med = vals[n // 2] if n % 2 else (vals[n // 2 - 1] + vals[n // 2]) / 2
+    return {"amount": round(med, 2), "currency": cur, "sample": n}
 
 
 def _to_listing(r: dict) -> Listing:

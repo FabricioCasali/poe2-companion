@@ -734,6 +734,11 @@ function renderTradeList(container, m, emptyMsg) {
 function renderTradeListings(m) { renderTradeList(tradeListings, m, 'nenhum item seu à venda no momento.'); }
 function renderTradeLatest(m) {
   renderTradeList(tradeLatest, m, 'peça um upgrade no Assist — os itens aparecem aqui.');
+  if (tradeLatest && m.median) {
+    const md = document.createElement('div'); md.className = 'trade-median';
+    md.textContent = `Mediana (preço real de mercado): ${m.median} — os mais baratos podem ser isca.`;
+    tradeLatest.insertBefore(md, tradeLatest.firstChild);
+  }
   if (tradeLatest && m.ts) { const t = document.createElement('div'); t.className = 'trade-updated'; const d = new Date(m.ts); t.textContent = isNaN(d) ? '' : 'atualizado ' + d.toLocaleString('pt-BR'); tradeLatest.appendChild(t); }
 }
 if (tradeCurRefresh) tradeCurRefresh.addEventListener('click', () => sendMsg({ type: 'trade-currencies' }));

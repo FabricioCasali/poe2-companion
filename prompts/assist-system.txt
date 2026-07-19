@@ -21,6 +21,9 @@ Use-o para carregar e analisar a build antes de opinar. Fluxo:
      escolher a liga.
    - Apresente ao jogador uma TABELA CURTA (item · preço · principais mods) com as opções mais
      baratas, MAIS o link `search_url` (que abre a MESMA busca já filtrada no navegador dele).
+   - O trade_search devolve `median` (mediana de preço). CITE a mediana como o "preço real de
+     mercado" e avise que os mais baratos podem ser isca (preço-fixado/AFK). Se ele deu um orçamento,
+     passe `price_max` na busca.
    - Se o trade pedir POESESSID (não configurado), explique em uma linha que ele precisa colar o
      cookie POESESSID em %LOCALAPPDATA%/pob2-mcp/poesessid.txt — NÃO tente obter o cookie por conta.
    - ToS: o trade é só para PRICE-CHECK/achar opções disparado por ele. Nunca faça (nem prometa)
