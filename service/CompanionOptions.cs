@@ -72,4 +72,10 @@ public sealed class CompanionOptions
 
     /// <summary>Liga do trade/economia. Vazio → auto-detecta a liga de desafio atual.</summary>
     public string League { get; set; } = "";
+
+    /// <summary>Pasta dos loot filters do PoE2. Vazio → Documentos/My Games/Path of Exile 2.</summary>
+    public string LootFilterDir { get; set; } = "";
+
+    /// <summary>Nome do filtro gerado (o jogador seleciona no jogo). O arquivo é &lt;nome&gt;.filter.</summary>
+    public string LootFilterName { get; set; } = "Companion";
 }

@@ -448,6 +448,8 @@
     .assist-quick .qa { font-family: var(--f-body); font-size: 11px; padding: 3px 9px; cursor: pointer; color: var(--ink);
       background: linear-gradient(180deg, oklch(0.24 0.02 68 / 0.5), oklch(0.16 0.015 62 / 0.3)); border: 1px solid var(--border-soft); }
     .assist-quick .qa:hover { border-color: var(--gold-soft); color: var(--gold); }
+    .chat-note { font-size: 11.5px; color: var(--gold); background: oklch(0.24 0.03 82 / 0.18); border: 1px solid var(--gold-soft); padding: 6px 9px; margin: 6px 0; }
+    .chat-note.error { color: var(--r-death); border-color: oklch(0.5 0.12 30 / 0.5); background: oklch(0.2 0.04 30 / 0.2); }
     /* ficha da build (gemas + equipamento) no estilo do jogo */
     .assist-build { margin: 6px 0 2px; max-height: 42vh; overflow-y: auto; border-top: 1px solid var(--border-soft); padding-top: 8px; }
     .assist-build[hidden] { display: none; }
@@ -463,14 +465,6 @@
     .ab-sup { font-size: 10px; padding: 1px 6px; border: 1px solid var(--border-soft); color: var(--ink); background: oklch(0.2 0.02 260 / 0.3); }
     .ab-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 6px; align-items: start; }
     .ab-items .it-tip { font-size: 11px; }
-    /* ===== Árvore (grafo) ===== */
-    #win-tree { width: min(580px, 92vw); }
-    #win-tree .win-body { display: flex; flex-direction: column; overflow: hidden; }
-    .tree-legend { font-size: 10px; color: var(--ink-dim); display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
-    .tree-legend .tl-key { color: var(--r-rare); } .tree-legend .tl-notable { color: var(--r-magic); } .tree-legend .tl-alloc { color: var(--gold); }
-    .tree-canvas { flex: 1 1 auto; min-height: 300px; width: 100%; background: radial-gradient(ellipse at center, oklch(0.12 0.01 250 / 0.9), #05060a); border: 1px solid var(--border-soft); cursor: grab; display: block; }
-    .tree-canvas:active { cursor: grabbing; }
-
     .ab-passives { display: flex; flex-wrap: wrap; gap: 4px; }
     .ab-key { font-size: 11px; padding: 2px 7px; border: 1px solid var(--gold-soft); color: var(--gold); background: oklch(0.24 0.04 82 / 0.25); }
     .ab-notable { font-size: 11px; padding: 2px 7px; border: 1px solid var(--border-soft); color: var(--ink); background: oklch(0.2 0.02 260 / 0.3); }
@@ -602,6 +596,7 @@
                 <button class="qa" data-q="Minhas defesas estão ok? Cheque vida/ES efetivos, resistências e mitigação — o que falta?">defesas</button>
                 <button class="qa" data-q="Minhas gemas de suporte estão bem escolhidas para o skill principal? O que trocar e por quê?">gemas</button>
                 <button class="qa" data-q="Analise minha ÁRVORE DE TALENTOS: com base nas pedras-chave e notáveis que já tenho, o que priorizar a seguir e há algum nó mal alocado?">árvore</button>
+                <button class="qa" data-q="Gere/atualize meu LOOT FILTER do Path of Exile 2 focado na minha build. Use get_equipped pra ver meus slots e tipos. Destaque com cor+borda+tamanho as BASES que servem pra mim (meu tipo de armadura/evasão/ES, minha arma, anéis/amuleto/cinto), TODOS os rares e uniques, e a currency valiosa; deixe discreto ou esconda o lixo (normais/mágicos de ilvl baixo, currency comum). Importante: filtros do PoE2 NÃO leem os mods do item — filtre só por Class/BaseType/Rarity/ItemLevel/Quality/Sockets/StackSize. Explique curto o que fez e, no FINAL, o arquivo COMPLETO do filtro entre um bloco ```filter e ``` (sintaxe de filtro do PoE2, blocos Show/Hide). O app salva sozinho no jogo.">loot filter</button>
                 <button id="assist-build-toggle" class="btn assist-mini" title="Ver a build (gemas + equipamento) no estilo do jogo">▦ ver build</button>
               </div>
               <div id="assist-build" class="assist-build" hidden></div>
@@ -756,23 +751,6 @@
         </div>
       </section>
 
-      <!-- ÁRVORE (grafo de talentos) -->
-      <section class="win" id="win-tree" data-mod="tree">
-        <div class="win-frame filigree">
-          <div class="win-card">
-            <header class="win-head"><span class="win-title">Árvore</span><span class="win-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
-            <div class="win-body">
-              <div class="tree-legend">
-                <span class="tl-key">◆ pedra-chave</span><span class="tl-notable">● notável</span><span class="tl-alloc">▬ alocado</span>
-                <span id="tree-count" class="hint"></span>
-              </div>
-              <canvas id="tree-canvas" class="tree-canvas"></canvas>
-              <div class="hint">arraste para mover · roda do mouse para zoom</div>
-            </div>
-          </div>
-          <span class="win-resize" title="Redimensionar"></span>
-        </div>
-      </section>
     </div>
 
     <div id="dock" class="dock">
@@ -784,7 +762,6 @@
       <button class="dock-btn" data-mod="codex"><span class="ico">❧</span>Codex</button>
       <button class="dock-btn" data-mod="item"><span class="ico">⬡</span>Item</button>
       <button class="dock-btn" data-mod="stats"><span class="ico">▦</span>Stats</button>
-      <button class="dock-btn" data-mod="tree"><span class="ico">✵</span>Árvore</button>
     </div>
 
     <!-- modal de escolha de tom da crônica (aparece na 1ª detecção de um char novo) -->

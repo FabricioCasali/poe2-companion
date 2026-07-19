@@ -25,6 +25,9 @@ builder.Services.PostConfigure<CompanionOptions>(o =>
     if (string.IsNullOrWhiteSpace(o.NarrationMcpConfigPath))
         o.NarrationMcpConfigPath = Path.GetFullPath(
             Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".mcp.narration.json"));
+    if (string.IsNullOrWhiteSpace(o.LootFilterDir))
+        o.LootFilterDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "My Games", "Path of Exile 2");
 });
 
 // LoreGate seeded with the editable system prompt (falls back to the built-in default).
@@ -155,9 +158,6 @@ app.MapGet("/health", (GameState state) =>
     var snap = state.Snapshot();
     return Results.Ok(new { ok = true, frontier = snap.Frontier, characters = snap.Characters });
 });
-
-// Layout da árvore de talentos (nós + arestas + limites) para o overlay desenhar o grafo. Estático.
-app.MapGet("/tree", (PassiveTree tree) => Results.Json(tree.Layout()));
 
 app.Map("/ws", async (HttpContext ctx, GameState state, ILlmProvider llm,
     IAssistProvider assist, AssistGate assistGate, AssistSessions sessions, AssistTranscript transcript,

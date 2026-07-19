@@ -162,7 +162,7 @@ public static class CompanionSocket
                             ? m.GetString()!
                             : options.AssistModel;
                         await StreamAssistAsync(socket, state, assist, assistGate, sessions, transcript,
-                            account, passiveTree, question!, code, character, reset, model, source, sendGate, logger, ct).ConfigureAwait(false);
+                            account, passiveTree, question!, code, character, reset, model, source, options, sendGate, logger, ct).ConfigureAwait(false);
                         break;
                     }
                     case "trade-currencies":
@@ -228,8 +228,7 @@ public static class CompanionSocket
                                 if (node.Keystone) keystones.Add(node.Name);
                                 else if (node.Notable) notables.Add(node.Name);
                             }
-                        var allocated = snap?.PassiveHashes ?? (IReadOnlyList<int>)Array.Empty<int>();
-                        await SendAsync(socket, new { type = "passives", character = ch, count = snap?.PassiveCount ?? 0, notables, keystones, allocated }, sendGate, ct).ConfigureAwait(false);
+                        await SendAsync(socket, new { type = "passives", character = ch, count = snap?.PassiveCount ?? 0, notables, keystones }, sendGate, ct).ConfigureAwait(false);
                         break;
                     }
                     case "skills":
@@ -404,6 +403,38 @@ public static class CompanionSocket
         }
     }
 
+    // Extrai o loot filter da resposta do agente: o ÚLTIMO bloco ```filter (ou fence) que começa
+    // com Show/Hide. Null se a resposta não trouxe filtro (a maioria das perguntas de coaching).
+    private static readonly System.Text.RegularExpressions.Regex FilterFenceRe =
+        new(@"```(?:filter)?\s*\r?\n(.*?)```",
+            System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static string? ExtractLootFilter(string answer)
+    {
+        string? best = null;
+        foreach (System.Text.RegularExpressions.Match m in FilterFenceRe.Matches(answer))
+        {
+            var body = m.Groups[1].Value.Trim();
+            if (System.Text.RegularExpressions.Regex.IsMatch(body, @"(^|\r?\n)\s*(Show|Hide)\b"))
+                best = body; // fica com o último bloco que parece um filtro
+        }
+        return best;
+    }
+
+    // Grava o filtro em <LootFilterDir>/<LootFilterName>.filter (CRLF). O jogador seleciona no jogo.
+    private static (bool ok, string path, string? err) TryWriteLootFilter(string content, CompanionOptions opts)
+    {
+        try
+        {
+            var dir = opts.LootFilterDir;
+            var name = string.IsNullOrWhiteSpace(opts.LootFilterName) ? "Companion" : opts.LootFilterName;
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, name + ".filter");
+            File.WriteAllText(path, content.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+            return (true, path, null);
+        }
+        catch (Exception ex) { return (false, "", ex.Message); }
+    }
+
     // Resumo da árvore alocada (pedras-chave + notáveis, nomeados) para injetar no contexto do coach.
     private static async Task<string?> PassiveSummaryAsync(PoeAccount account, PassiveTree tree, string? ch, CancellationToken ct)
     {
@@ -428,7 +459,8 @@ public static class CompanionSocket
     private static async Task StreamAssistAsync(WebSocket socket, GameState state, IAssistProvider assist,
         AssistGate gate, AssistSessions sessions, AssistTranscript transcript,
         PoeAccount account, PassiveTree passiveTree, string question, string? code,
-        string? characterOverride, bool reset, string model, string source, SemaphoreSlim sendGate, ILogger logger, CancellationToken ct)
+        string? characterOverride, bool reset, string model, string source, CompanionOptions options,
+        SemaphoreSlim sendGate, ILogger logger, CancellationToken ct)
     {
         // Effective character: the dropdown override wins; else the log-detected one.
         var detected = state.CurrentCharacter();
@@ -491,6 +523,15 @@ public static class CompanionSocket
             // Persiste a troca (pergunta+resposta) no histórico do char, para reabrir depois.
             if (charKey.Length > 0 && answer.Length > 0)
                 transcript.Append(charKey, DateTime.Now, question, answer.ToString());
+
+            // Loot filter: se a resposta trouxe um bloco ```filter, grava o .filter na pasta do jogo.
+            var filter = ExtractLootFilter(answer.ToString());
+            if (filter is not null)
+            {
+                var (fok, fpath, ferr) = TryWriteLootFilter(filter, options);
+                logger.LogInformation("[diag] loot filter {Res}: {Path}", fok ? "salvo" : "falhou", fok ? fpath : ferr);
+                await SendAsync(socket, new { type = "filter-saved", ok = fok, path = fpath, name = options.LootFilterName, error = ferr }, sendGate, ct).ConfigureAwait(false);
+            }
             await SendAsync(socket, new { type = "done" }, sendGate, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { throw; }

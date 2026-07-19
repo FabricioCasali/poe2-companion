@@ -83,7 +83,7 @@ const BACKGROUNDS = [
   { label: 'Caçador de relíquias', text: 'Persegue artefatos e poderes esquecidos, disposto a desafiar maldições antigas pela próxima descoberta.' },
 ];
 
-const MODULES = ['lore', 'story', 'saga', 'trade', 'assist', 'codex', 'item', 'stats', 'tree'];
+const MODULES = ['lore', 'story', 'saga', 'trade', 'assist', 'codex', 'item', 'stats'];
 // Beats de história que entram na timeline da Lore (o resto — level/death — é gameplay, vai na faixa "Agora").
 const LORE_KINDS = new Set(['beat', 'act', 'endgame']);
 
@@ -280,6 +280,7 @@ function handle(raw) {
     case 'equipped': handleEquipped(m); break;
     case 'skills': handleSkills(m); break;
     case 'passives': handleAssistPassives(m); break;
+    case 'filter-saved': handleFilterSaved(m); break;
     case 'stats': renderStats(m); break;
     case 'networth': renderNetworth(m); break;
     case 'usage': renderUsage(m); break;
@@ -1372,95 +1373,18 @@ function toggleAssistBuild() {
 }
 function handleSkills(m) { _abGems = m.gems || []; renderAssistBuild(); }
 function renderAssistItems(m) { _abItems = m.items || []; renderAssistBuild(); }
-function handleAssistPassives(m) {
-  _abPassives = m; renderAssistBuild();
-  if (m.allocated) { _treeAlloc = new Set(m.allocated); drawTree(); } // realça na árvore
-}
+function handleAssistPassives(m) { _abPassives = m; renderAssistBuild(); }
 
-// ================= Árvore de talentos (grafo em canvas, pan/zoom) =================
-let _treeLayout = null, _treeNodeMap = null, _treeView = null, _treeAlloc = new Set();
-
-function treeHttpBase() { return (wsUrl || '').replace(/^ws/, 'http').replace(/\/ws$/, ''); }
-
-async function loadTree() {
-  const cv = document.getElementById('tree-canvas'); if (!cv) return;
-  setupTreeCanvas();
-  if (!_treeLayout) {
-    try {
-      const r = await fetch(treeHttpBase() + '/tree');
-      _treeLayout = await r.json();
-      _treeNodeMap = new Map((_treeLayout.nodes || []).map((n) => [n.id, n]));
-    } catch { _treeLayout = { nodes: [], edges: [] }; _treeNodeMap = new Map(); }
-  }
-  sendMsg({ type: 'passives', character: savedChar() || undefined });
-  // espera o layout do painel (canvas com tamanho) antes de ajustar/desenhar
-  requestAnimationFrame(() => { fitTree(); drawTree(); });
-}
-
-function fitTree() {
-  const cv = document.getElementById('tree-canvas'); if (!cv || !_treeLayout) return;
-  const w = cv.clientWidth || 500, h = cv.clientHeight || 400;
-  const bw = (_treeLayout.maxX - _treeLayout.minX) || 1, bh = (_treeLayout.maxY - _treeLayout.minY) || 1;
-  const scale = Math.min(w / bw, h / bh) * 0.92;
-  _treeView = { scale, ox: w / 2 - (_treeLayout.minX + bw / 2) * scale, oy: h / 2 - (_treeLayout.minY + bh / 2) * scale };
-}
-
-function drawTree() {
-  const cv = document.getElementById('tree-canvas');
-  if (!cv || !_treeLayout || !_treeView || !_treeNodeMap) return;
-  const w = cv.clientWidth, h = cv.clientHeight;
-  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-  const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, w, h);
-  const { scale, ox, oy } = _treeView;
-  const sx = (x) => x * scale + ox, sy = (y) => y * scale + oy;
-
-  // arestas apagadas
-  ctx.strokeStyle = 'rgba(130,120,95,0.16)'; ctx.lineWidth = 1; ctx.beginPath();
-  for (const [a, b] of _treeLayout.edges) {
-    const na = _treeNodeMap.get(a), nb = _treeNodeMap.get(b); if (!na || !nb) continue;
-    ctx.moveTo(sx(na.x), sy(na.y)); ctx.lineTo(sx(nb.x), sy(nb.y));
-  }
-  ctx.stroke();
-  // arestas alocadas (douradas)
-  ctx.strokeStyle = 'rgba(224,200,110,0.6)'; ctx.lineWidth = 1.6; ctx.beginPath();
-  for (const [a, b] of _treeLayout.edges) {
-    if (!(_treeAlloc.has(a) && _treeAlloc.has(b))) continue;
-    const na = _treeNodeMap.get(a), nb = _treeNodeMap.get(b); if (!na || !nb) continue;
-    ctx.moveTo(sx(na.x), sy(na.y)); ctx.lineTo(sx(nb.x), sy(nb.y));
-  }
-  ctx.stroke();
-  // nós (raio em pixels de tela, constante no zoom)
-  for (const n of _treeLayout.nodes) {
-    const alloc = _treeAlloc.has(n.id);
-    const r = (n.k === 2 ? 4.5 : n.k === 1 ? 3 : 1.3) + (alloc ? 1.6 : 0);
-    ctx.beginPath(); ctx.arc(sx(n.x), sy(n.y), r, 0, 6.29);
-    ctx.fillStyle = alloc
-      ? (n.k === 2 ? '#ffd76a' : n.k === 1 ? '#cfe0ff' : '#e8c877')
-      : (n.k === 2 ? '#7d6c34' : n.k === 1 ? '#3c4a70' : 'rgba(120,112,92,0.42)');
-    ctx.fill();
-  }
-  const cnt = document.getElementById('tree-count');
-  if (cnt) cnt.textContent = _treeAlloc.size ? `· ${_treeAlloc.size} nós alocados` : '';
-}
-
-function setupTreeCanvas() {
-  const cv = document.getElementById('tree-canvas'); if (!cv || cv._wired) return; cv._wired = true;
-  let drag = null;
-  cv.addEventListener('mousedown', (e) => { drag = { x: e.clientX, y: e.clientY }; e.preventDefault(); });
-  window.addEventListener('mousemove', (e) => {
-    if (!drag || !_treeView) return;
-    _treeView.ox += e.clientX - drag.x; _treeView.oy += e.clientY - drag.y;
-    drag = { x: e.clientX, y: e.clientY }; drawTree();
-  });
-  window.addEventListener('mouseup', () => { drag = null; });
-  cv.addEventListener('wheel', (e) => {
-    if (!_treeView) return; e.preventDefault();
-    const rect = cv.getBoundingClientRect(); const mx = e.clientX - rect.left, my = e.clientY - rect.top;
-    const f = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-    const wx = (mx - _treeView.ox) / _treeView.scale, wy = (my - _treeView.oy) / _treeView.scale;
-    _treeView.scale *= f; _treeView.ox = mx - wx * _treeView.scale; _treeView.oy = my - wy * _treeView.scale;
-    drawTree();
-  }, { passive: false });
+// Loot filter salvo pelo agente → confirma no chat com o caminho e como selecionar no jogo.
+function handleFilterSaved(m) {
+  if (!assistChat) return;
+  const note = document.createElement('div');
+  note.className = 'chat-note' + (m.ok ? '' : ' error');
+  note.textContent = m.ok
+    ? `✓ Loot filter salvo (${m.name}.filter). No jogo: Opções → Interface → Filtro de Itens → selecione "${m.name}" (recarrega ao trocar de área).`
+    : `⚠ Não consegui salvar o loot filter: ${m.error || 'erro'}`;
+  assistChat.appendChild(note);
+  assistScrollEnd();
 }
 
 function renderGemCard(g) {
@@ -1579,7 +1503,6 @@ function sendModuleData(mod) {
   else if (mod === 'saga') { requestSaga(); }
   else if (mod === 'trade') { sendMsg({ type: 'trade-currencies' }); sendMsg({ type: 'trade-listings' }); sendMsg({ type: 'trade-latest' }); }
   else if (mod === 'stats') { sendMsg({ type: 'stats' }); sendMsg({ type: 'usage' }); sendMsg({ type: 'scars' }); sendMsg({ type: 'networth' }); }
-  else if (mod === 'tree') { loadTree(); }
 }
 function closeWindow(mod) {
   const w = winOf[mod]; if (!w) return;

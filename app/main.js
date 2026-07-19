@@ -125,11 +125,12 @@ function handleWatchLine(line) {
 
 function applyForeground(procName) {
   if (!win) return;
-  const keepTop = /pathofexile/i.test(procName) || win.isFocused();
-  if (keepTop === lastKeepTop) return;
-  lastKeepTop = keepTop;
-  if (keepTop) win.setAlwaysOnTop(true, 'screen-saver');
-  else win.setAlwaysOnTop(false);
+  // Ativo = jogo em foco OU o overlay focado. Controla o always-on-top E as binds globais.
+  const active = /pathofexile/i.test(procName) || win.isFocused();
+  if (active === lastKeepTop) return;
+  lastKeepTop = active;
+  if (active) { win.setAlwaysOnTop(true, 'screen-saver'); registerShortcuts(); }
+  else { win.setAlwaysOnTop(false); unregisterShortcuts(); }
 }
 
 // Fit the overlay exactly over the game window. GetWindowRect gives PHYSICAL pixels; Electron's
@@ -286,14 +287,43 @@ function createWindow() {
 // mesmo com o HUD recolhido. O F6 alterna só o HUD (faixa/dock/painéis) — não a janela — e ao
 // ligar traz o foco (para digitar no Assist); ao desligar devolve o foco ao jogo.
 let hudOn = false;
-function setHud(on) {
+// focus=false: mostra o HUD SEM roubar o foco do teclado do jogo (para a avaliação de item por bind —
+// assim dá pra dar Ctrl-C num item e Alt+C pra avaliar sem parar de jogar).
+function setHud(on, focus = true) {
   if (!win) return;
   hudOn = on;
-  if (on) { if (!win.isVisible()) win.show(); win.focus(); }
+  if (on) { if (!win.isVisible()) win.showInactive(); if (focus) win.focus(); }
   else if (win.isVisible()) win.blur();
   win.webContents.send('set-hud', on);
 }
 function toggleHud() { setHud(!hudOn); }
+
+// ---- Hotkeys globais: só ATIVOS com o jogo (ou o overlay) em foco. Fora disso, ficam desregistrados
+// para não vazar em outros apps (Ctrl+D no console, Alt+C/V num editor, etc.). O watcher de foco
+// (applyForeground) liga/desliga conforme o app em primeiro plano.
+let shortcutsOn = false;
+function registerEval(accel, mode, label) {
+  if (!accel) return;
+  const ok = globalShortcut.register(accel, () => {
+    setHud(true, false); // mostra o HUD sem roubar o teclado do jogo (avalia o item sem interromper)
+    if (win) win.webContents.send('eval-item', mode);
+  });
+  if (!ok) console.error(`[companion] não consegui registrar o hotkey de ${label} "${accel}".`);
+}
+function registerShortcuts() {
+  if (shortcutsOn) return;
+  shortcutsOn = true;
+  if (CONFIG.hotkey && !globalShortcut.register(CONFIG.hotkey, toggleHud))
+    console.error(`[companion] não consegui registrar o hotkey "${CONFIG.hotkey}".`);
+  registerEval(CONFIG.evalHotkey, 'both', 'avaliação');
+  registerEval(CONFIG.sellHotkey, 'sell', 'venda');
+  registerEval(CONFIG.upgradeHotkey, 'upgrade', 'upgrade');
+}
+function unregisterShortcuts() {
+  if (!shortcutsOn) return;
+  shortcutsOn = false;
+  globalShortcut.unregisterAll();
+}
 
 let isQuitting = false;
 function quitApp() { isQuitting = true; app.quit(); } // will-quit encerra serviço + watcher
@@ -322,23 +352,8 @@ app.whenReady().then(() => {
   createWindow();
   createTray();
   startForegroundWatch();
-
-  const ok = globalShortcut.register(CONFIG.hotkey, toggleHud);
-  if (!ok) console.error(`[companion] não consegui registrar o hotkey "${CONFIG.hotkey}".`);
-
-  // Hotkeys de avaliação de item (lê o clipboard e avalia no Assist). Três intents:
-  //   evalHotkey (Ctrl+D) → upgrade + preço · sellHotkey (Alt+C) → vale vender? · upgradeHotkey (Alt+V) → é upgrade?
-  const registerEval = (accel, mode, label) => {
-    if (!accel) return;
-    const ok = globalShortcut.register(accel, () => {
-      setHud(true);
-      if (win) win.webContents.send('eval-item', mode);
-    });
-    if (!ok) console.error(`[companion] não consegui registrar o hotkey de ${label} "${accel}".`);
-  };
-  registerEval(CONFIG.evalHotkey, 'both', 'avaliação');
-  registerEval(CONFIG.sellHotkey, 'sell', 'venda');
-  registerEval(CONFIG.upgradeHotkey, 'upgrade', 'upgrade');
+  // As binds globais (F6 + avaliação de item) são registradas pelo watcher de foco (applyForeground)
+  // só quando o jogo/overlay está em primeiro plano — para não interferir em outros apps.
 
   ipcMain.handle('get-config', () => ({
     serviceUrl: CONFIG.serviceUrl,
