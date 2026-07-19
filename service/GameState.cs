@@ -79,23 +79,23 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
                 events.Add(new ChronicleEvent(
                     chronicle.AddFeat(DateTime.Now, "atendeu a um chamado maior e trilhou uma nova senda de poder"), who));
 
-            // Queda de chefe: nomeia pelo beat recente que é um chefe conhecido; senão, genérico.
-            if (changes.BossKills > 0)
+            // Quests de recompensa recém-concluídas (decompostas do quest_stats) → MARCOS NOMEADOS: o
+            // "Info" da quest é o chefe/objetivo; se for um chefe conhecido, nomeia a queda. Só ocorrem
+            // na campanha, então são sempre marcos próprios.
+            foreach (var q in changes.Quests)
             {
-                var name = bossLore?.FirstKnown(chronicle.RecentCharacters(8));
-                var text = name is not null ? $"derrotou {name}"
-                    : endgame ? "mais um chefe tombou" : "derrubou um poderoso inimigo";
-                events.Add(new ChronicleEvent(
-                    endgame ? chronicle.AddBuild(DateTime.Now, text) : chronicle.AddFeat(DateTime.Now, text), who));
+                var boss = bossLore?.MatchName(q.Info);
+                var text = boss is not null
+                    ? $"derrotou {boss} e cumpriu a provação de {q.Area}"
+                    : $"cumpriu a provação de {q.Area} ({q.Label})";
+                events.Add(new ChronicleEvent(chronicle.AddFeat(DateTime.Now, text), who));
             }
 
-            // Recompensas de quest (des-marcadas), agrupadas num evento.
-            if (changes.Rewards.Count > 0)
-            {
-                var text = "foi recompensado com " + string.Join("; ", changes.Rewards);
+            // Contador de chefes (REST): confirma que chefes tombaram; o NOME vem das quests acima ou dos
+            // beats do log. Vira cue de contexto (dobra na prosa) — evita headline duplicada e spam em mapas.
+            if (changes.BossKills > 0)
                 events.Add(new ChronicleEvent(
-                    endgame ? chronicle.AddBuild(DateTime.Now, text) : chronicle.AddFeat(DateTime.Now, text), who));
-            }
+                    chronicle.AddBuild(DateTime.Now, endgame ? "mais um chefe tombou nas terras selvagens" : "mais um chefe tombou"), who));
         }
         foreach (var msg in events)
             for (var i = 0; i < _observers.Count; i++) _observers[i](msg);

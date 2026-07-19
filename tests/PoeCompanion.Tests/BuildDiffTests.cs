@@ -46,17 +46,34 @@ public class BuildDiffTests
     }
 
     [Fact]
-    public void Ascension_Reward_Mastery_And_Weapon_AreClassified()
+    public void Ascension_Mastery_And_Weapon_AreClassified()
     {
         // Ascensão = o 1º ponto de especialização (0 → N), não crescer de 4 → 6.
-        var a = Snap(passives: 40, spec: 0, equip: new() { ["Weapon"] = "Old Bow" }, quests: new() { "5% increased maximum Life" });
-        var b = Snap(passives: 43, spec: 6, equip: new() { ["Weapon"] = "Twin Crossbow" },
-            quests: new() { "5% increased maximum Life", "+100 to [Spirit|Spirit]" });
+        var a = Snap(passives: 40, spec: 0, equip: new() { ["Weapon"] = "Old Bow" });
+        var b = Snap(passives: 43, spec: 6, equip: new() { ["Weapon"] = "Twin Crossbow" });
         var ch = BuildDiff.Summarize(a, b);
         Assert.Contains(ch.Cues, c => c.Contains("maestria"));
         Assert.Contains(ch.Cues, c => c.Contains("empunhou uma nova arma") && c.Contains("Twin Crossbow"));
-        Assert.True(ch.Ascension);                                     // ascensão
-        Assert.Contains(ch.Rewards, r => r == "+100 to Spirit");       // recompensa nova, des-marcada
+        Assert.True(ch.Ascension);
+    }
+
+    [Fact]
+    public void NewlyCompletedQuests_AreDiffed_AgainstPrevious()
+    {
+        // Resolver falso: "q1" presente → 1 quest concluída; "q1"+"q2" → 2.
+        IReadOnlyList<CompletedQuest> Fake(IReadOnlyList<string> qs)
+        {
+            var list = new List<CompletedQuest>();
+            if (qs.Contains("q1")) list.Add(new CompletedQuest(1, "Ato 1", "Clearfell", "Beira"));
+            if (qs.Contains("q2")) list.Add(new CompletedQuest(3, "Ato 3", "Azak Bog", "Ignagduk"));
+            return list;
+        }
+        var a = Snap(quests: new() { "q1" });
+        var b = Snap(quests: new() { "q1", "q2" });
+        var ch = BuildDiff.Summarize(a, b, Fake);
+        // Só a NOVA (Ignagduk) — Beira já estava concluída antes.
+        Assert.Single(ch.Quests);
+        Assert.Equal("Ignagduk", ch.Quests[0].Info);
     }
 
     [Fact]
@@ -83,7 +100,7 @@ public class BuildDiffTests
         var b = Snap(quests: new() { "60 [BrokenFace|Broken Boss Faces]" });
         var ch = BuildDiff.Summarize(a, b);
         Assert.Equal(2, ch.BossKills);
-        Assert.Empty(ch.Rewards); // o contador não vira recompensa
+        Assert.Empty(ch.Quests); // o contador não vira quest (sem resolver, aliás)
     }
 
     [Fact]

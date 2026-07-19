@@ -1,0 +1,30 @@
+{
+  "_comment": "Recompensas de quest do PoE2 que concedem um STAT permanente (derivado do fork src/Data/QuestRewards.lua, que por sua vez vem do GGPK Data/Balance/QuestRewards.dat). Só as com stat/opções entram aqui (as que dão apenas 'Weapon Set Passive Skill Points' NÃO aparecem em passives.quest_stats, então não são deriváveis por esta via — o log as pega). 'stat' OU 'options' (escolha). O QuestStatus decompõe o total cumulativo de quest_stats de volta nestas quests. Curável por patch.",
+  "quests": [
+    { "act": 1, "label": "Ato 1", "area": "Clearfell", "info": "Beira", "stat": "+10% to Cold Resistance" },
+    { "act": 1, "label": "Ato 1", "area": "Freythorn", "info": "King In The Mists", "stat": "+30 to Spirit" },
+    { "act": 1, "label": "Ato 1", "area": "Ogham Manor", "info": "Candlemass", "stat": "+20 to maximum Life" },
+    { "act": 2, "label": "Ato 2", "area": "Valley of the Titans", "info": "Medallion",
+      "options": ["30% increased Charm Charges Gained\n\t+1 Charm Slot", "30% increased Charm Effect Duration\n\t+1 Charm Slot"] },
+    { "act": 2, "label": "Ato 2", "area": "Spires of Deshar", "info": "Sisters of Garukhan Shrine", "stat": "+10% to Lightning Resistance" },
+    { "act": 3, "label": "Ato 3", "area": "Azak Bog", "info": "Ignagduk", "stat": "+30 to Spirit" },
+    { "act": 3, "label": "Ato 3", "area": "Venom Crypts", "info": "Venom Draught",
+      "options": ["25% increased Stun Threshold", "30% increased Elemental Ailment Threshold", "25% increased Mana Regeneration Rate"] },
+    { "act": 3, "label": "Ato 3", "area": "Jiquani's Machinarium", "info": "Blackjaw", "stat": "+10% to Fire Resistance" },
+    { "act": 4, "label": "Ato 4", "area": "Eye of Hinekora", "info": "Silent Hall", "stat": "5% increased Maximum Mana" },
+    { "act": 4, "label": "Ato 4", "area": "Eye of Hinekora", "info": "Tribal Medicine",
+      "options": ["30% increased Global Armour, Evasion and Energy Shield", "+15% of Armour also applies to Elemental Damage\n\tGain Deflection Rating equal to 12% of Evasion Rating\n\t12% faster start of Energy Shield Recharge"] },
+    { "act": 4, "label": "Ato 4", "area": "Halls Of The Dead", "info": "Tawhoa's Test",
+      "options": ["+5 to Dexterity", "+5% to Lightning Resistance"] },
+    { "act": 4, "label": "Ato 4", "area": "Halls Of The Dead", "info": "Tasalio's Test",
+      "options": ["+5 to Intelligence", "+5% to Cold Resistance"] },
+    { "act": 4, "label": "Ato 4", "area": "Halls Of The Dead", "info": "Ngamahu's Test",
+      "options": ["+5 to Strength", "+5% to Fire Resistance"] },
+    { "act": 4, "label": "Ato 4", "area": "Abandoned Prison", "info": "Goddess of Justice",
+      "options": ["30% increased Life Recovery from Flasks", "30% increased Mana Recovery from Flasks"] },
+    { "act": 5, "label": "Interlúdio 2", "area": "Khari Crossing", "info": "Molten Shrine", "stat": "5% increased maximum Life" },
+    { "act": 5, "label": "Interlúdio 2", "area": "Qimah", "info": "Seven Pillars",
+      "options": ["+5% to all Elemental Resistances", "3% increased Movement Speed", "15% increased Global Armour, Evasion and Energy Shield", "20% increased Presence Area Of Effect", "12% increased Cooldown Recovery Rate", "+5 to all Attributes", "5% increased Experience Gain\n\t-5% to all Elemental Resistances\n\t3% reduced Movement Speed\n\t15% reduced Global Armour, Evasion and Energy Shield\n\t20% reduced Presence Area Of Effect\n\t12% reduced Cooldown Recovery Rate\n\t5% reduced Attributes"] },
+    { "act": 5, "label": "Interlúdio 3", "area": "Kriar Village", "info": "Lythara", "stat": "+40 to Spirit" }
+  ]
+}

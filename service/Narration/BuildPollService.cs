@@ -17,6 +17,7 @@ public sealed class BuildPollService(
     PoeAccount account,
     BuildSnapshotStore snapshots,
     GameState state,
+    QuestStatus questStatus,
     ReturnToTownSignal returnToTown,
     IOptions<CompanionOptions> options,
     ILogger<BuildPollService> logger) : BackgroundService
@@ -60,7 +61,7 @@ public sealed class BuildPollService(
             var snap = await account.GetCharacterAsync(character, ct).ConfigureAwait(false);
             if (snap is null) return; // no session / nothing cached
             var previous = snapshots.Get(character);
-            var changes = BuildDiff.Summarize(previous, snap);
+            var changes = BuildDiff.Summarize(previous, snap, questStatus.Completed);
             if (changes.Any) state.RecordBuildChange(character, changes);
             snapshots.Set(character, snap);
         }

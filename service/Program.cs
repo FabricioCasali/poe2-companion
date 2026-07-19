@@ -81,6 +81,7 @@ builder.Services.AddSingleton<WorldLore>(sp =>
     new WorldLore(sp.GetRequiredService<IOptions<CompanionOptions>>().Value.WorldLorePath));
 builder.Services.AddSingleton<BossLore>();
 builder.Services.AddSingleton<StoryBeats>();
+builder.Services.AddSingleton<QuestStatus>();
 
 builder.Services.AddSingleton<NarrationGate>(sp =>
 {

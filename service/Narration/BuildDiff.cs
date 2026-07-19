@@ -18,10 +18,10 @@ namespace PoeCompanion.Service.Narration;
 /// em vez de narrar a build inteira como recém-adquirida.
 /// </summary>
 public sealed record BuildChanges(
-    IReadOnlyList<string> Cues, bool Ascension, IReadOnlyList<string> Rewards, int BossKills)
+    IReadOnlyList<string> Cues, bool Ascension, IReadOnlyList<CompletedQuest> Quests, int BossKills)
 {
-    public static readonly BuildChanges Empty = new(Array.Empty<string>(), false, Array.Empty<string>(), 0);
-    public bool Any => Cues.Count > 0 || Ascension || Rewards.Count > 0 || BossKills > 0;
+    public static readonly BuildChanges Empty = new(Array.Empty<string>(), false, Array.Empty<CompletedQuest>(), 0);
+    public bool Any => Cues.Count > 0 || Ascension || Quests.Count > 0 || BossKills > 0;
 }
 
 public static class BuildDiff
@@ -30,7 +30,13 @@ public static class BuildDiff
     // Markup interno da API: "[id|label]" → label; "[label]" → label.
     private static readonly Regex MarkupRe = new(@"\[([^\]|]*)\|?([^\]]*)\]", RegexOptions.Compiled);
 
-    public static BuildChanges Summarize(BuildSnapshot? old, BuildSnapshot cur)
+    /// <summary>
+    /// <paramref name="completed"/> resolve o STATUS de quests a partir do quest_stats cumulativo
+    /// (ver <see cref="QuestStatus.Completed"/>); as quests recém-concluídas (agora menos antes) viram
+    /// marcos nomeados. Se null (testes), nenhuma quest é reportada.
+    /// </summary>
+    public static BuildChanges Summarize(BuildSnapshot? old, BuildSnapshot cur,
+        Func<IReadOnlyList<string>, IReadOnlyList<CompletedQuest>>? completed = null)
     {
         if (old is null || cur is null) return BuildChanges.Empty;
 
@@ -67,17 +73,19 @@ public static class BuildDiff
         // Quedas de chefe: delta do contador agregado "Broken Boss Faces" (não é uma recompensa).
         var bossKills = Math.Max(0, BossFaces(cur.QuestStats) - BossFaces(old.QuestStats));
 
-        // Recompensas de quest novas (excluindo o contador de chefes), des-marcadas do markup da API.
-        var oldSet = new HashSet<string>(old.QuestStats, StringComparer.Ordinal);
-        var rewards = cur.QuestStats
-            .Where(q => !oldSet.Contains(q) && !IsBossCounter(q))
-            .Select(DeMark)
-            .Where(s => s.Length > 0)
-            .ToList();
+        // Quests de recompensa recém-concluídas: decompõe o quest_stats cumulativo (agora vs antes).
+        IReadOnlyList<CompletedQuest> quests = Array.Empty<CompletedQuest>();
+        if (completed is not null)
+        {
+            var before = new HashSet<string>(completed(old.QuestStats).Select(QuestKey), StringComparer.Ordinal);
+            quests = completed(cur.QuestStats).Where(q => !before.Contains(QuestKey(q))).ToList();
+        }
 
         if (cues.Count > MaxCues) cues = cues.GetRange(0, MaxCues);
-        return new BuildChanges(cues, ascension, rewards, bossKills);
+        return new BuildChanges(cues, ascension, quests, bossKills);
     }
+
+    private static string QuestKey(CompletedQuest q) => $"{q.Act}|{q.Area}|{q.Info}";
 
     /// <summary>Remove o markup "[id|label]" → label (ex.: "+100 to [Spirit|Spirit]" → "+100 to Spirit").</summary>
     public static string DeMark(string s) =>
