@@ -1,11 +1,9 @@
 {
-  "_comment": "Ficha de NPCs para aterrar a narração. 'gender' + 'role' (uma linha, sem spoiler) já são injetados quando a pessoa aparece numa passagem; 'detail' é contexto extra (consultável pelas tools de lore na fase agentic). Chave = nome como aparece no log; casa também com 'Nome, o título' pelo prefixo antes da vírgula. Só inclua o que tiver certeza — o resto cai no conhecimento do próprio modelo. Estenda à vontade.",
-  "Doryani": { "gender": "masculino", "role": "um homem obcecado por poder ancestral", "detail": "figura ligada ao império Vaal e aos seus experimentos com sangue e metal.", "faccao": "Vaal" },
-  "Una": { "gender": "feminino", "role": "uma menestrel de uma vila em ruínas", "detail": "guarda as canções e a memória de Clearfell, uma vila assombrada pelos mortos.", "faccao": "Ezomyte" },
-  "Renly": { "gender": "masculino", "role": "um ferreiro", "detail": "forja e conserta o aço de quem ainda ousa lutar." },
-  "Alva": { "gender": "feminino", "role": "uma exploradora de ruínas antigas", "detail": "obcecada pelos templos Vaal que aparecem e somem no tempo.", "faccao": "Vaal" },
-  "Navali": { "gender": "feminino", "role": "uma vidente que lê o destino", "detail": "lê presságios e fragmentos do porvir para os que a procuram." },
-  "Rog": { "gender": "masculino", "role": "um negociante e apostador", "detail": "troca sorte por moeda, sempre com um sorriso torto." },
+  "_comment": "Ficha de NPCs de PoE2 (0.x), da wiki. 'gender' + 'role' (uma linha, sem spoiler) são injetados quando a pessoa aparece numa passagem; 'detail'/'faccao' são contexto extra (tools de lore). Chave = nome como no log (casa 'Nome, o título' pelo prefixo). Só o que se tem certeza; o resto cai no conhecimento do modelo. Curável.",
+  "Una": { "gender": "feminino", "role": "a menestrel de Clearfell", "detail": "guarda as canções e a memória da vila sitiada pela morte-viva; oferece o que tem aos que ainda lutam.", "faccao": "Ezomyte" },
+  "Renly": { "gender": "masculino", "role": "o ferreiro de Clearfell", "detail": "forja e conserta o aço dos exilados; pai adotivo de um dos heróis.", "faccao": "Ezomyte" },
   "The Hooded One": { "gender": "indefinido", "role": "um guia enigmático e encapuzado", "detail": "uma presença silenciosa que orienta o exilado sem revelar o próprio rosto nem seus fins." },
-  "Sin": { "gender": "masculino", "role": "um estranho de fala serena e propósitos obscuros", "detail": "sabe mais do mundo e de sua ruína do que deixa transparecer." }
+  "Alva": { "gender": "feminino", "role": "uma caçadora de tesouros obcecada pelas ruínas Vaal", "detail": "estuda os templos e o legado do império Vaal; junta-se à busca nas selvas de Utzaal.", "faccao": "Vaal" },
+  "Oswald": { "gender": "masculino", "role": "um caçador de tesouros", "detail": "companheiro de expedições pelas ruínas, sempre atrás do próximo achado." },
+  "Doryani": { "gender": "masculino", "role": "o Taumaturgo Real do império Vaal", "detail": "figura obcecada por poder ancestral, ligada aos experimentos Vaal com sangue e metal.", "faccao": "Vaal" }
 }

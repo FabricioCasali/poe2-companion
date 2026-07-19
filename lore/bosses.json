@@ -1,7 +1,9 @@
 {
-  "_comment": "Chefes/adversários temíveis de PoE2, para a narração dar peso e detalhe às lutas (poderes, artes, mecânicas), tratando-os como seres reais do mundo. Chave = nome como aparece no log (casa também por prefixo antes da vírgula). 'papel' = quem é; 'ameaca' = como luta/quais poderes (diegético, sem termos de jogo). ATENÇÃO: preencha com dados que você tenha certeza — é melhor descrever tematicamente do que errar mecânicas. Starter curável, como o npcs.json.",
-  "Count Geonor": { "papel": "o senhor amaldiçoado de Ogham", "ameaca": "brande o gelo e a ferocidade de uma besta, cercando o inimigo com lâminas geladas e investidas selvagens." },
-  "The Bloated Miller": { "papel": "um carrasco disforme do moinho", "ameaca": "esmaga com um cutelo imenso e usa o próprio peso monstruoso como arma." },
-  "Jamanra": { "papel": "o usurpador que se diz rei dos Maraketh", "ameaca": "comanda a tempestade e a areia, envolvendo o campo em ventos cortantes e raios." },
-  "Doryani": { "papel": "o arconte Vaal obcecado por poder ancestral", "ameaca": "canaliza relâmpagos e o poder do sangue, invocando a engenharia profana do seu império." }
+  "_comment": "Chefes de PoE2 (0.x: Atos 1-3), com papel + como lutam (poderes/mecânicas reais, da wiki), para a narração dar peso às lutas. Chave = nome como no log (casa por prefixo antes da vírgula). 'ameaca' diegética, sem termos de jogo. 'act_boss': true marca os chefes de ato (usado como marco na Cronologia). Curável — expanda com dados que tiver certeza.",
+  "Beira of the Rotten Pack": { "papel": "a senhora gélida de uma matilha apodrecida em Clearfell", "ameaca": "conjura o gelo e comanda feras putrefatas, cercando a presa com frio mortal e dentes." },
+  "Lachlann of Endless Lament": { "papel": "um espectro preso ao cemitério, condenado a um lamento sem fim", "ameaca": "invoca os mortos e a dor de sua maldição, arrastando os vivos para o luto." },
+  "Count Geonor": { "papel": "o nobre amaldiçoado da Mansão de Ferro", "ameaca": "brande o gelo e, ao ser ferido, veste a pele de uma besta — em forma de lobo, cada golpe seu envenena o sangue com uma corrupção que sangra até a morte.", "act_boss": true },
+  "Rudja": { "papel": "a Engenheira do Pavor, mente por trás de máquinas de guerra", "ameaca": "desencadeia engenhocas e explosões, transformando o campo num matadouro mecânico." },
+  "Jamanra": { "papel": "o Rei Ressurgido, usurpador que se diz senhor dos Maraketh", "ameaca": "comanda a tempestade e a areia, envolvendo o campo em ventos cortantes, raios e dunas que engolem os incautos.", "act_boss": true },
+  "Doryani": { "papel": "o Taumaturgo Real do império Vaal, obcecado por poder ancestral", "ameaca": "canaliza relâmpagos e o poder do sangue e, ferido, se funde a um colosso de metal que varre a arena com feixes de luz orbitais.", "act_boss": true }
 }

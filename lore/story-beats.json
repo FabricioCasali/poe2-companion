@@ -1,15 +1,17 @@
 {
-  "_comment": "Marcos CANÔNICOS da história de PoE2, ORDENADOS, para mesclar com a jornada do jogador na Cronologia. Cada beat é ancorado por 'ato' (1,2,3 ou 'endgame') e 'ordem' (dentro do ato). 'titulo' curto + 'texto' diegético. SPOILER-SAFE: descreva só a premissa daquele ponto, nunca desfechos/reviravoltas. Só aparecem beats até onde o jogador já chegou. Starter curável, como os outros lore/*.json — expanda/corrija à vontade.",
+  "_comment": "Marcos CANÔNICOS de PoE2 (0.x: Atos 1-3 + endgame), ORDENADOS, para mesclar com a jornada na Cronologia. Baseado na wiki. Ancorados por 'ato' (1,2,3 ou 'endgame') e 'ordem'. SPOILER-SAFE: só a premissa daquele ponto, nunca desfechos. Só aparecem beats até onde o jogador chegou. Curável.",
   "beats": [
-    { "id": "a1-chegada", "ato": 1, "ordem": 1, "titulo": "O exilado chega a Wraeclast", "texto": "Lançado a uma costa amaldiçoada, um banido desperta entre ruínas e mortos que não descansam.", "figuras": ["The Hooded One"] },
-    { "id": "a1-clearfell", "ato": 1, "ordem": 2, "titulo": "Clearfell, a vila assombrada", "texto": "Uma aldeia sitiada pela morte-viva; entre os poucos que resistem, uma menestrel guarda as canções do lugar.", "figuras": ["Una"] },
-    { "id": "a1-ogham", "ato": 1, "ordem": 3, "titulo": "A sombra sobre Ogham", "texto": "Um senhor amaldiçoado espalha o gelo e o medo pela região, e a terra clama por quem o enfrente.", "figuras": ["Count Geonor"] },
+    { "id": "a1-chegada", "ato": 1, "ordem": 1, "titulo": "O exilado chega a Wraeclast", "texto": "Lançado a uma costa amaldiçoada, um banido desperta entre ruínas e mortos que a praga não deixa descansar.", "figuras": ["The Hooded One"] },
+    { "id": "a1-clearfell", "ato": 1, "ordem": 2, "titulo": "Clearfell sob cerco", "texto": "Uma vila sitiada pela morte-viva; entre os poucos que resistem, a menestrel guarda as canções e um ferreiro conserta o aço dos que ainda lutam.", "figuras": ["Una", "Renly"] },
+    { "id": "a1-beira", "ato": 1, "ordem": 3, "titulo": "A fera do gelo", "texto": "Beira, senhora de uma matilha apodrecida, espalha o frio mortal pelas florestas de Clearfell.", "figuras": ["Beira of the Rotten Pack"] },
+    { "id": "a1-geonor", "ato": 1, "ordem": 4, "titulo": "O senhor da Mansão de Ferro", "texto": "Count Geonor, um nobre amaldiçoado que veste a pele de uma besta, ergue-se entre o exilado e o caminho adiante.", "figuras": ["Count Geonor"] },
 
-    { "id": "a2-vastiri", "ato": 2, "ordem": 1, "titulo": "Os desertos de Vastiri", "texto": "Sob um sol impiedoso, as caravanas Maraketh cruzam dunas sem fim, guiadas pela lua e pela lâmina.", "figuras": [] },
-    { "id": "a2-usurpador", "ato": 2, "ordem": 2, "titulo": "O usurpador ergue a tempestade", "texto": "Um pretenso rei reúne hostes e domina a areia e o trovão, ameaçando o povo do deserto.", "figuras": ["Jamanra"] },
+    { "id": "a2-vastiri", "ato": 2, "ordem": 1, "titulo": "As planícies de Vastiri", "texto": "Sob um sol impiedoso, as caravanas Maraketh cruzam dunas sem fim, guiadas pela lua e pela lâmina.", "figuras": [] },
+    { "id": "a2-semente", "ato": 2, "ordem": 2, "titulo": "A caça à Semente da Corrupção", "texto": "Uma corrupção antiga se espalha pelo deserto, e a trilha leva às suas raízes.", "figuras": [] },
+    { "id": "a2-jamanra", "ato": 2, "ordem": 3, "titulo": "O Rei Ressurgido ergue a tempestade", "texto": "Jamanra reúne hostes e domina a areia e o trovão, usurpando o poder e ameaçando o povo do deserto.", "figuras": ["Jamanra"] },
 
-    { "id": "a3-utzaal", "ato": 3, "ordem": 1, "titulo": "As selvas de Utzaal", "texto": "Pirâmides engolidas pela mata guardam o legado do império Vaal — altares de sangue e maquinário profano.", "figuras": ["Alva"] },
-    { "id": "a3-vaal", "ato": 3, "ordem": 2, "titulo": "O arconte e a ambição Vaal", "texto": "Nas ruínas, uma vontade obcecada por poder ancestral desperta engrenagens que deviam ter morrido com o império.", "figuras": ["Doryani"] },
+    { "id": "a3-utzaal", "ato": 3, "ordem": 1, "titulo": "As selvas de Utzaal", "texto": "Pântanos e pirâmides engolidos pela mata guardam o legado do império Vaal; caçadores de tesouro se juntam à busca.", "figuras": ["Alva"] },
+    { "id": "a3-doryani", "ato": 3, "ordem": 2, "titulo": "A taumaturgia profana dos Vaal", "texto": "Nas ruínas, Doryani, o Taumaturgo Real, desperta engrenagens e relâmpagos de um império que ousou desafiar a morte.", "figuras": ["Doryani"] },
 
     { "id": "eg-alem", "ato": "endgame", "ordem": 1, "titulo": "Além das fronteiras", "texto": "Cruzada a campanha, terras fraturadas se refazem a cada travessia — reinos distantes e hostis chamam os mais fortes." }
   ]

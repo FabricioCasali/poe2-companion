@@ -1,26 +1,26 @@
 {
-  "_comment": "Lore CURADO do mundo de PoE2, por ato/fase, para a narração tecer a saga no arco do jogo. Spoiler-safe: descreva só o que já se vive naquele ponto. Chaves: '1','2','3' (atos) e 'endgame'. 'situacao' = frase diegética do momento; 'regiao' = nome do lugar; 'figuras' = nomes que rondam o arco; 'monstros' = criaturas típicas da região (diegético, sem termos de jogo). Refine/expanda à vontade.",
+  "_comment": "Lore CURADO do mundo de PoE2 (campanha 0.x: Atos 1-3 + endgame), por ato, para a narração tecer a saga no arco do jogo. Baseado na wiki (fextralife/poe2wiki/maxroll). Spoiler-safe: descreve só a premissa daquele ponto, nunca desfechos. Chaves: '1','2','3','endgame'. Refine/expanda à vontade.",
   "1": {
-    "regiao": "as terras cinzentas de Wraeclast, ao redor de Clearfell e Ogham",
-    "situacao": "uma costa amaldiçoada onde os mortos não descansam e uma corrupção antiga escorre pela terra; um exilado recém-chegado tenta apenas sobreviver ao anoitecer.",
+    "regiao": "as terras de Wraeclast, ao redor de Clearfell e do Acampamento",
+    "situacao": "uma costa cinzenta assolada por uma praga que ergue os mortos; um exilado recém-chegado tenta sobreviver enquanto a vila de Clearfell resiste ao cerco da morte-viva.",
     "figuras": ["Una", "Renly", "The Hooded One"],
-    "monstros": "mortos reanimados, aldeões corrompidos, feras esfomeadas das matas e coisas que rastejam nas ruínas."
+    "monstros": "mortos reanimados, aldeões corrompidos, feras das matas e horrores nascidos da praga necrótica."
   },
   "2": {
-    "regiao": "os desertos de Vastiri e as caravanas do povo Maraketh",
-    "situacao": "dunas sem fim sob um sol impiedoso, onde tribos nômades resistem enquanto algo muito antigo se agita sob a areia.",
-    "figuras": ["Alva", "Risu"],
-    "monstros": "predadores do deserto, bandidos das dunas, mortos ressecados e servos de um mal soterrado."
+    "regiao": "as planícies de Vastiri e as caravanas do povo Maraketh",
+    "situacao": "desertos sem fim sob um sol impiedoso, onde os Maraketh resistem enquanto se caça a Semente da Corrupção — e um rei ressurgido reúne hostes e ergue as tempestades de areia.",
+    "figuras": ["Jamanra", "Risu"],
+    "monstros": "predadores do deserto, bandidos das dunas, mortos ressequidos, engenhos de guerra e servos do rei usurpador."
   },
   "3": {
     "regiao": "as selvas de Utzaal e as ruínas do império Vaal",
-    "situacao": "pirâmides engolidas pela mata, altares de sacrifício e maquinário sinistro de um império que ousou desafiar a morte.",
-    "figuras": ["Doryani", "Alva"],
-    "monstros": "cultistas Vaal, autômatos de bronze e carne, feras da selva e demônios chamados por sangue derramado."
+    "situacao": "pântanos e pirâmides engolidos pela mata guardam o legado dos Vaal — altares de sacrifício, taumaturgia profana e maquinário que desafiou a própria morte.",
+    "figuras": ["Alva", "Doryani", "The Hooded One"],
+    "monstros": "cultistas Vaal, autômatos e construtos de bronze e carne, feras da selva e demônios chamados por sangue."
   },
   "endgame": {
     "regiao": "reinos distantes além das fronteiras do mundo conhecido",
-    "situacao": "terras fraturadas que se refazem a cada travessia, hostis e instáveis, onde só os mais fortes ousam se embrenhar em busca de poder.",
+    "situacao": "terras fraturadas que se refazem a cada travessia, hostis e instáveis, onde só os mais fortes ousam se embrenhar em busca de poder e do fim da corrupção.",
     "figuras": ["The Hooded One"],
     "monstros": "horrores de toda parte reunidos — mortos, feras, construtos Vaal e aberrações de outros planos, mais fortes a cada passo adiante."
   }
