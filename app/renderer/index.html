@@ -335,6 +335,25 @@
       mask-image: linear-gradient(to bottom, transparent 0, #000 26px, #000 100%);
     }
     .story-toast-preview:empty { display: none; }
+
+    /* ===== Guia da área (objetivos do mapa atual — sempre visível, click-through) ===== */
+    .area-guide {
+      position: fixed; top: 10px; left: 12px; z-index: 2400; width: 268px; max-width: 42vw;
+      pointer-events: none; padding: 9px 12px 10px; color: var(--ink);
+      background: linear-gradient(180deg, oklch(0.16 0.013 62 / 0.82), oklch(0.10 0.011 60 / 0.82));
+      backdrop-filter: blur(2px); border: 1px solid var(--border-soft);
+      box-shadow: 0 5px 18px oklch(0.05 0.01 60 / 0.55); border-top: 2px solid var(--gold-soft);
+    }
+    .area-guide[hidden] { display: none; }
+    .ag-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .ag-name { font-family: var(--f-display); font-size: 14px; font-weight: 700; letter-spacing: 0.02em; color: var(--gold); }
+    .ag-act { font-family: var(--f-mono); font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-dim); white-space: nowrap; }
+    .ag-desc { font-family: var(--f-body); font-size: 11px; line-height: 1.4; color: var(--ink-dim); font-style: italic; margin-top: 2px; }
+    .ag-obj { list-style: none; margin: 7px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+    .ag-obj li { font-family: var(--f-body); font-size: 12px; line-height: 1.3; color: var(--ink); padding-left: 2px; }
+    .ag-obj .ag-boss { color: oklch(0.78 0.11 35); }
+    .ag-obj .ag-town { color: var(--gold); }
+    .ag-obj .ag-mon { color: var(--ink-dim); font-size: 11px; }
     @keyframes quill-pulse { 0%, 100% { opacity: 0.45; transform: rotate(-4deg); } 50% { opacity: 1; transform: rotate(4deg); } }
 
     /* ===== HUD recolhido (F6/ESC): esconde faixa/painéis/dock; a prévia do diário permanece ===== */
@@ -464,6 +483,9 @@
       <div class="story-toast-head"><span class="story-toast-quill">✍</span><span id="story-toast-status" class="story-toast-status"></span></div>
       <div id="story-toast-preview" class="story-toast-preview"></div>
     </div>
+
+    <!-- Guia da área: nome + objetivos do mapa atual (dado do jogo, via WorldAreas) -->
+    <div id="area-guide" class="area-guide" hidden></div>
 
     <div id="windows">
       <!-- LORE -->

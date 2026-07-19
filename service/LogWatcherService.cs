@@ -12,6 +12,8 @@ namespace PoeCompanion.Service;
 public sealed class LogWatcherService(
     GameState state,
     NarrationEngine narration,
+    WorldAreas worldAreas,
+    NarrationHub hub,
     IOptions<CompanionOptions> options,
     ILogger<LogWatcherService> logger) : BackgroundService
 {
@@ -51,15 +53,27 @@ public sealed class LogWatcherService(
         // Replay done: from here on, events are live and eligible for narration.
         narration.GoLive();
 
-        // Follow new lines from the end (history already seeded above).
+        // Follow new lines from the end (history already seeded above). O callback LIVE também empurra
+        // o "Guia da área" ao trocar de mapa (só ao vivo — o replay acima usa state.Feed direto).
         var watcher = new LogWatcher(path);
         try
         {
-            await watcher.RunAsync(state.Feed, fromStart: false, ct: ct).ConfigureAwait(false);
+            await watcher.RunAsync(ev =>
+            {
+                state.Feed(ev);
+                if (ev.Kind == "area") PublishGuide(ev.GetString("code"), ct);
+            }, fromStart: false, ct: ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
             // normal shutdown
         }
+    }
+
+    // Empurra o guia da área atual pra todos os overlays. Fire-and-forget; o hub isola falhas por-socket.
+    private void PublishGuide(string? code, CancellationToken ct)
+    {
+        var guide = worldAreas.Guide(code);
+        _ = hub.PublishAsync(new { type = "area-guide", guide }, ct);
     }
 }

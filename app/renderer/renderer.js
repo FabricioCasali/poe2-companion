@@ -50,6 +50,7 @@ const convFrom = document.getElementById('conv-from');
 const convTo = document.getElementById('conv-to');
 const convResult = document.getElementById('conv-result');
 let tradeCur = []; // últimas cotações {name, value(exalted), divine} — base do conversor
+const areaGuide = document.getElementById('area-guide');
 const sagaSpine = document.getElementById('saga-spine');
 const sagaEvents = document.getElementById('saga-events');
 const sagaRead = document.getElementById('saga-read');
@@ -148,6 +149,7 @@ function refresh() {
   // Sincroniza o char escolhido no servidor (vale pro Assist E pra Story), mesmo com o painel fechado.
   const sc = savedChar(); if (sc) sendMsg({ type: 'set-character', character: sc });
   sendMsg({ type: 'assist-status' });
+  sendMsg({ type: 'area-guide' }); // guia da área atual (nome + objetivos)
   // Reconexão: repopula os dados dos módulos que já estão abertos (a janela restaurada
   // dispara os requests antes do socket abrir, e eles se perdem — aqui reenviamos).
   MODULES.forEach(mod => { if (isOpen(mod)) sendModuleData(mod); });
@@ -193,6 +195,7 @@ function handle(raw) {
         }
       }
       break;
+    case 'area-guide': renderAreaGuide(m); break;
     case 'saga-map': renderSaga(m); break;
     case 'trade-currencies': renderTradeCurrencies(m); break;
     case 'trade-listings': renderTradeListings(m); break;
@@ -684,6 +687,23 @@ function requestSaga() { sendMsg({ type: 'saga-timeline', character: savedChar()
 // Cronologia ramificada: espinha do mundo (seletor) + palco fixo (ramo | conto).
 const SG_GLYPH = { boss: '⚔', quest: '✦', death: '†', arrival: '⟡' };
 function sgEsc(s) { return (s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+// Guia da área: nome + descrição + objetivos (chefes a matar) do mapa atual. Dado do jogo (WorldAreas).
+function renderAreaGuide(m) {
+  if (!areaGuide) return;
+  const g = m.guide;
+  if (!g || !g.name) { areaGuide.hidden = true; areaGuide.innerHTML = ''; return; }
+  const act = g.act ? 'Ato ' + g.act + (g.level ? ' · nv ' + g.level : '') : '';
+  let obj = '';
+  if (g.town) obj = '<li class="ag-town">🏠 Cidade — descanse, reequipe e siga</li>';
+  else if (g.bosses && g.bosses.length) obj = g.bosses.map(b => '<li class="ag-boss">⚔ Derrote ' + sgEsc(b) + '</li>').join('');
+  else if (g.monsters && g.monsters.length) obj = '<li class="ag-mon">Espreitam aqui: ' + sgEsc(g.monsters.join(', ')) + '</li>';
+  areaGuide.innerHTML =
+    '<div class="ag-head"><span class="ag-name">' + sgEsc(g.name) + '</span>' + (act ? '<span class="ag-act">' + act + '</span>' : '') + '</div>' +
+    (g.desc ? '<div class="ag-desc">' + sgEsc(g.desc) + '</div>' : '') +
+    (obj ? '<ul class="ag-obj">' + obj + '</ul>' : '');
+  areaGuide.hidden = false;
+}
 
 function renderSaga(m) {
   if (!sagaSpine) return;

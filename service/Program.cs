@@ -82,6 +82,7 @@ builder.Services.AddSingleton<WorldLore>(sp =>
 builder.Services.AddSingleton<BossLore>();
 builder.Services.AddSingleton<StoryBeats>();
 builder.Services.AddSingleton<QuestStatus>();
+builder.Services.AddSingleton<WorldAreas>();
 
 builder.Services.AddSingleton<NarrationGate>(sp =>
 {
@@ -137,7 +138,7 @@ app.Map("/ws", async (HttpContext ctx, GameState state, ILlmProvider llm,
     IAssistProvider assist, AssistGate assistGate, AssistSessions sessions, AssistTranscript transcript,
     NarrationHub narrationHub, NarrationEngine narration, ChronicleStore chronicles,
     PoeAccount account, PoeCompanion.Service.Api.TradeService trade, StoryBeats storyBeats,
-    WorldLore worldLore, QuestStatus questStatus, BuildSnapshotStore builds,
+    WorldLore worldLore, QuestStatus questStatus, BuildSnapshotStore builds, WorldAreas worldAreas,
     IOptions<CompanionOptions> options, ILoggerFactory loggerFactory) =>
 {
     if (!ctx.WebSockets.IsWebSocketRequest)
@@ -149,7 +150,7 @@ app.Map("/ws", async (HttpContext ctx, GameState state, ILlmProvider llm,
     var logger = loggerFactory.CreateLogger("CompanionSocket");
     await CompanionSocket.HandleAsync(socket, state, llm, assist, assistGate, sessions, transcript,
         narrationHub, narration, chronicles, account, trade, storyBeats, worldLore, questStatus, builds,
-        options.Value, logger, ctx.RequestAborted);
+        worldAreas, options.Value, logger, ctx.RequestAborted);
 });
 
 app.Run();

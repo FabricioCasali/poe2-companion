@@ -135,6 +135,12 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
         lock (_lock) return chronicle.LastAreaKind;
     }
 
+    /// <summary>Código da área atual (ex.: "G1_1"), para o Guia da área.</summary>
+    public string? CurrentAreaCode()
+    {
+        lock (_lock) return chronicle.LastAreaCode;
+    }
+
     /// <summary>Live situational context for the "Agora" strip.</summary>
     public ContextSnapshot Context()
     {

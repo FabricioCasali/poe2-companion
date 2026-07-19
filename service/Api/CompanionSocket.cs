@@ -41,7 +41,7 @@ public static class CompanionSocket
         IAssistProvider assist, AssistGate assistGate, AssistSessions sessions, AssistTranscript transcript,
         NarrationHub narrationHub, NarrationEngine narration, ChronicleStore chronicles,
         PoeAccount account, TradeService trade, StoryBeats storyBeats, WorldLore worldLore,
-        QuestStatus questStatus, BuildSnapshotStore builds,
+        QuestStatus questStatus, BuildSnapshotStore builds, WorldAreas worldAreas,
         CompanionOptions options, ILogger logger, CancellationToken ct)
     {
         // One gate serializes EVERY write to this socket — both request/response replies and the
@@ -168,6 +168,13 @@ public static class CompanionSocket
                             items = done.Select(q => $"{q.Area} — {q.Info} ({q.Label})").ToList(),
                         };
                         await SendAsync(socket, new { type = "saga-recap", text, quests }, sendGate, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    case "area-guide":
+                    {
+                        // Guia da área atual (nome + objetivos), sob demanda — na conexão/reconexão.
+                        var guide = worldAreas.Guide(state.CurrentAreaCode());
+                        await SendAsync(socket, new { type = "area-guide", guide }, sendGate, ct).ConfigureAwait(false);
                         break;
                     }
                     case "saga-timeline":

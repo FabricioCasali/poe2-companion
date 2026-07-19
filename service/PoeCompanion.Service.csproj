@@ -44,6 +44,9 @@
     <Content Include="..\lore\quest-rewards.json" Link="lore\quest-rewards.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Content Include="..\lore\world-areas.json" Link="lore\world-areas.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
 </Project>

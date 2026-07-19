@@ -36,6 +36,7 @@ public sealed class Chronicle
     private string _location = new Frontier().Label();
     private (int act, string diff)? _lastActKey;
     private string? _lastAreaKind;
+    private string? _lastAreaCode;
     private bool _seenEndgame;
     private DateTime _latestTs = DateTime.MinValue;
 
@@ -45,6 +46,9 @@ public sealed class Chronicle
     /// Lets the narration engine start in the right segment after the replay, so the first
     /// return-to-town narrates instead of being absorbed as segment-init.</summary>
     public string? LastAreaKind => _lastAreaKind;
+
+    /// <summary>Código da área atual (ex.: "G1_1"), para o Guia da área. Null se nenhuma ainda.</summary>
+    public string? LastAreaCode => _lastAreaCode;
 
     /// <summary>Se o jogador já chegou ao endgame (mapas). Molda a intensidade dos marcos do poll:
     /// quedas de chefe/recompensas viram marco na campanha e cue leve no endgame (evita spam em mapas).</summary>
@@ -88,6 +92,7 @@ public sealed class Chronicle
         var act = d.GetValueOrDefault("act") as int?;
         var areaLevel = ev.Get<int>("area_level");
         var code = d.GetValueOrDefault("code") as string;
+        if (!string.IsNullOrEmpty(code)) _lastAreaCode = code;
 
         // Literal current location (non-monotonic) for the "Agora" readout.
         _location = new Frontier(diff, act ?? 1, areaLevel, code, kind).Label();
