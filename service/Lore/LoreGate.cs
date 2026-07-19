@@ -7,18 +7,16 @@ namespace PoeCompanion.Service.Lore;
 public sealed record LorePrompt(string System, string Context, string Question, string Frontier);
 
 /// <summary>
-/// Tracks the spoiler frontier and witnessed story beats, and builds gated prompts.
-/// Faithful port of <c>LoreGate</c> in <c>pob_mcp/lore.py</c>.
+/// Tracks the spoiler frontier and witnessed story beats, and builds gated prompts. Faithful port of
+/// <c>LoreGate</c> in <c>pob_mcp/lore.py</c> — but PER PERSONAGEM: cada char tem sua própria fronteira,
+/// beats e chefes ouvidos, para que um char de campanha não herde o endgame de outro (spoiler) nem
+/// misture NPCs. As sobrecargas sem char usam um balde "" (usado pelos testes de port).
 ///
-/// The LLM supplies the lore; this class constrains *how much* it may reveal:
-/// only up to the frontier the player has actually reached, anchored on the beats
-/// they have literally witnessed.
+/// The LLM supplies the lore; this class constrains *how much* it may reveal: only up to the frontier
+/// the current character has actually reached, anchored on the beats they witnessed.
 /// </summary>
 public sealed class LoreGate
 {
-    // The default system prompt, verbatim from lore.py so the C# port produces the
-    // same gated prompt as the Python oracle. The service may override it by loading
-    // prompts/lore-system.txt (see LoreGate(systemPromptOverride)).
     public const string DefaultSystem =
         "Você é um lore-master de Path of Exile 2 que responde SEM SPOILER. " +
         "Regra absoluta: só revele elementos da história ATÉ a fronteira de progresso " +
@@ -26,82 +24,93 @@ public sealed class LoreGate
         "atual do jogador e ofereça só o que é seguro, sem entregar o que vem depois. " +
         "Prefira ancorar a resposta no que o jogador comprovadamente já viu.";
 
-    private readonly string _system;
-    private readonly List<Beat> _beats = new();
-    private readonly HashSet<(string, string)> _seen = new();
-    private readonly Dictionary<string, int> _bosses = new(); // speaker -> times heard
+    private sealed class Lore
+    {
+        public Frontier Frontier = new();
+        public readonly List<Beat> Beats = new();
+        public readonly HashSet<(string, string)> Seen = new();
+        public readonly Dictionary<string, int> Bosses = new(); // speaker -> times heard
+    }
 
-    public Frontier Frontier { get; private set; } = new();
+    private readonly string _system;
+    private readonly Dictionary<string, Lore> _byChar = new(StringComparer.OrdinalIgnoreCase);
 
     public LoreGate(string? systemPromptOverride = null)
     {
         _system = string.IsNullOrWhiteSpace(systemPromptOverride) ? DefaultSystem : systemPromptOverride;
     }
 
-    public void Feed(LogEvent ev)
+    private Lore For(string? character)
     {
+        var key = character ?? "";
+        if (!_byChar.TryGetValue(key, out var st)) _byChar[key] = st = new Lore();
+        return st;
+    }
+
+    public void Feed(LogEvent ev, string? character = null)
+    {
+        var st = For(character);
         var d = ev.Data;
         if (ev.Kind == "area")
         {
             var cand = new Frontier(
                 Difficulty: d.GetValueOrDefault("difficulty") as string ?? "normal",
-                Act: IntOr(d, "act", Frontier.Act),
-                AreaLevel: IntOr(d, "area_level", Frontier.AreaLevel),
+                Act: IntOr(d, "act", st.Frontier.Act),
+                AreaLevel: IntOr(d, "area_level", st.Frontier.AreaLevel),
                 AreaCode: d.GetValueOrDefault("code") as string,
                 Kind: d.GetValueOrDefault("kind") as string);
 
             // Only advance the ceiling; backtracking to town never lowers it.
-            if (cand.IsAheadOf(Frontier))
-            {
-                Frontier = cand;
-            }
+            if (cand.IsAheadOf(st.Frontier))
+                st.Frontier = cand;
             else
-            {
-                // Keep latest area_code/kind for context without moving the key.
-                Frontier = Frontier with
+                st.Frontier = st.Frontier with
                 {
                     AreaCode = d.GetValueOrDefault("code") as string,
-                    Kind = d.GetValueOrDefault("kind") as string ?? Frontier.Kind,
+                    Kind = d.GetValueOrDefault("kind") as string ?? st.Frontier.Kind,
                 };
-            }
         }
         else if (ev.Kind == "dialogue" && d.GetValueOrDefault("likely_npc") is true)
         {
             var speaker = (string)d["speaker"]!;
             var text = (string)d["text"]!;
-            var beat = new Beat(speaker, text, ev.Ts, Frontier.Label());
-            _bosses[speaker] = _bosses.GetValueOrDefault(speaker) + 1;
-            if (_seen.Add(beat.Key()))
-                _beats.Add(beat);
+            var beat = new Beat(speaker, text, ev.Ts, st.Frontier.Label());
+            st.Bosses[speaker] = st.Bosses.GetValueOrDefault(speaker) + 1;
+            if (st.Seen.Add(beat.Key()))
+                st.Beats.Add(beat);
         }
     }
 
-    // Python's `d.get(key) or fallback`: null OR 0 falls back.
     private static int IntOr(IReadOnlyDictionary<string, object?> d, string key, int fallback)
     {
         if (d.TryGetValue(key, out var v) && v is int i && i != 0) return i;
         return fallback;
     }
 
-    /// <summary>Distinct NPC/boss speakers the player has heard, most-heard first.</summary>
-    public IReadOnlyList<string> CharactersMet() =>
-        _bosses.OrderByDescending(kv => kv.Value).Select(kv => kv.Key).ToList();
+    // ---- parameterless overloads (balde "", usadas pelos testes de port) ----
+    public Frontier Frontier => For("").Frontier;
+    public IReadOnlyList<string> CharactersMet() => CharactersMetFor("");
+    public IReadOnlyList<Beat> Journal(int limit = 15) => JournalFor("", limit);
+    public LorePrompt BuildPrompt(string question) => BuildPrompt(question, "");
 
-    public IReadOnlyList<Beat> Journal(int limit = 15) =>
-        _beats.Count <= limit ? _beats.ToList() : _beats.GetRange(_beats.Count - limit, limit);
+    // ---- por personagem ----
+    public string FrontierLabelFor(string? character) => For(character).Frontier.Label();
 
-    public string BoundaryText()
+    /// <summary>Distinct NPC/boss speakers this character has heard, most-heard first.</summary>
+    public IReadOnlyList<string> CharactersMetFor(string? character) =>
+        For(character).Bosses.OrderByDescending(kv => kv.Value).Select(kv => kv.Key).ToList();
+
+    public IReadOnlyList<Beat> JournalFor(string? character, int limit = 15)
     {
-        var met = CharactersMet();
-        var metStr = met.Count > 0 ? string.Join(", ", met.Take(20)) : "(nenhum registrado no log)";
-        return $"FRONTEIRA DE PROGRESSO DO JOGADOR: {Frontier.Label()}.\n" +
-               $"PERSONAGENS/BOSSES QUE O JOGADOR JÁ ENCONTROU (fala capturada no log): {metStr}.";
+        var b = For(character).Beats;
+        return b.Count <= limit ? b.ToList() : b.GetRange(b.Count - limit, limit);
     }
 
-    /// <summary>Build a spoiler-safe prompt bundle for the LLM to answer <paramref name="question"/>.</summary>
-    public LorePrompt BuildPrompt(string question)
+    /// <summary>Build a spoiler-safe prompt bundle for the LLM, gated to <paramref name="character"/>'s progress.</summary>
+    public LorePrompt BuildPrompt(string question, string? character)
     {
-        var recent = _beats.Count <= 8 ? _beats : _beats.GetRange(_beats.Count - 8, 8);
+        var st = For(character);
+        var recent = st.Beats.Count <= 8 ? st.Beats : st.Beats.GetRange(st.Beats.Count - 8, 8);
         string journal;
         if (recent.Count == 0)
         {
@@ -119,8 +128,12 @@ public sealed class LoreGate
             journal = sb.ToString();
         }
 
-        var context = $"{BoundaryText()}\n\n" +
-                      $"BEATS RECENTES QUE O JOGADOR VIU (mais recentes):\n{journal}";
-        return new LorePrompt(_system, context, question, Frontier.Label());
+        var met = CharactersMetFor(character);
+        var metStr = met.Count > 0 ? string.Join(", ", met.Take(20)) : "(nenhum registrado no log)";
+        var boundary = $"FRONTEIRA DE PROGRESSO DO JOGADOR: {st.Frontier.Label()}.\n" +
+                       $"PERSONAGENS/BOSSES QUE O JOGADOR JÁ ENCONTROU (fala capturada no log): {metStr}.";
+
+        var context = $"{boundary}\n\nBEATS RECENTES QUE O JOGADOR VIU (mais recentes):\n{journal}";
+        return new LorePrompt(_system, context, question, st.Frontier.Label());
     }
 }

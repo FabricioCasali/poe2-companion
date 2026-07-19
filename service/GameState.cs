@@ -38,11 +38,11 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
         DetectedCharacter? current;
         lock (_lock)
         {
-            gate.Feed(ev);
             tracker.Feed(ev);
-            // O char atual é o detectado. Atribui a entrada da timeline a ele, para o recap/Cronologia
-            // não misturarem jornadas de personagens diferentes.
+            // O char atual é o detectado. Atribui a fronteira de lore E a entrada da timeline a ele,
+            // para o gate de spoiler, o recap e a Cronologia não misturarem jornadas de chars diferentes.
             current = tracker.Current;
+            gate.Feed(ev, current?.Name);
             entry = chronicle.Feed(ev, current?.Name);
         }
 
@@ -117,12 +117,16 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
 
     public LorePrompt BuildPrompt(string question)
     {
-        lock (_lock) return gate.BuildPrompt(question);
+        lock (_lock) return gate.BuildPrompt(question, tracker.Current?.Name);
     }
 
     public StateSnapshot Snapshot()
     {
-        lock (_lock) return new StateSnapshot(gate.Frontier.Label(), gate.CharactersMet());
+        lock (_lock)
+        {
+            var cur = tracker.Current?.Name;
+            return new StateSnapshot(gate.FrontierLabelFor(cur), gate.CharactersMetFor(cur));
+        }
     }
 
     /// <summary>Chronological journey entries. Com <paramref name="character"/>, só os daquele char
@@ -148,8 +152,11 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
     public ContextSnapshot Context()
     {
         lock (_lock)
+        {
+            var cur = tracker.Current?.Name;
             return new ContextSnapshot(
-                chronicle.CurrentLocation, chronicle.RecentDeaths(), chronicle.RecentCharacters());
+                chronicle.CurrentLocation, chronicle.RecentDeaths(cur), chronicle.RecentCharacters(5, cur));
+        }
     }
 
     /// <summary>The player's current character — always the detected one (log level-up + API XP gain).</summary>

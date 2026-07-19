@@ -160,24 +160,26 @@ public sealed class Chronicle
         return src.Count <= limit ? src.ToList() : src.GetRange(src.Count - limit, limit);
     }
 
-    /// <summary>Deaths within the last few log-minutes of the latest event.</summary>
-    public int RecentDeaths()
+    /// <summary>Deaths within the last few log-minutes of the latest event (do char, se informado).</summary>
+    public int RecentDeaths(string? character = null)
     {
         // No events fed yet (cold-start race: a client asks for context before the initial
         // replay lands) → _latestTs is still MinValue and subtracting the window would overflow.
         if (_latestTs == DateTime.MinValue) return 0;
         var cutoff = _latestTs.AddMinutes(-DeathWindowMinutes);
-        return _entries.Count(e => e.Kind == "death" && e.Ts >= cutoff);
+        return _entries.Count(e => e.Kind == "death" && e.Ts >= cutoff
+            && (character is null || string.Equals(e.Character, character, StringComparison.OrdinalIgnoreCase)));
     }
 
-    /// <summary>Distinct NPC/boss speakers most recently witnessed, newest first.</summary>
-    public IReadOnlyList<string> RecentCharacters(int n = 5)
+    /// <summary>Distinct NPC/boss speakers most recently witnessed, newest first (do char, se informado).</summary>
+    public IReadOnlyList<string> RecentCharacters(int n = 5, string? character = null)
     {
         var seen = new HashSet<string>();
         var result = new List<string>();
         for (var i = _entries.Count - 1; i >= 0 && result.Count < n; i--)
         {
             if (_entries[i].Kind != "beat") continue;
+            if (character is not null && !string.Equals(_entries[i].Character, character, StringComparison.OrdinalIgnoreCase)) continue;
             var speaker = _entries[i].Text.Split(':', 2)[0];
             if (seen.Add(speaker)) result.Add(speaker);
         }
