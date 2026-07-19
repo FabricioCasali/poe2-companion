@@ -11,14 +11,28 @@ namespace PoeCompanion.Service.Narration;
 /// If <paramref name="old"/> is null (first snapshot for a character) it returns nothing — we store
 /// the baseline silently instead of narrating the whole build as newly learned.
 /// </summary>
+/// <summary>Resultado de um diff de build: cues de CONTEXTO (folded na próxima passagem) e FEATS
+/// (marcos próprios — quedas de chefe/quests concluídas, ascensão — que disparam uma passagem).</summary>
+public sealed record BuildChanges(IReadOnlyList<string> Cues, IReadOnlyList<string> Feats)
+{
+    public static readonly BuildChanges Empty = new(Array.Empty<string>(), Array.Empty<string>());
+    public bool Any => Cues.Count > 0 || Feats.Count > 0;
+}
+
 public static class BuildDiff
 {
     private const int MaxCues = 6;
 
-    public static IReadOnlyList<string> Summarize(BuildSnapshot? old, BuildSnapshot cur)
+    /// <summary>
+    /// Diffs two snapshots. <paramref name="questName"/> nomeia um quest_stat (ex.: "derrotou Count
+    /// Geonor"); se null/sem mapeamento, o feat vira genérico. Ascensão e quests viram FEATS (marcos);
+    /// o resto (gemas/arma/maestria) vira cue de contexto.
+    /// </summary>
+    public static BuildChanges Summarize(BuildSnapshot? old, BuildSnapshot cur, Func<string, string?>? questName = null)
     {
         var cues = new List<string>();
-        if (old is null || cur is null) return cues;
+        var feats = new List<string>();
+        if (old is null || cur is null) return BuildChanges.Empty;
 
         // Newly learned arts + refined techniques (support gems socketed into a skill).
         foreach (var (skill, supports) in cur.Skills)
@@ -35,9 +49,9 @@ public static class BuildDiff
             }
         }
 
-        // A calling answered (ascendancy / specialisation growth).
+        // A calling answered (ascendancy / specialisation growth) — MARCO.
         if (cur.ClassRaw != old.ClassRaw || cur.SpecCount > old.SpecCount)
-            cues.Add("atendeu a um chamado maior e trilhou uma nova senda de poder");
+            feats.Add("atendeu a um chamado maior e trilhou uma nova senda de poder");
 
         // Grew in mastery (more nodes on the path).
         if (cur.PassiveCount > old.PassiveCount)
@@ -48,10 +62,16 @@ public static class BuildDiff
             (!old.Equipment.TryGetValue("Weapon", out var ow) || ow != w))
             cues.Add($"empunhou uma nova arma, {w}");
 
-        // Quest rewards gained ⇒ a trial completed (quest_stats set grew).
-        if (cur.QuestStats.Any(q => !old.QuestStats.Contains(q)))
-            cues.Add("concluiu uma provação de sua jornada, colhendo sua recompensa");
+        // Quest rewards gained ⇒ um feito concluído (quest_stats novos). MARCO, nomeado se possível.
+        foreach (var q in cur.QuestStats.Where(q => !old.QuestStats.Contains(q)))
+        {
+            var named = questName?.Invoke(q);
+            feats.Add(!string.IsNullOrWhiteSpace(named)
+                ? named!
+                : "concluiu uma provação de sua jornada, colhendo sua recompensa");
+        }
 
-        return cues.Count > MaxCues ? cues.GetRange(0, MaxCues) : cues;
+        if (cues.Count > MaxCues) cues = cues.GetRange(0, MaxCues);
+        return new BuildChanges(cues, feats);
     }
 }

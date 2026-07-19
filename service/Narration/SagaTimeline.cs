@@ -50,6 +50,7 @@ public static partial class SagaTimeline
                 "act" => $"Você chegou: {e.Text}",
                 "endgame" => "Você cruzou para além das fronteiras do mundo conhecido",
                 "death" => "Você tombou em combate e se reergueu",
+                "feat" => $"★ {e.Text}",   // marco: queda de chefe / quest concluída / ascensão
                 "beat" => e.Text,
                 _ => null,
             };

@@ -63,6 +63,7 @@ public sealed class NarrationEngine(
     private bool _segInit;
     private string? _bufChar, _bufCls, _bufLocation;
     private string? _bufAreaCode; // código da última área de CAMPO (mapa) da excursão, p/ o flavor do lugar
+    private readonly HashSet<string> _visitedAreas = new(); // lugares notáveis já visitados (1ª chegada)
     private DateTime _returnDeadlineUtc = DateTime.MaxValue; // != Max while a return passage awaits the poll
     private DateTime _lastFlushUtc = DateTime.MinValue;
 
@@ -172,7 +173,12 @@ public sealed class NarrationEngine(
                 _bufLocation = ev.Entry.Location;
                 // guarda o código do mapa em exploração (não sobrescreve com cidade/hideout), p/ o flavor
                 if (!string.IsNullOrEmpty(ev.Entry.AreaCode) && ev.Entry.AreaKind is not ("town" or "hideout"))
+                {
                     _bufAreaCode = ev.Entry.AreaCode;
+                    // 1ª chegada a um lugar notável (curado em areas.json) → cue de chegada na passagem.
+                    if (worldLore.HasArea(ev.Entry.AreaCode) && _visitedAreas.Add(ev.Entry.AreaCode))
+                        AddCue($"Pela primeira vez, adentrou {worldLore.AreaName(ev.Entry.AreaCode!)}.");
+                }
 
                 // New character with no tone yet → ask once; passages HOLD until onboarding.
                 if (prefs.Get(name) is null && _prompted.Add(name))
@@ -212,6 +218,12 @@ public sealed class NarrationEngine(
 
             case "build":
                 _pendingBuildCues.Add(entry.Text); // context only — folds into the next flush
+                break;
+
+            case "feat":
+                // Marco (queda de chefe/quest/ascensão via API REST) → narra uma passagem própria.
+                AddCue(NarrationGate.Diegetic(entry));
+                await FlushAsync(ActiveBuf, SegTag(_seg), forceFirst: true, applyFloor: true, ct).ConfigureAwait(false);
                 break;
 
             default: // level, and anything else with a diegetic cue → context

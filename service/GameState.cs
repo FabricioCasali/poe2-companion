@@ -58,18 +58,23 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
     /// "build" entry to the timeline and notifies observers through the SAME seam as log milestones,
     /// so the Story engine folds it in as context. Attributed to the polled character.
     /// </summary>
-    public void RecordBuildChange(string character, IReadOnlyList<string> cues)
+    public void RecordBuildChange(string character, IReadOnlyList<string> cues, IReadOnlyList<string>? feats = null)
     {
-        if (string.IsNullOrWhiteSpace(character) || cues is null || cues.Count == 0) return;
-        ChronicleEntry entry;
-        DetectedCharacter who;
+        if (string.IsNullOrWhiteSpace(character)) return;
+        var events = new List<ChronicleEvent>();
         lock (_lock)
         {
-            entry = chronicle.AddBuild(DateTime.Now, string.Join("; ", cues));
-            who = tracker.Resolve(character);
+            var who = tracker.Resolve(character);
+            if (cues is { Count: > 0 })
+                events.Add(new ChronicleEvent(chronicle.AddBuild(DateTime.Now, string.Join("; ", cues)), who));
+            // Feats (quedas de chefe/quests/ascensão via API) viram MARCOS próprios: um evento cada,
+            // para o engine narrar uma passagem e a Cronologia listar como feito.
+            if (feats is not null)
+                foreach (var f in feats)
+                    events.Add(new ChronicleEvent(chronicle.AddFeat(DateTime.Now, f), who));
         }
-        var msg = new ChronicleEvent(entry, who);
-        for (var i = 0; i < _observers.Count; i++) _observers[i](msg);
+        foreach (var msg in events)
+            for (var i = 0; i < _observers.Count; i++) _observers[i](msg);
     }
 
     /// <summary>All characters we've seen belong to the player (for the manual picker).</summary>

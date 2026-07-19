@@ -119,6 +119,10 @@ public sealed class Chronicle
     /// <summary>Record a build-change milestone (from the GGG API poll) into the timeline.</summary>
     public ChronicleEntry AddBuild(DateTime ts, string text) => Add("build", ts, text);
 
+    /// <summary>Record a FEAT milestone (boss/quest defeated, ascension — from the GGG API) — its own
+    /// beat that triggers a passage and shows on the Cronologia.</summary>
+    public ChronicleEntry AddFeat(DateTime ts, string text) => Add("feat", ts, text);
+
     private ChronicleEntry Add(string kind, DateTime ts, string text, string? areaKind = null, string? areaCode = null)
     {
         var entry = new ChronicleEntry(kind, ts, text, _location, areaKind, areaCode);

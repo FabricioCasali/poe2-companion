@@ -1,0 +1,4 @@
+{
+  "_comment": "Mapa CURÁVEL de quest_stat (como vem da API GET /character/poe2, campo passives.quest_stats) → texto de MARCO diegético (ex.: 'derrotou Count Geonor', 'concluiu a fuga de Clearfell'). PASSO 0: o formato real das chaves (texto legível vs hash) ainda precisa ser inspecionado — quando um quest_stat novo aparece SEM mapeamento, o serviço loga a chave crua ([diag] quest_stat sem mapeamento: <chave>). Copie essa chave pra cá com um texto bom. Enquanto não mapeado, o marco sai genérico ('concluiu uma provação'). Exemplo de formato:",
+  "_exemplo": { "algum_quest_stat_id": "derrotou Count Geonor e abriu caminho para além de Wraeclast" }
+}

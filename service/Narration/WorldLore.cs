@@ -14,7 +14,7 @@ namespace PoeCompanion.Service.Narration;
 public sealed partial class WorldLore
 {
     private readonly record struct Region(string Name, string Situation, string? Monsters);
-    private readonly record struct Area(string Flavor, string? Monsters);
+    private readonly record struct Area(string Name, string Flavor, string? Monsters);
     private readonly Dictionary<string, Region> _acts;        // "1".."3","endgame" -> região (ato)
     private readonly Dictionary<string, Area> _areas;         // código de área -> flavor + monstros
 
@@ -42,6 +42,12 @@ public sealed partial class WorldLore
 
     private static string WithMonsters(string line, string? monsters) =>
         string.IsNullOrWhiteSpace(monsters) ? line : $"{line} Criaturas que espreitam por aqui: {monsters!.Trim()}";
+
+    /// <summary>True se este código de área é um lugar notável (tem flavor curado em areas.json).</summary>
+    public bool HasArea(string? code) => !string.IsNullOrWhiteSpace(code) && _areas.ContainsKey(code!);
+
+    /// <summary>Nome legível de um lugar notável (ex.: "O Conclave"), ou o próprio código se sem nome.</summary>
+    public string AreaName(string code) => _areas.TryGetValue(code, out var a) && a.Name.Length > 0 ? a.Name : code;
 
     /// <summary>Just the region name for a frontier label (for the saga digest), or null.</summary>
     public string? RegionName(string? frontierLabel)
@@ -97,7 +103,8 @@ public sealed partial class WorldLore
                 var flavor = prop.Value.TryGetProperty("flavor", out var f) ? f.GetString() : null;
                 if (string.IsNullOrWhiteSpace(flavor)) continue;
                 var monstros = prop.Value.TryGetProperty("monstros", out var mo) ? mo.GetString() : null;
-                map[prop.Name] = new Area(flavor!.Trim(), monstros);
+                var nome = prop.Value.TryGetProperty("nome", out var nm) ? nm.GetString() : null;
+                map[prop.Name] = new Area(nome ?? "", flavor!.Trim(), monstros);
             }
         }
         catch { /* missing/corrupt → no area flavor */ }

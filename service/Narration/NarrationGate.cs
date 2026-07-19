@@ -73,6 +73,7 @@ public sealed class NarrationGate
         "endgame" => "Cruzou para além das fronteiras do mundo conhecido, rumo a reinos distantes e hostis.",
         "level" => "Endureceu, mais forte e experiente após incontáveis batalhas.",
         "build" => e.Text, // already-diegetic cues from BuildDiff (learning arts)
+        "feat" => e.Text,  // marco já-diegético (queda de chefe/quest/ascensão)
         "area" => "",       // segment control signal, never prose
         _ => e.Text,
     };

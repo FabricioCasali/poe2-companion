@@ -17,6 +17,7 @@ public sealed class BuildPollService(
     PoeAccount account,
     BuildSnapshotStore snapshots,
     GameState state,
+    QuestLore questLore,
     ReturnToTownSignal returnToTown,
     IOptions<CompanionOptions> options,
     ILogger<BuildPollService> logger) : BackgroundService
@@ -60,8 +61,14 @@ public sealed class BuildPollService(
             var snap = await account.GetCharacterAsync(character, ct).ConfigureAwait(false);
             if (snap is null) return; // no session / nothing cached
             var previous = snapshots.Get(character);
-            var cues = BuildDiff.Summarize(previous, snap);
-            if (cues.Count > 0) state.RecordBuildChange(character, cues); // fold into the next passage
+            // Resolve o nome do feito; loga quest_stats sem mapeamento (PASSO 0 — curar quests.json).
+            var changes = BuildDiff.Summarize(previous, snap, q =>
+            {
+                var named = questLore.Name(q);
+                if (named is null) logger.LogInformation("[diag] quest_stat sem mapeamento: {Q}", q);
+                return named;
+            });
+            if (changes.Any) state.RecordBuildChange(character, changes.Cues, changes.Feats);
             snapshots.Set(character, snap);
         }
         catch (OperationCanceledException) { throw; }
