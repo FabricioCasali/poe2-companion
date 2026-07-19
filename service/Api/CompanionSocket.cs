@@ -41,6 +41,7 @@ public static class CompanionSocket
         IAssistProvider assist, AssistGate assistGate, AssistSessions sessions, AssistTranscript transcript,
         NarrationHub narrationHub, NarrationEngine narration, ChronicleStore chronicles,
         PoeAccount account, TradeService trade, StoryBeats storyBeats, WorldLore worldLore,
+        QuestStatus questStatus, BuildSnapshotStore builds,
         CompanionOptions options, ILogger logger, CancellationToken ct)
     {
         // One gate serializes EVERY write to this socket — both request/response replies and the
@@ -155,7 +156,18 @@ public static class CompanionSocket
                     {
                         // "Previously, on…": resumo durável da saga (SagaDigest, já existente).
                         var text = SagaDigest.Build(state.Timeline(400), worldLore);
-                        await SendAsync(socket, new { type = "saga-recap", text }, sendGate, ct).ConfigureAwait(false);
+                        // Progresso de campanha: provações concluídas / total, derivado do quest_stats
+                        // (via QuestStatus) do último snapshot do personagem atual.
+                        var ch = state.CurrentCharacter()?.Name;
+                        var snap = !string.IsNullOrWhiteSpace(ch) ? builds.Get(ch!) : null;
+                        var done = snap is not null ? questStatus.Completed(snap.QuestStats) : new List<CompletedQuest>();
+                        var quests = new
+                        {
+                            done = done.Count,
+                            total = questStatus.KnownQuests,
+                            items = done.Select(q => $"{q.Area} — {q.Info} ({q.Label})").ToList(),
+                        };
+                        await SendAsync(socket, new { type = "saga-recap", text, quests }, sendGate, ct).ConfigureAwait(false);
                         break;
                     }
                     case "saga-timeline":

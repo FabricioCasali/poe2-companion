@@ -113,18 +113,25 @@ public sealed class CliAssistProvider(McpSettings? mcp, string executable = "cla
             string? errorMsg = null;
             string? lastSession = null;
 
+            // Timeout de INATIVIDADE (não total): tolera um run longo que segue produzindo linhas,
+            // mas mata se o CLI travar sem saída nenhuma por esse tempo (senão o socket ficaria preso).
+            const int idleSeconds = 180;
+            using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
             while (true)
             {
+                idle.CancelAfter(TimeSpan.FromSeconds(idleSeconds)); // reinicia a janela a cada leitura
                 string? line;
                 try
                 {
-                    line = await process.StandardOutput.ReadLineAsync(ct).ConfigureAwait(false);
+                    line = await process.StandardOutput.ReadLineAsync(idle.Token).ConfigureAwait(false);
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
-                    TryKill(process);
-                    throw;
+                    // Sem nenhuma saída por idleSeconds → travou. O finally abaixo mata o processo.
+                    throw new LlmException($"a resposta travou (sem saída por {idleSeconds}s) — tente de novo.");
                 }
+                catch (OperationCanceledException) { throw; } // shutdown / cancelamento real
                 if (line is null) break;
                 if (line.Length == 0) continue;
 

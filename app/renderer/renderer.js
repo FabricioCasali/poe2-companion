@@ -39,6 +39,7 @@ const storyRecap = document.getElementById('story-recap');
 const storyRecapText = document.getElementById('story-recap-text');
 const storyOpenFolder = document.getElementById('story-open-folder');
 const storyExport = document.getElementById('story-export');
+const storyQuests = document.getElementById('story-quests');
 const tradeCurrencies = document.getElementById('trade-currencies');
 const tradeListings = document.getElementById('trade-listings');
 const tradeLatest = document.getElementById('trade-latest');
@@ -179,6 +180,16 @@ function handle(raw) {
         const txt = (m.text || '').trim();
         storyRecapText.textContent = txt;
         storyRecap.hidden = !txt;
+      }
+      if (storyQuests) {
+        const q = m.quests;
+        if (q && q.total > 0) {
+          storyQuests.textContent = `provações: ${q.done}/${q.total}`;
+          storyQuests.title = (q.items && q.items.length) ? q.items.join('\n') : 'nenhuma provação registrada ainda';
+          storyQuests.hidden = false;
+        } else {
+          storyQuests.hidden = true;
+        }
       }
       break;
     case 'saga-timeline': renderSaga(m); break;

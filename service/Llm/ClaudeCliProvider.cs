@@ -85,18 +85,23 @@ public sealed class ClaudeCliProvider(string executable = "claude") : ILlmProvid
             var sawPartial = false;
             string? errorMsg = null;
 
+            // Timeout de INATIVIDADE: tolera um run longo e ativo, mas mata se o CLI travar sem saída.
+            const int idleSeconds = 180;
+            using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
             while (true)
             {
+                idle.CancelAfter(TimeSpan.FromSeconds(idleSeconds));
                 string? line;
                 try
                 {
-                    line = await process.StandardOutput.ReadLineAsync(ct).ConfigureAwait(false);
+                    line = await process.StandardOutput.ReadLineAsync(idle.Token).ConfigureAwait(false);
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
-                    TryKill(process);
-                    throw;
+                    throw new LlmException($"a resposta travou (sem saída por {idleSeconds}s) — tente de novo.");
                 }
+                catch (OperationCanceledException) { throw; } // shutdown / cancelamento real
                 if (line is null) break;
                 if (line.Length == 0) continue;
 
