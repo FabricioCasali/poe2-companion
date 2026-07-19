@@ -501,13 +501,13 @@ function updateToastPositionable(hudOn) {
 
 // Impressão pausada (estilo RPG): o stream enche o buffer; o typewriter revela devagar. Rola sozinho
 // pro fim, com fade no topo (via máscara CSS). Acelera só quando fica MUITO atrás, pra não durar demais.
-function toastStartTyper() { if (!toastTypeTimer) toastTypeTimer = setInterval(toastTick, 25); }
+function toastStartTyper() { if (!toastTypeTimer) toastTypeTimer = setInterval(toastTick, 45); }
 function toastStopTyper() { if (toastTypeTimer) { clearInterval(toastTypeTimer); toastTypeTimer = null; } }
 function toastTick() {
   if (!storyToast || !storyToastPreview) { toastStopTyper(); return; }
   if (toastShown < toastBuf.length) {
     const remaining = toastBuf.length - toastShown;
-    const step = remaining > 1000 ? 3 : remaining > 450 ? 2 : 1; // pace de leitura; acelera só se MUITO atrás
+    const step = remaining > 3000 ? 2 : 1; // 1 char por tick (ritmo de leitura); só acelera com backlog enorme
     toastShown = Math.min(toastBuf.length, toastShown + step);
     storyToastPreview.textContent = toastBuf.slice(0, toastShown);
     storyToastPreview.scrollTop = storyToastPreview.scrollHeight; // acompanha o texto (fade no topo via CSS)
