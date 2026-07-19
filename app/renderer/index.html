@@ -268,6 +268,7 @@
     .story-recap[hidden] { display: none; }
     .story-recap-label { display: block; font-family: var(--f-display); font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); margin-bottom: 4px; }
     #story-recap-text { white-space: pre-wrap; }
+    .story-actions { display: flex; gap: 8px; margin-bottom: 11px; }
 
     /* ===== Prévia do diário (semi-transparente, posicionável, sobre o jogo) ===== */
     .story-toast {
@@ -518,6 +519,10 @@
             <div class="win-body" id="story-body">
               <div id="story-recap" class="story-recap" hidden><span class="story-recap-label">Na sua saga até aqui…</span><span id="story-recap-text"></span></div>
               <div id="story-chip" class="story-chip none">Aguardando o primeiro personagem…</div>
+              <div class="story-actions">
+                <button id="story-open-folder" class="btn assist-mini" title="Abrir a pasta das crônicas">abrir pasta</button>
+                <button id="story-export" class="btn assist-mini" title="Salvar a crônica deste personagem num arquivo">exportar</button>
+              </div>
               <div id="story-prose" class="story-prose"></div>
               <div id="story-empty" class="story-empty">A crônica do seu personagem será escrita aqui, conforme você joga.</div>
             </div>

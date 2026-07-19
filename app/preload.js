@@ -23,5 +23,8 @@ contextBridge.exposeInMainWorld('companion', {
   openExternal: (url) => ipcRenderer.send('open-external', url),
   // Conecta a conta do trade: abre o login oficial, captura o POESESSID. Resolve {ok, message}.
   tradeLogin: () => ipcRenderer.invoke('trade-login'),
+  // Crônica: abrir a pasta / exportar (salvar como) o .md do personagem.
+  chronicleOpenFolder: () => ipcRenderer.invoke('chronicle-open-folder'),
+  chronicleExport: (character) => ipcRenderer.invoke('chronicle-export', character),
   onTradeConnected: (cb) => ipcRenderer.on('trade-connected', (_e, info) => cb(info)),
 });

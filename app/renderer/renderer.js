@@ -37,6 +37,8 @@ const storyChip = document.getElementById('story-chip');
 const storyEmpty = document.getElementById('story-empty');
 const storyRecap = document.getElementById('story-recap');
 const storyRecapText = document.getElementById('story-recap-text');
+const storyOpenFolder = document.getElementById('story-open-folder');
+const storyExport = document.getElementById('story-export');
 const tradeCurrencies = document.getElementById('trade-currencies');
 const tradeListings = document.getElementById('trade-listings');
 const tradeLatest = document.getElementById('trade-latest');
@@ -681,6 +683,17 @@ function renderSaga(m) {
     sagaList.appendChild(el);
   }
 }
+// Crônica: abrir pasta / exportar
+if (storyOpenFolder && window.companion.chronicleOpenFolder)
+  storyOpenFolder.addEventListener('click', () => window.companion.chronicleOpenFolder());
+if (storyExport && window.companion.chronicleExport)
+  storyExport.addEventListener('click', async () => {
+    const r = await window.companion.chronicleExport(savedChar());
+    const label = storyExport.textContent;
+    storyExport.textContent = (r && r.ok) ? '✓ exportada' : ('⚠ ' + ((r && r.message) || 'erro'));
+    setTimeout(() => { storyExport.textContent = label; }, 2200);
+  });
+
 if (sagaToggle) sagaToggle.addEventListener('click', () => {
   sagaDetail = !sagaDetail;
   sagaToggle.textContent = sagaDetail ? '− crônica' : '+ crônica';

@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, globalShortcut, ipcMain, screen, clipboard, shell, session, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, screen, clipboard, shell, session, dialog, Tray, Menu, nativeImage } = require('electron');
 const { spawn } = require('child_process');
 const https = require('https');
 const fs = require('fs');
@@ -350,6 +350,25 @@ app.whenReady().then(() => {
   });
   // Conectar conta do trade: abre o login oficial e captura o POESESSID por callback.
   ipcMain.handle('trade-login', () => tradeLogin());
+
+  // Crônica: abrir a pasta / exportar (salvar como) o .md do personagem.
+  ipcMain.handle('chronicle-open-folder', () => {
+    const dir = path.join(process.env.LOCALAPPDATA || app.getPath('userData'), 'poe2-companion', 'chronicles');
+    return shell.openPath(dir);
+  });
+  ipcMain.handle('chronicle-export', async (_e, character) => {
+    const dir = path.join(process.env.LOCALAPPDATA || app.getPath('userData'), 'poe2-companion', 'chronicles');
+    const safe = String(character || 'personagem').replace(/[<>:"/\\|?*]/g, '_').trim() || 'personagem';
+    const src = path.join(dir, safe + '.md');
+    if (!fs.existsSync(src)) return { ok: false, message: 'ainda não há crônica para este personagem.' };
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      title: 'Exportar crônica', defaultPath: `Cronica de ${safe}.md`,
+      filters: [{ name: 'Markdown', extensions: ['md'] }, { name: 'Texto', extensions: ['txt'] }],
+    });
+    if (canceled || !filePath) return { ok: false, message: 'cancelado' };
+    try { fs.copyFileSync(src, filePath); return { ok: true, message: 'crônica exportada.' }; }
+    catch (e) { return { ok: false, message: 'falha ao salvar: ' + e.message }; }
+  });
 });
 
 app.on('will-quit', () => {
