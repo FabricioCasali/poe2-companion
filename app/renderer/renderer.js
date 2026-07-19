@@ -146,6 +146,9 @@ function refresh() {
   // Sincroniza o char escolhido no servidor (vale pro Assist E pra Story), mesmo com o painel fechado.
   const sc = savedChar(); if (sc) sendMsg({ type: 'set-character', character: sc });
   sendMsg({ type: 'assist-status' });
+  // Reconexão: repopula os dados dos módulos que já estão abertos (a janela restaurada
+  // dispara os requests antes do socket abrir, e eles se perdem — aqui reenviamos).
+  MODULES.forEach(mod => { if (isOpen(mod)) sendModuleData(mod); });
 }
 
 function sendMsg(obj) {
@@ -1052,9 +1055,17 @@ function openWindow(mod) {
   placeWindow(w, mod);
   w.classList.add('open'); bringFront(w); dockActive(mod, true);
   geo[mod] = Object.assign({}, geo[mod], { open: true }); saveGeo();
-  if (mod === 'lore') { sendMsg({ type: 'timeline' }); q.focus(); }
+  sendModuleData(mod);
+  if (mod === 'lore') q.focus();
+  else if (mod === 'assist') assistQ.focus();
+}
+
+// Pede ao serviço os dados que um módulo precisa. Usado ao abrir a janela E no
+// refresh() de (re)conexão — senão uma janela restaurada fica presa no placeholder.
+function sendModuleData(mod) {
+  if (mod === 'lore') sendMsg({ type: 'timeline' });
   else if (mod === 'codex') { sendMsg({ type: 'state' }); renderCodexList(); }
-  else if (mod === 'assist') { sendMsg({ type: 'assist-status' }); sendMsg({ type: 'assist-history' }); assistQ.focus(); }
+  else if (mod === 'assist') { sendMsg({ type: 'assist-status' }); sendMsg({ type: 'assist-history' }); }
   else if (mod === 'story') { sendMsg({ type: 'story-history' }); sendMsg({ type: 'saga-recap' }); }
   else if (mod === 'saga') { requestSaga(); }
   else if (mod === 'trade') { sendMsg({ type: 'trade-currencies' }); sendMsg({ type: 'trade-listings' }); sendMsg({ type: 'trade-latest' }); }
