@@ -73,6 +73,10 @@ public sealed class ClaudeCliProvider(string executable = "claude") : ILlmProvid
                                        "Confirme que o Claude Code está no PATH e logado (claude auth status).");
             }
 
+            // Se o consumidor abandonar o stream sem cancelar ct (socket caiu), o iterador é disposto
+            // e cai no finally abaixo — que mata o processo. Dispose sozinho não encerra o `claude`.
+            try
+            {
             process.StandardInput.Close();
 
             var stderr = new StringBuilder();
@@ -122,6 +126,11 @@ public sealed class ClaudeCliProvider(string executable = "claude") : ILlmProvid
                 var tail = stderr.ToString();
                 if (tail.Length > 400) tail = tail[^400..];
                 throw new LlmException($"claude saiu com código {process.ExitCode}. {tail}".Trim());
+            }
+            }
+            finally
+            {
+                TryKill(process);
             }
         }
         finally

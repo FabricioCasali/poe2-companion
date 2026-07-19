@@ -99,6 +99,11 @@ public sealed class CliAssistProvider(McpSettings? mcp, string executable = "cla
                                        "Confirme que o Claude Code está no PATH e logado (claude auth status).");
             }
 
+            // O consumidor pode abandonar o stream sem cancelar ct (ex.: o socket caiu no meio da
+            // resposta): o iterador é disposto e cai no finally abaixo. Dispose NÃO encerra o
+            // processo — sem matar, o `claude` (e sua subárvore MCP) vira zumbi. TryKill no-op se já saiu.
+            try
+            {
             process.StandardInput.Close();
 
             var stderr = new StringBuilder();
@@ -163,6 +168,11 @@ public sealed class CliAssistProvider(McpSettings? mcp, string executable = "cla
                 var tail = stderr.ToString();
                 if (tail.Length > 400) tail = tail[^400..];
                 throw new LlmException($"claude saiu com código {process.ExitCode}. {tail}".Trim());
+            }
+            }
+            finally
+            {
+                TryKill(process);
             }
         }
         finally

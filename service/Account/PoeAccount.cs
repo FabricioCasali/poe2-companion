@@ -33,6 +33,7 @@ public sealed class PoeAccount
     private readonly ILogger<PoeAccount> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly SemaphoreSlim _detailGate = new(1, 1);
+    private readonly SemaphoreSlim _tokenGate = new(1, 1); // serializa o refresh do token OAuth (single-use)
     private readonly TimeSpan _detailMinSpacing;
     private readonly TimeSpan _detailCacheTtl;
 
@@ -193,10 +194,24 @@ public sealed class PoeAccount
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         if (tok.Expiry - now >= 30) return tok.AccessToken;
 
-        var refreshed = await RefreshAsync(tok, ct).ConfigureAwait(false);
-        if (refreshed is null) return null;
-        SaveToken(refreshed);
-        return refreshed.AccessToken;
+        // Refresh serializado: o refresh_token do OAuth é single-use. Sem o gate, chamadas
+        // concorrentes (assist-status + trade na subida, cada uma por um lock diferente) gastam o
+        // MESMO refresh_token — a 2ª volta 400 ("faça login") — e os dois SaveToken se atropelam no
+        // token.json compartilhado com o pob_mcp. Re-checa após adquirir (outro caller pode ter renovado).
+        await _tokenGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            tok = LoadToken();
+            if (tok is null) return null;
+            now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (tok.Expiry - now >= 30) return tok.AccessToken;
+
+            var refreshed = await RefreshAsync(tok, ct).ConfigureAwait(false);
+            if (refreshed is null) return null;
+            SaveToken(refreshed);
+            return refreshed.AccessToken;
+        }
+        finally { _tokenGate.Release(); }
     }
 
     private TokenFile? LoadToken()

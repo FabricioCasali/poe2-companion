@@ -223,9 +223,21 @@ public sealed class NarrationEngine(
                 break;
 
             case "feat":
-                // Marco (queda de chefe/quest/ascensão via API REST) → narra uma passagem própria.
-                AddCue(NarrationGate.Diegetic(entry));
-                await FlushAsync(ActiveBuf, SegTag(_seg), forceFirst: true, applyFloor: true, ct).ConfigureAwait(false);
+                // Marco (queda de chefe/quest/ascensão via API REST). Chega pelo poll, quase sempre
+                // disparado no RETORNO à cidade — mas o feito aconteceu na EXCURSÃO. Se há uma passagem
+                // de retorno pendente, dobra o marco no buffer de CAMPO e fecha a excursão (a jornada
+                // culmina no feito), em vez de narrá-lo com moldura de cidade ("de volta a um refúgio
+                // seguro") e ANTES da própria excursão que o gerou.
+                if (_returnDeadlineUtc != DateTime.MaxValue)
+                {
+                    _fieldBuf.Add(NarrationGate.Diegetic(entry));
+                    await FlushReturnAsync(ct).ConfigureAwait(false);
+                }
+                else
+                {
+                    AddCue(NarrationGate.Diegetic(entry));
+                    await FlushAsync(ActiveBuf, SegTag(_seg), forceFirst: true, applyFloor: true, ct).ConfigureAwait(false);
+                }
                 break;
 
             default: // level, and anything else with a diegetic cue → context
