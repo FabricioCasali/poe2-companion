@@ -18,11 +18,13 @@ public sealed class BuildPollService(
     BuildSnapshotStore snapshots,
     GameState state,
     QuestStatus questStatus,
+    NarrationHub hub,
     ReturnToTownSignal returnToTown,
     IOptions<CompanionOptions> options,
     ILogger<BuildPollService> logger) : BackgroundService
 {
     private readonly CompanionOptions _opts = options.Value;
+    private string? _lastActive; // último char ativo empurrado ao overlay (evita reenviar igual)
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -37,10 +39,18 @@ public sealed class BuildPollService(
         {
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
-                // Backstop de detecção: a API marca o char atual — pega uma troca de personagem mesmo
-                // sem um level-up recente no log (ex.: voltar a um char de campanha).
+                // Backstop de detecção: a API marca o char atual (pelo ganho de XP) — pega uma troca de
+                // personagem mesmo sem level-up recente no log. Ao mudar, empurra pro overlay seguir.
                 await account.ListAsync(ct).ConfigureAwait(false);
-                if (account.ApiCurrent is { } ac) state.NoteApiCurrent(ac.Name, ac.Class);
+                if (account.ApiCurrent is { } ac)
+                {
+                    state.NoteApiCurrent(ac.Name, ac.Class);
+                    if (!string.Equals(ac.Name, _lastActive, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _lastActive = ac.Name;
+                        await hub.PublishAsync(new { type = "char-detected", name = ac.Name, cls = ac.Class }, ct).ConfigureAwait(false);
+                    }
+                }
                 var ch = state.CurrentCharacter()?.Name;
                 if (!string.IsNullOrWhiteSpace(ch)) await PollAsync(ch!, ct).ConfigureAwait(false);
             }

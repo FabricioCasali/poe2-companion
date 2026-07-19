@@ -113,7 +113,14 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
     public void NoteApiCurrent(string? name, string? cls)
     {
         if (string.IsNullOrWhiteSpace(name)) return;
-        lock (_lock) tracker.NoteApiCurrent(name!.Trim(), cls ?? "", DateTime.Now);
+        lock (_lock)
+        {
+            tracker.NoteApiCurrent(name!.Trim(), cls ?? "", DateTime.Now);
+            // A API (ganho de XP) é sinal FORTE de "estou jogando esse char". Se um pin — possivelmente
+            // de uma sessão antiga — apontar pra outro, solta-o: o char que ganha XP vence.
+            if (_charOverride is not null && !string.Equals(_charOverride, name!.Trim(), StringComparison.OrdinalIgnoreCase))
+                _charOverride = null;
+        }
     }
 
     /// <summary>All characters we've seen belong to the player (for the manual picker).</summary>

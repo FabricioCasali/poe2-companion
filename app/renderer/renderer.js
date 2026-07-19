@@ -148,8 +148,9 @@ function refresh() {
   sendMsg({ type: 'state' });
   sendMsg({ type: 'timeline' });
   // Sincroniza o char escolhido no servidor (vale pro Assist E pra Story), mesmo com o painel fechado.
-  // Não re-pina o char salvo aqui: a detecção (API "current" + log) manda, e o handler 'state'
-  // adota o char efetivo. O pick manual do combo é que fixa (sessão). Isso evita travar num char antigo.
+  // Re-pina o char escolhido (honrado) para não perder a escolha ao reconectar/reiniciar. Se você
+  // trocar de char de verdade, a detecção por XP solta o pin e empurra 'char-detected' (abaixo).
+  const sc = savedChar(); if (sc) sendMsg({ type: 'set-character', character: sc });
   sendMsg({ type: 'assist-status' });
   sendMsg({ type: 'area-guide' }); // guia da área atual (nome + objetivos)
   // Reconexão: repopula os dados dos módulos que já estão abertos (a janela restaurada
@@ -201,6 +202,10 @@ function handle(raw) {
           storyQuests.hidden = true;
         }
       }
+      break;
+    case 'char-detected':
+      // A detecção por XP viu você jogando outro char → adota (atualiza combo + painéis).
+      if (m.name && m.name !== savedChar()) applyChar(m.name);
       break;
     case 'area-guide': renderAreaGuide(m); break;
     case 'saga-map': renderSaga(m); break;

@@ -53,6 +53,17 @@ public class GameStateCharacterTests
     }
 
     [Fact]
+    public void ApiCurrent_ReleasesAStalePin()
+    {
+        // Pin de uma sessão antiga (Pocavoia). Ao detectar por XP que você joga outro char, solta o pin.
+        var gs = New();
+        gs.Feed(Lvl("Pocavoia", "Witchhunter", 80, "10:00:00"));
+        gs.SetCharacterOverride("Pocavoia", manual: true);
+        gs.NoteApiCurrent("Fenharl", "Druid");
+        Assert.Equal("Fenharl", gs.CurrentCharacter()?.Name);
+    }
+
+    [Fact]
     public void LevelUpOfAnotherChar_ClearsEvenAManualPin()
     {
         var gs = New();
