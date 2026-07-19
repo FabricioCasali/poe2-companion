@@ -59,6 +59,19 @@ public sealed class CharacterTracker
         }
     }
 
+    /// <summary>
+    /// Registra o personagem que a API marca como ATUAL (selecionado/em jogo). Autoritativo: não
+    /// depende de um level-up recente no log — resolve o caso de você jogar um char cujo último
+    /// level-up é mais antigo que o de outro (ex.: um char de campanha vs. um de endgame).
+    /// </summary>
+    public void NoteApiCurrent(string name, string cls, DateTime ts)
+    {
+        if (string.IsNullOrEmpty(name)) return;
+        _knownMine[name] = string.IsNullOrEmpty(cls) ? _knownMine.GetValueOrDefault(name) ?? "" : cls;
+        _seenAt[name] = ts;
+        Current = new DetectedCharacter(name, _knownMine[name], ts);
+    }
+
     /// <summary>Every character we've seen belong to the player, most-recently-active first.</summary>
     public IReadOnlyList<DetectedCharacter> Known() =>
         _knownMine

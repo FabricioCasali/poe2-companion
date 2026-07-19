@@ -131,6 +131,7 @@ function setHud(on) {
   document.body.classList.toggle('hud-off', !on);
   if (on) { refresh(); if (isOpen('lore')) q.focus(); }
   updateToastPositionable(on);
+  if (areaGuide) areaGuide.classList.toggle('positionable', on); // strip arrastável só com o HUD ligado
   reevalIgnore();
 }
 
@@ -147,9 +148,8 @@ function refresh() {
   sendMsg({ type: 'state' });
   sendMsg({ type: 'timeline' });
   // Sincroniza o char escolhido no servidor (vale pro Assist E pra Story), mesmo com o painel fechado.
-  // Re-pin automático (manual:false): o servidor descarta se estiver obsoleto (char antigo vs o
-  // char que você está jogando agora), deixando a detecção assumir.
-  const sc = savedChar(); if (sc) sendMsg({ type: 'set-character', character: sc, manual: false });
+  // Não re-pina o char salvo aqui: a detecção (API "current" + log) manda, e o handler 'state'
+  // adota o char efetivo. O pick manual do combo é que fixa (sessão). Isso evita travar num char antigo.
   sendMsg({ type: 'assist-status' });
   sendMsg({ type: 'area-guide' }); // guia da área atual (nome + objetivos)
   // Reconexão: repopula os dados dos módulos que já estão abertos (a janela restaurada
@@ -570,6 +570,34 @@ if (storyToast) storyToast.addEventListener('mousedown', (e) => {
     storyToast.style.left = left + 'px'; storyToast.style.top = top + 'px'; storyToast.style.right = 'auto';
   }
   function up() { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); saveToastPos(); }
+  document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+});
+
+// Mostrador de quest arrastável (só com o HUD ligado); posição persistida.
+function restoreAreaGuidePos() {
+  if (!areaGuide) return;
+  try {
+    const p = JSON.parse(localStorage.getItem('agPos') || 'null');
+    if (p && typeof p.left === 'number' && typeof p.top === 'number') {
+      areaGuide.style.left = p.left + 'px'; areaGuide.style.top = p.top + 'px'; areaGuide.style.right = 'auto';
+    }
+  } catch {}
+}
+restoreAreaGuidePos();
+if (areaGuide) areaGuide.addEventListener('mousedown', (e) => {
+  if (!areaGuide.classList.contains('positionable')) return;
+  e.preventDefault();
+  const r = areaGuide.getBoundingClientRect();
+  const offX = e.clientX - r.left, offY = e.clientY - r.top;
+  function move(ev) {
+    const left = Math.max(0, Math.min(window.innerWidth - 60, ev.clientX - offX));
+    const top = Math.max(0, Math.min(window.innerHeight - 30, ev.clientY - offY));
+    areaGuide.style.left = left + 'px'; areaGuide.style.top = top + 'px'; areaGuide.style.right = 'auto';
+  }
+  function up() {
+    document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+    try { localStorage.setItem('agPos', JSON.stringify({ left: parseInt(areaGuide.style.left, 10) || 0, top: parseInt(areaGuide.style.top, 10) || 0 })); } catch {}
+  }
   document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
 });
 
@@ -1337,7 +1365,7 @@ function pointerOnChrome(x, y) {
   if (toneModal && !toneModal.hidden) return true;   // modal aberto captura tudo (bloqueia o jogo atrás)
   if (document.activeElement === charCombo || document.activeElement === charNew) return true;
   const el = document.elementFromPoint(x, y);
-  return !!(el && el.closest('.win.open, #dock, #char-combo, #char-new, #story-toast.positionable'));
+  return !!(el && el.closest('.win.open, #dock, #char-combo, #char-new, #story-toast.positionable, #area-guide.positionable'));
 }
 function updateIgnore(x, y) {
   if (drag || rz) { setIgnore(false); return; } // arrastando/redimensionando: mantém captura

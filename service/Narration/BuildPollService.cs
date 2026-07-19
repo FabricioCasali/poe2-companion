@@ -37,6 +37,10 @@ public sealed class BuildPollService(
         {
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
+                // Backstop de detecção: a API marca o char atual — pega uma troca de personagem mesmo
+                // sem um level-up recente no log (ex.: voltar a um char de campanha).
+                await account.ListAsync(ct).ConfigureAwait(false);
+                if (account.ApiCurrent is { } ac) state.NoteApiCurrent(ac.Name, ac.Class);
                 var ch = state.CurrentCharacter()?.Name;
                 if (!string.IsNullOrWhiteSpace(ch)) await PollAsync(ch!, ct).ConfigureAwait(false);
             }

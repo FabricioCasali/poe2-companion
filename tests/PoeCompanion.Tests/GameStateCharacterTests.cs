@@ -42,6 +42,17 @@ public class GameStateCharacterTests
     }
 
     [Fact]
+    public void ApiCurrent_WinsOverStaleLogDetection()
+    {
+        // O caso real: você joga um char de campanha cujo último level-up é mais ANTIGO que o de um
+        // char de endgame. A detecção por log pegaria o endgame; a API sabe quem é o atual.
+        var gs = New();
+        gs.Feed(Lvl("Pocavoia", "Witchhunter", 80, "10:00:00"));
+        gs.NoteApiCurrent("NovoDruida", "Druid");
+        Assert.Equal("NovoDruida", gs.CurrentCharacter()?.Name);
+    }
+
+    [Fact]
     public void LevelUpOfAnotherChar_ClearsEvenAManualPin()
     {
         var gs = New();

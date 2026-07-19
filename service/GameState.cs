@@ -106,6 +106,16 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
             for (var i = 0; i < _observers.Count; i++) _observers[i](msg);
     }
 
+    /// <summary>
+    /// O personagem que a API diz ser o atual — sinal autoritativo (não depende de level-up no log).
+    /// Só alimenta a detecção; um pick MANUAL explícito continua vencendo (ver <see cref="CurrentCharacter"/>).
+    /// </summary>
+    public void NoteApiCurrent(string? name, string? cls)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        lock (_lock) tracker.NoteApiCurrent(name!.Trim(), cls ?? "", DateTime.Now);
+    }
+
     /// <summary>All characters we've seen belong to the player (for the manual picker).</summary>
     public IReadOnlyList<DetectedCharacter> KnownCharacters()
     {

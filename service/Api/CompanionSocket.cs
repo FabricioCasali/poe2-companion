@@ -77,8 +77,8 @@ public static class CompanionSocket
                     case "state":
                     {
                         var snap = state.Snapshot();
+                        var known = await KnownCharsAsync(state, account, ct).ConfigureAwait(false); // nota api-current
                         var cur = state.CurrentCharacter();
-                        var known = await KnownCharsAsync(state, account, ct).ConfigureAwait(false);
                         await SendAsync(socket, new
                         {
                             type = "state",
@@ -208,8 +208,8 @@ public static class CompanionSocket
                             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                             "pob2-mcp", "token.json");
                         var login = File.Exists(tokenPath);
+                        var known = await KnownCharsAsync(state, account, ct).ConfigureAwait(false); // nota api-current
                         var cur = state.CurrentCharacter();
-                        var known = await KnownCharsAsync(state, account, ct).ConfigureAwait(false);
                         await SendAsync(socket, new
                         {
                             type = "assist-status",
@@ -423,6 +423,8 @@ public static class CompanionSocket
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var a in await account.ListAsync(ct).ConfigureAwait(false))
             if (seen.Add(a.Name)) known.Add(new { name = a.Name, cls = a.Class, level = a.Level });
+        // Alimenta a detecção com o char que a API marca como atual (autoritativo, sem depender de log).
+        if (account.ApiCurrent is { } ac) state.NoteApiCurrent(ac.Name, ac.Class);
         foreach (var l in state.KnownCharacters())
             if (seen.Add(l.Name)) known.Add(new { name = l.Name, cls = l.Class, level = 0 });
         return known.ToArray();

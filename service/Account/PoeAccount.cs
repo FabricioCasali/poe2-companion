@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 namespace PoeCompanion.Service.Account;
 
 /// <summary>One character on the player's account, from the official GGG API.</summary>
-public sealed record AccountCharacter(string Name, int Level, string Class, string League);
+public sealed record AccountCharacter(string Name, int Level, string Class, string League, bool Current = false);
 
 /// <summary>
 /// Reads the account's PoE2 character list from the official GGG API — the same source the
@@ -168,6 +168,14 @@ public sealed class PoeAccount
         using var doc = JsonDocument.Parse(json);
         if (!doc.RootElement.TryGetProperty("characters", out var arr) || arr.ValueKind != JsonValueKind.Array)
             return Array.Empty<AccountCharacter>();
+        // Diagnóstico único: quais campos a API traz por personagem (para achar o marcador de "atual").
+        if (!_loggedShape && arr.GetArrayLength() > 0)
+        {
+            _loggedShape = true;
+            var keys = string.Join(", ", arr[0].EnumerateObject().Select(p => p.Name));
+            _logger.LogInformation("[diag] campos do personagem na API: {Keys}", keys);
+        }
+
         var result = new List<AccountCharacter>();
         foreach (var c in arr.EnumerateArray())
         {
@@ -176,10 +184,18 @@ public sealed class PoeAccount
             var level = c.TryGetProperty("level", out var l) && l.TryGetInt32(out var lv) ? lv : 0;
             var cls = c.TryGetProperty("class", out var cl) ? cl.GetString() ?? "" : "";
             var league = c.TryGetProperty("league", out var lg) ? lg.GetString() ?? "" : "";
-            result.Add(new AccountCharacter(name!, level, cls, league));
+            // A API marca o personagem selecionado/em jogo com "current": true (como no PoE1). É o sinal
+            // mais confiável de "quem estou jogando agora" — não depende de um level-up recente no log.
+            var current = c.TryGetProperty("current", out var cu) && cu.ValueKind == JsonValueKind.True;
+            result.Add(new AccountCharacter(name!, level, cls, league, current));
         }
         return result;
     }
+
+    private bool _loggedShape;
+
+    /// <summary>O personagem que a API marca como atual (selecionado/em jogo), ou null.</summary>
+    public AccountCharacter? ApiCurrent => _cache.FirstOrDefault(c => c.Current);
 
     // ---- token: read cache, refresh if near expiry (like poe_oauth.get_valid_token), write back ----
     private sealed record TokenFile(
