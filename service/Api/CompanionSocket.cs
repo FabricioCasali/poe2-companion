@@ -59,7 +59,8 @@ public static class CompanionSocket
             try
             {
                 doc = JsonDocument.Parse(raw);
-                type = doc.RootElement.TryGetProperty("type", out var t) ? t.GetString() ?? "" : "";
+                type = doc.RootElement.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String
+                    ? t.GetString() ?? "" : "";
             }
             catch (JsonException)
             {
@@ -68,6 +69,7 @@ public static class CompanionSocket
             }
 
             using (doc)
+            try
             {
                 switch (type)
                 {
@@ -247,6 +249,15 @@ public static class CompanionSocket
                             .ConfigureAwait(false);
                         break;
                 }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                // Uma mensagem ruim (campo com tipo errado → InvalidOperationException do GetString,
+                // ou qualquer falha numa case) NÃO pode derrubar o socket inteiro. Isola por-mensagem.
+                logger.LogWarning(ex, "Falha ao tratar mensagem '{Type}'.", type);
+                try { await SendAsync(socket, new { type = "error", message = "falha ao processar a mensagem." }, sendGate, ct).ConfigureAwait(false); }
+                catch { /* pipe já meio quebrado; segue o loop */ }
             }
         }
 

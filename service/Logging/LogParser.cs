@@ -92,9 +92,8 @@ public static partial class LogParser
             return new() { ["kind"] = "town", ["act"] = null, ["difficulty"] = "endgame", ["is_town"] = true, ["name"] = name };
 
         var m = CampaignRe().Match(code);
-        if (m.Success)
+        if (m.Success && int.TryParse(m.Groups["n"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var num))
         {
-            var num = int.Parse(m.Groups["n"].Value, CultureInfo.InvariantCulture);
             int? act;
             string difficulty;
             // G1-G3 = Acts 1-3 (Normal); G4-G6 = Acts 1-3 (Cruel). P-series: legacy/alt
@@ -151,30 +150,41 @@ public static partial class LogParser
         var m = LineRe().Match(line);
         if (!m.Success) return null;
 
-        var ts = DateTime.ParseExact(m.Groups["ts"].Value, "yyyy/MM/dd HH:mm:ss",
-            CultureInfo.InvariantCulture);
+        // Uma linha torta (rotação do arquivo, data impossível, número que estoura) casa
+        // no regex mas não deve lançar — descartamos a linha (null) em vez de matar o watcher.
+        if (!DateTime.TryParseExact(m.Groups["ts"].Value, "yyyy/MM/dd HH:mm:ss",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var ts))
+            return null;
         var sub = m.Groups["sub"].Value;
         var msg = m.Groups["msg"].Value;
+
+        // int seguro: overflow/inválido → descarta a linha em vez de lançar.
+        static bool TryInt(string s, out int v) =>
+            int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out v);
 
         LogEvent Mk(string kind, Dictionary<string, object?> data) => new(kind, ts, line, data, sub);
 
         var a = AreaRe().Match(msg);
         if (a.Success)
         {
+            if (!TryInt(a.Groups["lvl"].Value, out var lvl)) return null;
             var info = ClassifyArea(a.Groups["code"].Value);
             info["code"] = a.Groups["code"].Value;
-            info["area_level"] = int.Parse(a.Groups["lvl"].Value, CultureInfo.InvariantCulture);
+            info["area_level"] = lvl;
             return Mk("area", info);
         }
 
         var lu = LevelUpRe().Match(msg);
         if (lu.Success)
+        {
+            if (!TryInt(lu.Groups["lvl"].Value, out var lvl)) return null;
             return Mk("level_up", new()
             {
                 ["char"] = lu.Groups["char"].Value,
                 ["cls"] = lu.Groups["cls"].Value,
-                ["level"] = int.Parse(lu.Groups["lvl"].Value, CultureInfo.InvariantCulture),
+                ["level"] = lvl,
             });
+        }
 
         var d = DeathRe().Match(msg);
         if (d.Success)
@@ -182,11 +192,14 @@ public static partial class LogParser
 
         var inst = InstanceRe().Match(msg);
         if (inst.Success)
+        {
+            if (!TryInt(inst.Groups["port"].Value, out var port)) return null;
             return Mk("instance", new()
             {
                 ["ip"] = inst.Groups["ip"].Value,
-                ["port"] = int.Parse(inst.Groups["port"].Value, CultureInfo.InvariantCulture),
+                ["port"] = port,
             });
+        }
 
         var afk = AfkRe().Match(msg);
         if (afk.Success)
