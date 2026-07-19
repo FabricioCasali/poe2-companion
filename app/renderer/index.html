@@ -264,6 +264,10 @@
     .story-chapter { font-family: var(--f-display); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); border-bottom: 1px solid var(--border-soft); padding-bottom: 6px; margin: 6px 0 4px; }
     .story-meta { display: block; font-family: var(--f-mono); font-size: 10px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; opacity: 0.7; }
     .story-empty { color: var(--ink-dim); font-style: italic; font-size: 13px; padding: 6px 0; }
+    .story-recap { margin-bottom: 12px; padding: 9px 12px; border-left: 2px solid var(--gold-soft); background: oklch(0.16 0.012 62 / 0.5); font-size: 13px; line-height: 1.5; color: var(--ink-dim); }
+    .story-recap[hidden] { display: none; }
+    .story-recap-label { display: block; font-family: var(--f-display); font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); margin-bottom: 4px; }
+    #story-recap-text { white-space: pre-wrap; }
 
     /* ===== Prévia do diário (semi-transparente, posicionável, sobre o jogo) ===== */
     .story-toast {
@@ -512,6 +516,7 @@
           <div class="win-card">
             <header class="win-head"><span class="win-title">Story</span><span class="win-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
             <div class="win-body" id="story-body">
+              <div id="story-recap" class="story-recap" hidden><span class="story-recap-label">Na sua saga até aqui…</span><span id="story-recap-text"></span></div>
               <div id="story-chip" class="story-chip none">Aguardando o primeiro personagem…</div>
               <div id="story-prose" class="story-prose"></div>
               <div id="story-empty" class="story-empty">A crônica do seu personagem será escrita aqui, conforme você joga.</div>

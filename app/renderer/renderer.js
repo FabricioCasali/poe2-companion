@@ -35,6 +35,8 @@ const storyBody = document.getElementById('story-body');
 const storyProse = document.getElementById('story-prose');
 const storyChip = document.getElementById('story-chip');
 const storyEmpty = document.getElementById('story-empty');
+const storyRecap = document.getElementById('story-recap');
+const storyRecapText = document.getElementById('story-recap-text');
 const tradeCurrencies = document.getElementById('trade-currencies');
 const tradeListings = document.getElementById('trade-listings');
 const tradeLatest = document.getElementById('trade-latest');
@@ -167,6 +169,13 @@ function handle(raw) {
     case 'timeline': renderTimeline(m.entries || []); break;
     case 'assist-status': renderAssistStatus(m); break;
     case 'assist-history': renderAssistHistory(m); break;
+    case 'saga-recap':
+      if (storyRecap && storyRecapText) {
+        const txt = (m.text || '').trim();
+        storyRecapText.textContent = txt;
+        storyRecap.hidden = !txt;
+      }
+      break;
     case 'saga-timeline': renderSaga(m); break;
     case 'trade-currencies': renderTradeCurrencies(m); break;
     case 'trade-listings': renderTradeListings(m); break;
@@ -1033,7 +1042,7 @@ function openWindow(mod) {
   if (mod === 'lore') { sendMsg({ type: 'timeline' }); q.focus(); }
   else if (mod === 'codex') { sendMsg({ type: 'state' }); renderCodexList(); }
   else if (mod === 'assist') { sendMsg({ type: 'assist-status' }); sendMsg({ type: 'assist-history' }); assistQ.focus(); }
-  else if (mod === 'story') { sendMsg({ type: 'story-history' }); }
+  else if (mod === 'story') { sendMsg({ type: 'story-history' }); sendMsg({ type: 'saga-recap' }); }
   else if (mod === 'saga') { requestSaga(); }
   else if (mod === 'trade') { sendMsg({ type: 'trade-currencies' }); sendMsg({ type: 'trade-listings' }); sendMsg({ type: 'trade-latest' }); }
 }
@@ -1115,7 +1124,7 @@ function applyChar(name) {
   sendMsg({ type: 'set-character', character: name });
   sendMsg({ type: 'state' });    // repopula o combo (com a seleção certa)
   sendMsg({ type: 'context' });
-  if (isOpen('story')) sendMsg({ type: 'story-history' }); // o Story percebe na hora
+  if (isOpen('story')) { sendMsg({ type: 'story-history' }); sendMsg({ type: 'saga-recap' }); } // o Story percebe na hora
   if (isOpen('saga')) requestSaga();
   if (isOpen('assist')) { sendMsg({ type: 'assist-status' }); sendMsg({ type: 'assist-history' }); } // troca o chat pro char
 }

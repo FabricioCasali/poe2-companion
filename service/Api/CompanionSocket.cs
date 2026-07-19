@@ -40,7 +40,7 @@ public static class CompanionSocket
     public static async Task HandleAsync(WebSocket socket, GameState state, ILlmProvider llm,
         IAssistProvider assist, AssistGate assistGate, AssistSessions sessions, AssistTranscript transcript,
         NarrationHub narrationHub, NarrationEngine narration, ChronicleStore chronicles,
-        PoeAccount account, TradeService trade, StoryBeats storyBeats,
+        PoeAccount account, TradeService trade, StoryBeats storyBeats, WorldLore worldLore,
         CompanionOptions options, ILogger logger, CancellationToken ct)
     {
         // One gate serializes EVERY write to this socket — both request/response replies and the
@@ -147,6 +147,13 @@ public static class CompanionSocket
                     case "trade-latest":
                     {
                         await SendAsync(socket, trade.GetLatest(), sendGate, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    case "saga-recap":
+                    {
+                        // "Previously, on…": resumo durável da saga (SagaDigest, já existente).
+                        var text = SagaDigest.Build(state.Timeline(400), worldLore);
+                        await SendAsync(socket, new { type = "saga-recap", text }, sendGate, ct).ConfigureAwait(false);
                         break;
                     }
                     case "saga-timeline":
