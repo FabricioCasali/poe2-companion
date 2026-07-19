@@ -32,7 +32,8 @@ builder.Services.AddSingleton<GameState>(sp =>
     var promptPath = opts.SystemPromptPath;
     if (!string.IsNullOrWhiteSpace(promptPath) && File.Exists(promptPath))
         systemOverride = File.ReadAllText(promptPath).Trim();
-    return new GameState(new LoreGate(systemOverride), new Chronicle(), new CharacterTracker());
+    return new GameState(new LoreGate(systemOverride), new Chronicle(), new CharacterTracker(),
+        sp.GetRequiredService<BossLore>());
 });
 
 // Lore: subscription CLI, NO MCP and NO API key (guardrail — pure lore Q&A).
@@ -80,7 +81,6 @@ builder.Services.AddSingleton<WorldLore>(sp =>
     new WorldLore(sp.GetRequiredService<IOptions<CompanionOptions>>().Value.WorldLorePath));
 builder.Services.AddSingleton<BossLore>();
 builder.Services.AddSingleton<StoryBeats>();
-builder.Services.AddSingleton<QuestLore>();
 
 builder.Services.AddSingleton<NarrationGate>(sp =>
 {

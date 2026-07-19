@@ -22,6 +22,30 @@ public sealed class BossLore
         return comma > 0 && _notes.TryGetValue(name[..comma].Trim(), out var n2) ? n2 : null;
     }
 
+    /// <summary>O nome do chefe se este locutor for um chefe conhecido (casa "Nome, o título" pelo
+    /// prefixo); senão null. Usado para NOMEAR uma queda-de-chefe detectada pela API a partir do log.</summary>
+    public string? MatchName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        var t = name.Trim();
+        if (_notes.ContainsKey(t)) return t;
+        var comma = t.IndexOf(',');
+        if (comma > 0)
+        {
+            var head = t[..comma].Trim();
+            if (_notes.ContainsKey(head)) return head;
+        }
+        return null;
+    }
+
+    /// <summary>O primeiro locutor da lista que é um chefe conhecido (nome), ou null.</summary>
+    public string? FirstKnown(IEnumerable<string> speakers)
+    {
+        foreach (var s in speakers)
+            if (MatchName(s) is { } n) return n;
+        return null;
+    }
+
     /// <summary>Distinct boss notes for a set of speakers (skips the ones we have nothing on).</summary>
     public IReadOnlyList<string> Notes(IEnumerable<string> speakers)
     {

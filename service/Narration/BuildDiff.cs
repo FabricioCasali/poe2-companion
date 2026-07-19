@@ -1,38 +1,40 @@
+using System.Text.RegularExpressions;
 using PoeCompanion.Service.Account;
 
 namespace PoeCompanion.Service.Narration;
 
 /// <summary>
-/// Turns the difference between two <see cref="BuildSnapshot"/>s into a handful of ALREADY-DIEGETIC
-/// pt-BR cues framed as the hero <em>learning/remembering arts</em> and growing in power — never as
-/// "gems", "supports", "passives" or "ascendancy". These cues are fed to the narration as context;
-/// the model weaves them into the next passage. Pure and unit-testable.
+/// Diff estruturado entre dois <see cref="BuildSnapshot"/>s. Separa:
+/// • <b>Cues</b> — contexto diegético (artes/arma/maestria) que dobra na próxima passagem;
+/// • <b>Ascension</b> — a escolha da classe ascendente / 1º ponto (marco);
+/// • <b>Rewards</b> — recompensas de quest novas (os <c>quest_stats</c> são as recompensas
+///   permanentes acumuladas: vida/atributos/resistências/slots), já <b>des-marcadas</b> do markup
+///   interno <c>[id|label]</c> da API;
+/// • <b>BossKills</b> — quantos chefes tombaram desde o último poll, lido do contador agregado
+///   "Broken Boss Faces" (o único sinal de queda-de-chefe disponível na REST — não diz QUAL chefe;
+///   o nome vem do log, resolvido a jusante).
 ///
-/// If <paramref name="old"/> is null (first snapshot for a character) it returns nothing — we store
-/// the baseline silently instead of narrating the whole build as newly learned.
+/// Se <paramref name="old"/> é null (1º snapshot) retorna vazio — o baseline é guardado em silêncio
+/// em vez de narrar a build inteira como recém-adquirida.
 /// </summary>
-/// <summary>Resultado de um diff de build: cues de CONTEXTO (folded na próxima passagem) e FEATS
-/// (marcos próprios — quedas de chefe/quests concluídas, ascensão — que disparam uma passagem).</summary>
-public sealed record BuildChanges(IReadOnlyList<string> Cues, IReadOnlyList<string> Feats)
+public sealed record BuildChanges(
+    IReadOnlyList<string> Cues, bool Ascension, IReadOnlyList<string> Rewards, int BossKills)
 {
-    public static readonly BuildChanges Empty = new(Array.Empty<string>(), Array.Empty<string>());
-    public bool Any => Cues.Count > 0 || Feats.Count > 0;
+    public static readonly BuildChanges Empty = new(Array.Empty<string>(), false, Array.Empty<string>(), 0);
+    public bool Any => Cues.Count > 0 || Ascension || Rewards.Count > 0 || BossKills > 0;
 }
 
 public static class BuildDiff
 {
     private const int MaxCues = 6;
+    // Markup interno da API: "[id|label]" → label; "[label]" → label.
+    private static readonly Regex MarkupRe = new(@"\[([^\]|]*)\|?([^\]]*)\]", RegexOptions.Compiled);
 
-    /// <summary>
-    /// Diffs two snapshots. <paramref name="questName"/> nomeia um quest_stat (ex.: "derrotou Count
-    /// Geonor"); se null/sem mapeamento, o feat vira genérico. Ascensão e quests viram FEATS (marcos);
-    /// o resto (gemas/arma/maestria) vira cue de contexto.
-    /// </summary>
-    public static BuildChanges Summarize(BuildSnapshot? old, BuildSnapshot cur, Func<string, string?>? questName = null)
+    public static BuildChanges Summarize(BuildSnapshot? old, BuildSnapshot cur)
     {
-        var cues = new List<string>();
-        var feats = new List<string>();
         if (old is null || cur is null) return BuildChanges.Empty;
+
+        var cues = new List<string>();
 
         // Newly learned arts + refined techniques (support gems socketed into a skill).
         foreach (var (skill, supports) in cur.Skills)
@@ -49,11 +51,9 @@ public static class BuildDiff
             }
         }
 
-        // A calling answered — MARCO, só na PRIMEIRA ascensão: a escolha da classe ascendente
-        // (ClassRaw muda) ou o 1º ponto de especialização (0 → >0). Pontos alocados depois NÃO
-        // re-disparam o marco (antes, cada ponto reemitia a mesma passagem).
-        if (cur.ClassRaw != old.ClassRaw || (old.SpecCount == 0 && cur.SpecCount > 0))
-            feats.Add("atendeu a um chamado maior e trilhou uma nova senda de poder");
+        // A calling answered — só na PRIMEIRA ascensão: a escolha da classe ascendente (ClassRaw muda)
+        // ou o 1º ponto de especialização (0 → >0). Pontos alocados depois NÃO re-disparam.
+        var ascension = cur.ClassRaw != old.ClassRaw || (old.SpecCount == 0 && cur.SpecCount > 0);
 
         // Grew in mastery (more nodes on the path).
         if (cur.PassiveCount > old.PassiveCount)
@@ -64,16 +64,43 @@ public static class BuildDiff
             (!old.Equipment.TryGetValue("Weapon", out var ow) || ow != w))
             cues.Add($"empunhou uma nova arma, {w}");
 
-        // Quest rewards gained ⇒ um feito concluído (quest_stats novos). MARCO, nomeado se possível.
-        foreach (var q in cur.QuestStats.Where(q => !old.QuestStats.Contains(q)))
-        {
-            var named = questName?.Invoke(q);
-            feats.Add(!string.IsNullOrWhiteSpace(named)
-                ? named!
-                : "concluiu uma provação de sua jornada, colhendo sua recompensa");
-        }
+        // Quedas de chefe: delta do contador agregado "Broken Boss Faces" (não é uma recompensa).
+        var bossKills = Math.Max(0, BossFaces(cur.QuestStats) - BossFaces(old.QuestStats));
+
+        // Recompensas de quest novas (excluindo o contador de chefes), des-marcadas do markup da API.
+        var oldSet = new HashSet<string>(old.QuestStats, StringComparer.Ordinal);
+        var rewards = cur.QuestStats
+            .Where(q => !oldSet.Contains(q) && !IsBossCounter(q))
+            .Select(DeMark)
+            .Where(s => s.Length > 0)
+            .ToList();
 
         if (cues.Count > MaxCues) cues = cues.GetRange(0, MaxCues);
-        return new BuildChanges(cues, feats);
+        return new BuildChanges(cues, ascension, rewards, bossKills);
+    }
+
+    /// <summary>Remove o markup "[id|label]" → label (ex.: "+100 to [Spirit|Spirit]" → "+100 to Spirit").</summary>
+    public static string DeMark(string s) =>
+        MarkupRe.Replace(s ?? "", m => m.Groups[2].Value.Length > 0 ? m.Groups[2].Value : m.Groups[1].Value).Trim();
+
+    private static bool IsBossCounter(string s) =>
+        s.Contains("BrokenFace", StringComparison.OrdinalIgnoreCase) ||
+        s.Contains("Broken Boss Faces", StringComparison.OrdinalIgnoreCase);
+
+    private static int BossFaces(IEnumerable<string> stats)
+    {
+        foreach (var s in stats)
+            if (IsBossCounter(s))
+                return LeadingInt(s);
+        return 0;
+    }
+
+    private static int LeadingInt(string s)
+    {
+        var i = 0;
+        while (i < s.Length && !char.IsDigit(s[i])) i++;
+        var j = i;
+        while (j < s.Length && char.IsDigit(s[j])) j++;
+        return i < j && int.TryParse(s[i..j], out var n) ? n : 0;
     }
 }

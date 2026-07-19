@@ -46,45 +46,52 @@ public class BuildDiffTests
     }
 
     [Fact]
-    public void Ascension_And_Quest_AreFeats_Mastery_And_Weapon_AreCues()
+    public void Ascension_Reward_Mastery_And_Weapon_AreClassified()
     {
         // Ascensão = o 1º ponto de especialização (0 → N), não crescer de 4 → 6.
-        var a = Snap(passives: 40, spec: 0, equip: new() { ["Weapon"] = "Old Bow" }, quests: new() { "q1" });
-        var b = Snap(passives: 43, spec: 6, equip: new() { ["Weapon"] = "Twin Crossbow" }, quests: new() { "q1", "q2" });
+        var a = Snap(passives: 40, spec: 0, equip: new() { ["Weapon"] = "Old Bow" }, quests: new() { "5% increased maximum Life" });
+        var b = Snap(passives: 43, spec: 6, equip: new() { ["Weapon"] = "Twin Crossbow" },
+            quests: new() { "5% increased maximum Life", "+100 to [Spirit|Spirit]" });
         var ch = BuildDiff.Summarize(a, b);
         Assert.Contains(ch.Cues, c => c.Contains("maestria"));
         Assert.Contains(ch.Cues, c => c.Contains("empunhou uma nova arma") && c.Contains("Twin Crossbow"));
-        Assert.Contains(ch.Feats, f => f.Contains("chamado"));       // ascensão = feat
-        Assert.Contains(ch.Feats, f => f.Contains("provação"));      // quest genérica = feat
+        Assert.True(ch.Ascension);                                     // ascensão
+        Assert.Contains(ch.Rewards, r => r == "+100 to Spirit");       // recompensa nova, des-marcada
     }
 
     [Fact]
-    public void ExtraAscendancyPoints_DoNotRefireTheFeat()
+    public void ExtraAscendancyPoints_DoNotRefireAscension()
     {
         // Já ascendido (spec 4), aloca mais pontos (→ 6) sem trocar de classe: NÃO é um marco novo.
-        var a = Snap(spec: 4);
-        var b = Snap(spec: 6);
-        var ch = BuildDiff.Summarize(a, b);
-        Assert.DoesNotContain(ch.Feats, f => f.Contains("chamado"));
+        var ch = BuildDiff.Summarize(Snap(spec: 4), Snap(spec: 6));
+        Assert.False(ch.Ascension);
     }
 
     [Fact]
-    public void AscendancyClassChange_IsFeat()
+    public void AscendancyClassChange_IsAscension()
     {
         // Escolher a classe ascendente (ClassRaw muda) dispara o marco uma vez.
-        var a = Snap(cls: "Mercenary");
-        var b = Snap(cls: "Witchhunter");
-        var ch = BuildDiff.Summarize(a, b);
-        Assert.Contains(ch.Feats, f => f.Contains("chamado"));
+        var ch = BuildDiff.Summarize(Snap(cls: "Mercenary"), Snap(cls: "Witchhunter"));
+        Assert.True(ch.Ascension);
     }
 
     [Fact]
-    public void NewQuest_IsNamed_WhenResolverMaps()
+    public void BrokenBossFacesCounter_CountsBossKills_NotRewards()
     {
-        var a = Snap(quests: new() { "q1" });
-        var b = Snap(quests: new() { "q1", "q_geonor" });
-        var ch = BuildDiff.Summarize(a, b, q => q == "q_geonor" ? "derrotou Count Geonor" : null);
-        Assert.Contains(ch.Feats, f => f.Contains("derrotou Count Geonor"));
+        // O contador agregado sobe de 58 → 60: 2 quedas de chefe, e NÃO uma "recompensa" nova.
+        var a = Snap(quests: new() { "58 [BrokenFace|Broken Boss Faces]" });
+        var b = Snap(quests: new() { "60 [BrokenFace|Broken Boss Faces]" });
+        var ch = BuildDiff.Summarize(a, b);
+        Assert.Equal(2, ch.BossKills);
+        Assert.Empty(ch.Rewards); // o contador não vira recompensa
+    }
+
+    [Fact]
+    public void DeMark_StripsApiMarkup()
+    {
+        Assert.Equal("+100 to Spirit", BuildDiff.DeMark("+100 to [Spirit|Spirit]"));
+        Assert.Equal("+5% to all Elemental Resistances", BuildDiff.DeMark("+5% to all [ElementalDamage|Elemental] [Resistances]"));
+        Assert.Equal("5% increased maximum Life", BuildDiff.DeMark("5% increased maximum Life"));
     }
 
     [Fact]

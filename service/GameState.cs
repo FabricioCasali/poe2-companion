@@ -1,5 +1,6 @@
 using PoeCompanion.Service.Logging;
 using PoeCompanion.Service.Lore;
+using PoeCompanion.Service.Narration;
 
 namespace PoeCompanion.Service;
 
@@ -16,7 +17,7 @@ public sealed record ChronicleEvent(ChronicleEntry Entry, DetectedCharacter? Cha
 /// under one lock. (LoreGate and Chronicle are intentionally not thread-safe on their
 /// own, matching the Python port style.)
 /// </summary>
-public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTracker tracker)
+public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTracker tracker, BossLore? bossLore = null)
 {
     private readonly object _lock = new();
     private readonly List<Action<ChronicleEvent>> _observers = new();
@@ -54,24 +55,47 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
     }
 
     /// <summary>
-    /// Record a build-change milestone from the GGG API poll (skills/passives/gear diffs). Appends a
-    /// "build" entry to the timeline and notifies observers through the SAME seam as log milestones,
-    /// so the Story engine folds it in as context. Attributed to the polled character.
+    /// Record a build-change milestone from the GGG API poll. Notifies observers through the SAME seam
+    /// as log milestones, so the Story engine narrates/folds them. Framing por decisão do jogador:
+    /// <b>campanha</b> → marcos próprios (kind "feat", entram na Cronologia); <b>endgame</b> → cues
+    /// leves (kind "build", só dobram na próxima passagem, sem encher a Cronologia em mapas). A queda de
+    /// chefe é confirmada pela REST (contador) mas NOMEADA pelo log (beat recente ∈ bosses.json).
     /// </summary>
-    public void RecordBuildChange(string character, IReadOnlyList<string> cues, IReadOnlyList<string>? feats = null)
+    public void RecordBuildChange(string character, BuildChanges changes)
     {
-        if (string.IsNullOrWhiteSpace(character)) return;
+        if (string.IsNullOrWhiteSpace(character) || changes is null || !changes.Any) return;
         var events = new List<ChronicleEvent>();
         lock (_lock)
         {
             var who = tracker.Resolve(character);
-            if (cues is { Count: > 0 })
-                events.Add(new ChronicleEvent(chronicle.AddBuild(DateTime.Now, string.Join("; ", cues)), who));
-            // Feats (quedas de chefe/quests/ascensão via API) viram MARCOS próprios: um evento cada,
-            // para o engine narrar uma passagem e a Cronologia listar como feito.
-            if (feats is not null)
-                foreach (var f in feats)
-                    events.Add(new ChronicleEvent(chronicle.AddFeat(DateTime.Now, f), who));
+            var endgame = chronicle.SeenEndgame;
+
+            // Contexto (artes/arma/maestria) → dobra na próxima passagem.
+            if (changes.Cues.Count > 0)
+                events.Add(new ChronicleEvent(chronicle.AddBuild(DateTime.Now, string.Join("; ", changes.Cues)), who));
+
+            // Ascensão → sempre um MARCO próprio (momento grande, campanha ou não).
+            if (changes.Ascension)
+                events.Add(new ChronicleEvent(
+                    chronicle.AddFeat(DateTime.Now, "atendeu a um chamado maior e trilhou uma nova senda de poder"), who));
+
+            // Queda de chefe: nomeia pelo beat recente que é um chefe conhecido; senão, genérico.
+            if (changes.BossKills > 0)
+            {
+                var name = bossLore?.FirstKnown(chronicle.RecentCharacters(8));
+                var text = name is not null ? $"derrotou {name}"
+                    : endgame ? "mais um chefe tombou" : "derrubou um poderoso inimigo";
+                events.Add(new ChronicleEvent(
+                    endgame ? chronicle.AddBuild(DateTime.Now, text) : chronicle.AddFeat(DateTime.Now, text), who));
+            }
+
+            // Recompensas de quest (des-marcadas), agrupadas num evento.
+            if (changes.Rewards.Count > 0)
+            {
+                var text = "foi recompensado com " + string.Join("; ", changes.Rewards);
+                events.Add(new ChronicleEvent(
+                    endgame ? chronicle.AddBuild(DateTime.Now, text) : chronicle.AddFeat(DateTime.Now, text), who));
+            }
         }
         foreach (var msg in events)
             for (var i = 0; i < _observers.Count; i++) _observers[i](msg);

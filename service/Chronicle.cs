@@ -46,6 +46,10 @@ public sealed class Chronicle
     /// return-to-town narrates instead of being absorbed as segment-init.</summary>
     public string? LastAreaKind => _lastAreaKind;
 
+    /// <summary>Se o jogador já chegou ao endgame (mapas). Molda a intensidade dos marcos do poll:
+    /// quedas de chefe/recompensas viram marco na campanha e cue leve no endgame (evita spam em mapas).</summary>
+    public bool SeenEndgame => _seenEndgame;
+
     /// <summary>
     /// Ingest one log event. Returns the chronicle entry it produced (an act transition, endgame
     /// arrival, level milestone, death, or a fresh NPC beat), or null when the event adds nothing
