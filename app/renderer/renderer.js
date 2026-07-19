@@ -1141,6 +1141,15 @@ if (assistTrade) assistTrade.addEventListener('click', async () => {
     currentTurn = null;
   } finally { assistTrade.disabled = false; assistTrade.textContent = label; }
 });
+// Login disparado pela BANDEJA (fora do botão in-app): reflete o resultado no chat do Assist,
+// senão o usuário não recebe confirmação nenhuma de que o POESESSID foi capturado.
+if (window.companion && window.companion.onTradeConnected)
+  window.companion.onTradeConnected((info) => {
+    const turn = assistNewTurn('Conectar conta do trade');
+    turn.answerEl.classList.remove('placeholder');
+    turn.answerEl.textContent = (info && info.ok ? '✓ ' : '⚠ ') + ((info && info.message) || 'conta conectada.');
+    currentTurn = null;
+  });
 assistQ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); askAssist(false); } });
 // Aplica o char atual globalmente (Assist + Story) e recarrega o que depende dele.
 function applyChar(name) {

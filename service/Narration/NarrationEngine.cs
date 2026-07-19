@@ -142,8 +142,10 @@ public sealed class NarrationEngine(
         {
             case ToneMsg(var character):
                 _bufChar ??= character;
+                // Onboarding concluído → libera a passagem que estava retida. Só força se houver
+                // conteúdo acumulado; senão o forceFirst gravaria uma passagem vazia ("segue sua jornada").
                 if (_bufChar == character)
-                    await FlushAsync(ActiveBuf, SegTag(_seg), forceFirst: true, applyFloor: false, ct).ConfigureAwait(false);
+                    await FlushAsync(ActiveBuf, SegTag(_seg), forceFirst: ActiveBuf.Count > 0, applyFloor: false, ct).ConfigureAwait(false);
                 return;
 
             case EvMsg(var ev):

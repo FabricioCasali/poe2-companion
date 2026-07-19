@@ -134,8 +134,12 @@ public sealed class ChronicleStore
             var sep = meta.IndexOf('·');
             if (sep >= 0)
             {
-                DateTime.TryParse(meta[..sep].Trim(), CultureInfo.InvariantCulture,
-                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out ts);
+                // O stamp é gravado em UTC; devolvemos em HORA LOCAL para casar com o resto da
+                // timeline (entradas de log e AddFeat/AddBuild são wall-clock local). Sem isso, a
+                // Cronologia mescla prosa (UTC) com marcos (local) e desordena pelo offset do fuso.
+                if (DateTime.TryParse(meta[..sep].Trim(), CultureInfo.InvariantCulture,
+                        DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed))
+                    ts = parsed.ToLocalTime();
                 location = meta[(sep + 1)..].Trim();
             }
             result.Add(new ChroniclePassage(ts, location, body));
@@ -162,12 +166,18 @@ public sealed class ChronicleStore
 
     private string PathFor(string charName) => Path.Combine(_dir, Sanitize(charName) + ".md");
 
+    private static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
+    { "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+      "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9" };
+
     private static string Sanitize(string name)
     {
         var sb = new StringBuilder(name.Length);
         foreach (var c in name)
             sb.Append(Array.IndexOf(Path.GetInvalidFileNameChars(), c) >= 0 ? '_' : c);
         var safe = sb.ToString().Trim();
-        return safe.Length == 0 ? "personagem" : safe;
+        if (safe.Length == 0) return "personagem";
+        // Nome de dispositivo reservado do Windows (CON, NUL, COM1…) → "NUL.md" falha ao abrir. Prefixa.
+        return ReservedNames.Contains(safe) ? "_" + safe : safe;
     }
 }

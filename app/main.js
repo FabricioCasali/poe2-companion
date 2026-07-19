@@ -189,7 +189,9 @@ function validateSessid(cookieHeader) {
   });
 }
 
-async function tradeLogin() {
+// pushResult: empurra o resultado ao renderer via 'trade-connected'. Usado só quando o login
+// NÃO parte do botão in-app (ex.: bandeja) — o botão já mostra o resultado pelo resolve do invoke.
+async function tradeLogin(pushResult = false) {
   if (tradeLoginWin && !tradeLoginWin.isDestroyed()) { tradeLoginWin.focus(); return { ok: false, message: 'A janela de login já está aberta.' }; }
   const ses = session.fromPartition(TRADE_PARTITION);
   const w = new BrowserWindow({
@@ -218,7 +220,7 @@ async function tradeLogin() {
         fs.mkdirSync(path.dirname(poesessidFilePath()), { recursive: true });
         fs.writeFileSync(poesessidFilePath(), sessid, 'utf8');
       } catch (e) { console.error('[companion] falha ao salvar POESESSID:', e.message); }
-      if (win) win.webContents.send('trade-connected', { ok: true });
+      if (pushResult && win) win.webContents.send('trade-connected', { ok: true, message: 'Trade conectado — POESESSID capturado e salvo.' });
       resolve({ ok: true, message: 'Trade conectado — POESESSID capturado e salvo.' });
       if (!w.isDestroyed()) w.close();
     }
@@ -303,7 +305,7 @@ function createTray() {
     tray.setToolTip('PoE2 Companion');
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Mostrar / ocultar HUD (F6)', click: toggleHud },
-      { label: 'Conectar conta do trade (POESESSID)…', click: () => { tradeLogin(); } },
+      { label: 'Conectar conta do trade (POESESSID)…', click: () => { tradeLogin(true); } },
       { type: 'separator' },
       { label: 'Sair (encerrar app e serviço)', click: quitApp },
     ]));

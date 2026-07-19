@@ -3,7 +3,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 // Minimal, safe bridge: the renderer talks to the C# service over a WebSocket by
-// itself; the main process supplies config, handles hide + "shown", and reads the
+// itself; the main process supplies config, handles hide, and reads the
 // clipboard for the Item Check action (PoE copies an item's text with Ctrl-C).
 // Clipboard is read in the MAIN process (reliable) and returned via invoke.
 contextBridge.exposeInMainWorld('companion', {
@@ -11,7 +11,6 @@ contextBridge.exposeInMainWorld('companion', {
   hide: () => ipcRenderer.send('hide'),
   clipboardRead: () => ipcRenderer.invoke('clipboard-read'),
   clipboardWrite: (text) => ipcRenderer.send('clipboard-write', text),
-  onShown: (cb) => ipcRenderer.on('shown', () => cb()),
   // HUD ligado/desligado (F6/ESC/bandeja). A janela em si nunca some — só o HUD (faixa/dock/painéis).
   onSetHud: (cb) => ipcRenderer.on('set-hud', (_e, on) => cb(!!on)),
   // Hotkey de avaliação de item (lê o clipboard e avalia upgrade+preço).
