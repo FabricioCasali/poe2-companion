@@ -107,6 +107,43 @@ public sealed class PoeAccount
         finally { _detailGate.Release(); }
     }
 
+    private readonly Dictionary<string, (IReadOnlyList<EquippedItem> Items, DateTime AtUtc)> _equipCache = new();
+
+    /// <summary>Os itens EQUIPADOS do personagem (para comparar com um item copiado). Cacheado ~1 min.
+    /// Flasks/charms são omitidos. Lista vazia sem sessão/erro.</summary>
+    public async Task<IReadOnlyList<EquippedItem>> GetEquipmentAsync(string name, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return Array.Empty<EquippedItem>();
+        lock (_equipCache)
+            if (_equipCache.TryGetValue(name, out var hit) && DateTime.UtcNow - hit.AtUtc < _detailCacheTtl)
+                return hit.Items;
+        try
+        {
+            var token = await GetValidTokenAsync(ct).ConfigureAwait(false);
+            if (token is null) return Array.Empty<EquippedItem>();
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{ApiBase}/character/poe2/{Uri.EscapeDataString(name)}");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            req.Headers.Accept.ParseAdd("application/json");
+            using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return Array.Empty<EquippedItem>();
+            var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(json);
+            var c = doc.RootElement.TryGetProperty("character", out var ce) ? ce : doc.RootElement;
+            var items = new List<EquippedItem>();
+            if (c.TryGetProperty("equipment", out var eq) && eq.ValueKind == JsonValueKind.Array)
+                foreach (var it in eq.EnumerateArray())
+                {
+                    var slot = it.TryGetProperty("inventoryId", out var iv) ? iv.GetString() : null;
+                    if (string.IsNullOrEmpty(slot) || slot == "Flask") continue; // flasks/charms fora
+                    items.Add(EquippedItem.Parse(it));
+                }
+            lock (_equipCache) _equipCache[name] = (items, DateTime.UtcNow);
+            return items;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { _logger.LogDebug(ex, "Falha ao buscar equipamento."); return Array.Empty<EquippedItem>(); }
+    }
+
     private string? _accountName;
 
     /// <summary>

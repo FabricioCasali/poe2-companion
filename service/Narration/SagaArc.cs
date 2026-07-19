@@ -34,6 +34,7 @@ public static partial class SagaArc
         foreach (var e in timeline)
         {
             if (e.Kind == "act") { var a = ActOf(e); if (a > 0 && !actFirstTs.ContainsKey(a)) actFirstTs[a] = e.Ts; }
+            else if (e.Kind == "origin") { if (!actFirstTs.ContainsKey(1)) actFirstTs[1] = e.Ts; } // o cadafalso ancora o Ato 1
             else if (e.Kind == "endgame") endgameTs ??= e.Ts;
         }
 
@@ -79,6 +80,7 @@ public static partial class SagaArc
     // Classifica uma entrada da timeline como um marco do jogador (Kind null = ignorar).
     private static (string? Kind, string Title) MapEvent(ChronicleEntry e) => e.Kind switch
     {
+        "origin" => ("arrival", e.Text), // o item de origem: o cadafalso, primeiro nó de todo herói
         "death" => ("death", "Tombou em combate"),
         "feat" when e.Text.Contains("chamado maior", StringComparison.OrdinalIgnoreCase) => ("arrival", e.Text),
         "feat" when e.Text.Contains("derrotou", StringComparison.OrdinalIgnoreCase) => ("boss", e.Text),

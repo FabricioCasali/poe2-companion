@@ -7,6 +7,9 @@ using PoeCompanion.Service.Assist;
 using PoeCompanion.Service.Llm;
 using PoeCompanion.Service.Lore;
 using PoeCompanion.Service.Narration;
+using PoeCompanion.Service.Scars;
+using PoeCompanion.Service.Stats;
+using PoeCompanion.Service.Usage;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -36,14 +39,25 @@ builder.Services.AddSingleton<GameState>(sp =>
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "poe2-companion", "last-character.json");
     return new GameState(new LoreGate(systemOverride), new Chronicle(), new CharacterTracker(lastCharPath),
-        sp.GetRequiredService<BossLore>());
+        sp.GetRequiredService<BossLore>(), sp.GetRequiredService<ScarBook>(), sp.GetRequiredService<WorldAreas>(),
+        sp.GetRequiredService<StatsStore>());
 });
+
+// Cicatrizes: memória permanente forjada pelas mortes, por personagem (viés do Lore + Assist).
+builder.Services.AddSingleton<ScarBook>();
+// Estatísticas: tempo de jogo (do log) + XP/hora (amostrado do poll da API), por personagem.
+builder.Services.AddSingleton<StatsStore>();
+// Net worth: série de snapshots do valor de currency (abas públicas) para o "ganho" no tempo.
+builder.Services.AddSingleton<NetWorthStore>();
+
+// Medidor de tokens: contabiliza o uso (input/output/cache) de cada run do CLI, por fonte.
+builder.Services.AddSingleton<UsageStore>();
 
 // Lore: subscription CLI, NO MCP and NO API key (guardrail — pure lore Q&A).
 builder.Services.AddSingleton<ILlmProvider>(sp =>
 {
     var opts = sp.GetRequiredService<IOptions<CompanionOptions>>().Value;
-    return new ClaudeCliProvider(opts.ClaudeExecutable);
+    return new ClaudeCliProvider(opts.ClaudeExecutable, sp.GetRequiredService<UsageStore>());
 });
 
 // Assist: subscription CLI + pob_mcp (agentic coaching). Swap to an API provider later
@@ -52,7 +66,8 @@ builder.Services.AddSingleton<IAssistProvider>(sp =>
 {
     var opts = sp.GetRequiredService<IOptions<CompanionOptions>>().Value;
     return new CliAssistProvider(
-        new McpSettings(opts.AssistMcpConfigPath, opts.AssistServerName), opts.ClaudeExecutable);
+        new McpSettings(opts.AssistMcpConfigPath, opts.AssistServerName), opts.ClaudeExecutable,
+        sp.GetRequiredService<UsageStore>(), "assist");
 });
 
 builder.Services.AddSingleton<AssistGate>(sp =>
@@ -76,6 +91,7 @@ builder.Services.AddSingleton<PoeAccount>();
 builder.Services.AddSingleton<NarrationHub>();
 builder.Services.AddSingleton<NarrationSessions>();
 builder.Services.AddSingleton<NarrationPrefs>();
+builder.Services.AddSingleton<NarrationCheckpoint>();
 builder.Services.AddSingleton<ChronicleStore>();
 builder.Services.AddSingleton<VisitedAreasStore>();
 builder.Services.AddSingleton<NpcLore>(sp =>
@@ -106,7 +122,8 @@ builder.Services.AddSingleton<NarrationProvider>(sp =>
     McpSettings? loreMcp = File.Exists(opts.NarrationMcpConfigPath)
         ? new McpSettings(opts.NarrationMcpConfigPath, opts.NarrationServerName)
         : null; // sem o config → narração segue funcionando só com prosa (sem tools)
-    return new NarrationProvider(new CliAssistProvider(loreMcp, opts.ClaudeExecutable));
+    return new NarrationProvider(new CliAssistProvider(loreMcp, opts.ClaudeExecutable,
+        sp.GetRequiredService<UsageStore>(), "narration"));
 });
 
 // Build-diff poll (GGG API): feeds "learning arts" + completed-quest cues into the narration.
@@ -142,7 +159,7 @@ app.Map("/ws", async (HttpContext ctx, GameState state, ILlmProvider llm,
     NarrationHub narrationHub, NarrationEngine narration, ChronicleStore chronicles,
     PoeAccount account, PoeCompanion.Service.Api.TradeService trade, StoryBeats storyBeats,
     WorldLore worldLore, QuestStatus questStatus, BuildSnapshotStore builds, WorldAreas worldAreas,
-    IOptions<CompanionOptions> options, ILoggerFactory loggerFactory) =>
+    UsageStore usage, IOptions<CompanionOptions> options, ILoggerFactory loggerFactory) =>
 {
     if (!ctx.WebSockets.IsWebSocketRequest)
     {
@@ -153,7 +170,7 @@ app.Map("/ws", async (HttpContext ctx, GameState state, ILlmProvider llm,
     var logger = loggerFactory.CreateLogger("CompanionSocket");
     await CompanionSocket.HandleAsync(socket, state, llm, assist, assistGate, sessions, transcript,
         narrationHub, narration, chronicles, account, trade, storyBeats, worldLore, questStatus, builds,
-        worldAreas, options.Value, logger, ctx.RequestAborted);
+        worldAreas, usage, options.Value, logger, ctx.RequestAborted);
 });
 
 app.Run();

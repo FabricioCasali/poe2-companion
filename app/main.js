@@ -17,7 +17,9 @@ function loadConfig() {
     clientTxtPath: '',
     model: 'sonnet',
     hotkey: 'CommandOrControl+Shift+Space',
-    evalHotkey: 'CommandOrControl+D', // avaliar item copiado (Ctrl-C) sem abrir o painel
+    evalHotkey: 'CommandOrControl+D', // avaliar item copiado (Ctrl-C): upgrade + preço
+    sellHotkey: 'Alt+C',              // avaliar item: VALE VENDER? (só preço)
+    upgradeHotkey: 'Alt+V',           // avaliar item: É UPGRADE pra mim? (só comparação)
     serviceUrl: 'http://127.0.0.1:8848',
     spawnService: true,
   };
@@ -324,14 +326,19 @@ app.whenReady().then(() => {
   const ok = globalShortcut.register(CONFIG.hotkey, toggleHud);
   if (!ok) console.error(`[companion] não consegui registrar o hotkey "${CONFIG.hotkey}".`);
 
-  // Hotkey de avaliação: mostra o HUD e pede ao renderer para avaliar o item do clipboard.
-  if (CONFIG.evalHotkey) {
-    const okEval = globalShortcut.register(CONFIG.evalHotkey, () => {
+  // Hotkeys de avaliação de item (lê o clipboard e avalia no Assist). Três intents:
+  //   evalHotkey (Ctrl+D) → upgrade + preço · sellHotkey (Alt+C) → vale vender? · upgradeHotkey (Alt+V) → é upgrade?
+  const registerEval = (accel, mode, label) => {
+    if (!accel) return;
+    const ok = globalShortcut.register(accel, () => {
       setHud(true);
-      if (win) win.webContents.send('eval-item');
+      if (win) win.webContents.send('eval-item', mode);
     });
-    if (!okEval) console.error(`[companion] não consegui registrar o hotkey de avaliação "${CONFIG.evalHotkey}".`);
-  }
+    if (!ok) console.error(`[companion] não consegui registrar o hotkey de ${label} "${accel}".`);
+  };
+  registerEval(CONFIG.evalHotkey, 'both', 'avaliação');
+  registerEval(CONFIG.sellHotkey, 'sell', 'venda');
+  registerEval(CONFIG.upgradeHotkey, 'upgrade', 'upgrade');
 
   ipcMain.handle('get-config', () => ({
     serviceUrl: CONFIG.serviceUrl,

@@ -12,7 +12,13 @@ public readonly record struct ParsedLine(
     IReadOnlyList<string> Tools,
     bool IsError,
     string? Error,
-    string? SessionId = null);
+    string? SessionId = null,
+    long InputTokens = 0,
+    long OutputTokens = 0,
+    long CacheCreation = 0,
+    long CacheRead = 0,
+    double CostUsd = 0,
+    bool HasUsage = false);
 
 /// <summary>
 /// Parser for the newline-delimited JSON that <c>claude --output-format stream-json
@@ -24,6 +30,9 @@ public static class StreamJson
 {
     private static readonly ParsedLine Empty =
         new([], TextSource.None, [], false, null);
+
+    private static long LongProp(JsonElement e, string key) =>
+        e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? n : 0;
 
     private static string? ReadSessionId(JsonElement root) =>
         root.TryGetProperty("session_id", out var s) && s.ValueKind == JsonValueKind.String
@@ -62,7 +71,18 @@ public static class StreamJson
                         err = root.TryGetProperty("result", out var r) ? r.GetString() : null;
                         err ??= root.TryGetProperty("subtype", out var st) ? st.GetString() : "erro desconhecido";
                     }
-                    return new ParsedLine([], TextSource.None, [], isError, err, ReadSessionId(root));
+                    // Uso de tokens do run inteiro: {"usage":{input_tokens,output_tokens,cache_*}} + total_cost_usd.
+                    long inp = 0, outp = 0, cc = 0, cr = 0; double cost = 0; var hasUsage = false;
+                    if (root.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
+                    {
+                        inp = LongProp(usage, "input_tokens");
+                        outp = LongProp(usage, "output_tokens");
+                        cc = LongProp(usage, "cache_creation_input_tokens");
+                        cr = LongProp(usage, "cache_read_input_tokens");
+                        hasUsage = true;
+                    }
+                    if (root.TryGetProperty("total_cost_usd", out var tc) && tc.TryGetDouble(out var tcv)) { cost = tcv; hasUsage = true; }
+                    return new ParsedLine([], TextSource.None, [], isError, err, ReadSessionId(root), inp, outp, cc, cr, cost, hasUsage);
 
                 default:
                     return Empty;

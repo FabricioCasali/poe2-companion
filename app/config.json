@@ -3,6 +3,8 @@
   "model": "sonnet",
   "hotkey": "F6",
   "evalHotkey": "CommandOrControl+D",
+  "sellHotkey": "Alt+C",
+  "upgradeHotkey": "Alt+V",
   "serviceUrl": "http://127.0.0.1:8848",
   "spawnService": true
 }

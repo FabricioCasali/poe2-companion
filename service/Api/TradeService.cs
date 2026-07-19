@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using PoeCompanion.Service.Account;
+using PoeCompanion.Service.Stats;
 
 namespace PoeCompanion.Service.Api;
 
@@ -36,6 +37,7 @@ public sealed class TradeService
 
     private readonly HttpClient _http;
     private readonly PoeAccount _account;
+    private readonly NetWorthStore _netWorth;
     private readonly ILogger<TradeService> _logger;
     private readonly string _configLeague;
     private readonly string _sessidPath;
@@ -45,10 +47,15 @@ public sealed class TradeService
     private object? _currencyCache;
     private DateTime _currencyAtUtc = DateTime.MinValue;
     private DateTime _lastTradeCallUtc = DateTime.MinValue;
+    private Dictionary<string, double>? _valueMap; // nome da currency → valor em Exalted (poe.ninja, todos)
+    private DateTime _valueMapAtUtc = DateTime.MinValue;
+    private object? _netWorthCache;
+    private DateTime _netWorthAtUtc = DateTime.MinValue;
 
-    public TradeService(IOptions<CompanionOptions> options, PoeAccount account, ILogger<TradeService> logger)
+    public TradeService(IOptions<CompanionOptions> options, PoeAccount account, NetWorthStore netWorth, ILogger<TradeService> logger)
     {
         _account = account;
+        _netWorth = netWorth;
         _logger = logger;
         _configLeague = options.Value.League ?? "";
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -157,6 +164,146 @@ public sealed class TradeService
         }
     }
 
+    // ---- Net worth: currency das abas PÚBLICAS (account=eu, categoria currency) × preços poe.ninja --
+    /// <summary>
+    /// Soma os stacks de currency listados nas abas públicas da conta (busca account=eu + categoria
+    /// currency), valora com os preços do poe.ninja e registra um snapshot para o "ganho". Só enxerga
+    /// abas PÚBLICAS — currency em aba privada fica de fora. Cacheado ~5 min (a leitura é pesada:
+    /// ~15 fetches). Cap de 100 stacks (limite do result do trade2). Retorna erro claro em qualquer falha.
+    /// </summary>
+    public async Task<object> GetNetWorthAsync(CancellationToken ct)
+    {
+        if (_netWorthCache is not null && DateTime.UtcNow - _netWorthAtUtc < TimeSpan.FromMinutes(5)) return _netWorthCache;
+        var sessid = ReadSessid();
+        if (string.IsNullOrWhiteSpace(sessid))
+            return new { type = "networth", error = "Conecte sua conta do trade (botão \"conectar trade\")." };
+        var account = await _account.GetAccountNameAsync(ct).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(account))
+            return new { type = "networth", error = "Faça login GGG (Assist) para eu saber sua conta." };
+        var league = await ResolveLeagueAsync(ct).ConfigureAwait(false);
+
+        // account=eu + categoria currency → só os stacks de currency que estão em aba pública.
+        var query = new
+        {
+            query = new
+            {
+                status = new { option = "any" },
+                filters = new
+                {
+                    trade_filters = new { filters = new { account = new { input = account } } },
+                    type_filters = new { filters = new { category = new { option = "currency" } } },
+                },
+            },
+        };
+        try
+        {
+            var (ok, err, searchId, ids) = await SearchAsync(league, query, sessid!, ct).ConfigureAwait(false);
+            if (!ok) return new { type = "networth", error = err };
+            var holdings = ids.Count == 0
+                ? new Dictionary<string, long>()
+                : await FetchCurrencyAsync(ids, searchId!, sessid!, ct).ConfigureAwait(false);
+            var values = await GetCurrencyValueMapAsync(ct).ConfigureAwait(false);
+
+            double total = 0;
+            var rows = new List<(string name, long qty, double unit, double value)>();
+            foreach (var kv in holdings)
+            {
+                var unit = values.GetValueOrDefault(kv.Key, 0);
+                var val = unit * kv.Value;
+                total += val;
+                rows.Add((kv.Key, kv.Value, unit, val));
+            }
+            var items = rows.OrderByDescending(r => r.value)
+                .Select(r => new { name = r.name, qty = r.qty, unit = Math.Round(r.unit, 3), value = Math.Round(r.value, 2) })
+                .ToList();
+            var (gained, sinceMin) = _netWorth.Record(total);
+
+            _netWorthCache = new
+            {
+                type = "networth", league, account,
+                totalExalted = Math.Round(total, 1), count = holdings.Count, capped = ids.Count >= 100,
+                gainedExalted = Math.Round(gained, 1), sinceMinutes = Math.Round(sinceMin, 0),
+                items,
+            };
+            _netWorthAtUtc = DateTime.UtcNow;
+            return _netWorthCache;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Falha ao calcular net worth.");
+            return new { type = "networth", error = "não consegui ler sua currency agora." };
+        }
+    }
+
+    // Busca (fetch) os stacks e agrega quantidade por nome de currency (soma stackSize).
+    private async Task<Dictionary<string, long>> FetchCurrencyAsync(List<string> ids, string searchId, string sessid, CancellationToken ct)
+    {
+        var holdings = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < ids.Count; i += 10)
+        {
+            var chunk = ids.GetRange(i, Math.Min(10, ids.Count - i));
+            await SpaceTradeCallAsync(ct).ConfigureAwait(false);
+            var url = $"{TradeApi}/fetch/{string.Join(',', chunk)}?query={Uri.EscapeDataString(searchId)}&realm=poe2";
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.Add("Cookie", $"POESESSID={sessid}");
+            using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) break;
+            var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("result", out var res) || res.ValueKind != JsonValueKind.Array) continue;
+            foreach (var r in res.EnumerateArray())
+            {
+                if (!r.TryGetProperty("item", out var it) || it.ValueKind != JsonValueKind.Object) continue;
+                var name = it.TryGetProperty("typeLine", out var tl) ? tl.GetString()
+                    : it.TryGetProperty("baseType", out var bt) ? bt.GetString() : null;
+                if (string.IsNullOrWhiteSpace(name)) continue;
+                var stack = it.TryGetProperty("stackSize", out var ss) && ss.TryGetInt64(out var sv) ? sv : 1;
+                holdings[name!] = holdings.GetValueOrDefault(name!) + stack;
+            }
+        }
+        return holdings;
+    }
+
+    // Mapa nome→valor em Exalted de TODAS as currencies do poe.ninja (não só as curadas). Cacheado.
+    private async Task<Dictionary<string, double>> GetCurrencyValueMapAsync(CancellationToken ct)
+    {
+        if (_valueMap is not null && DateTime.UtcNow - _valueMapAtUtc < CurrencyTtl) return _valueMap;
+        var league = await ResolveLeagueAsync(ct).ConfigureAwait(false);
+        var map = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var url = string.Format(NinjaCurrency, Uri.EscapeDataString(league));
+            using var resp = await _http.GetAsync(url, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return map;
+            var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            double exaltedPerDivine = 0;
+            if (root.TryGetProperty("core", out var core) && core.TryGetProperty("rates", out var rates)
+                && rates.TryGetProperty("exalted", out var ex) && ex.TryGetDouble(out var exr))
+                exaltedPerDivine = exr;
+            var names = new Dictionary<string, string>();
+            if (root.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
+                foreach (var it in items.EnumerateArray())
+                    if (it.TryGetProperty("id", out var id) && it.TryGetProperty("name", out var nm))
+                        names[id.GetString() ?? ""] = nm.GetString() ?? "";
+            if (root.TryGetProperty("lines", out var lines) && lines.ValueKind == JsonValueKind.Array)
+                foreach (var ln in lines.EnumerateArray())
+                {
+                    var id = ln.TryGetProperty("id", out var lid) ? lid.GetString() ?? "" : "";
+                    if (!names.TryGetValue(id, out var name) || string.IsNullOrEmpty(name)) continue;
+                    if (!ln.TryGetProperty("primaryValue", out var pv) || !pv.TryGetDouble(out var divineValue)) continue;
+                    map[name] = exaltedPerDivine > 0 ? divineValue * exaltedPerDivine : divineValue; // base do ninja é Divine
+                }
+            map["Exalted Orb"] = 1; // a própria base
+            _valueMap = map;
+            _valueMapAtUtc = DateTime.UtcNow;
+        }
+        catch (Exception ex) { _logger.LogDebug(ex, "Falha ao montar mapa de valores de currency."); }
+        return map;
+    }
+
     // ---- Sugestões do assistente (arquivo-ponte gravado pela MCP tool trade_search) -------------
     public object GetLatest()
     {
@@ -260,7 +407,17 @@ public sealed class TradeService
         if (item.ValueKind == JsonValueKind.Object)
             foreach (var key in new[] { "explicitMods", "runeMods", "implicitMods" })
                 if (item.TryGetProperty(key, out var arr) && arr.ValueKind == JsonValueKind.Array)
-                    foreach (var mm in arr.EnumerateArray()) { var s = mm.GetString(); if (s != null) mods.Add(s); }
+                    foreach (var mm in arr.EnumerateArray())
+                    {
+                        // PoE2 trade2: um mod pode vir como string OU como objeto {description, hash, mods}.
+                        var s = mm.ValueKind switch
+                        {
+                            JsonValueKind.String => mm.GetString(),
+                            JsonValueKind.Object => mm.TryGetProperty("description", out var d) ? d.GetString() : null,
+                            _ => null,
+                        };
+                        if (!string.IsNullOrEmpty(s)) mods.Add(s!);
+                    }
         return new
         {
             price,

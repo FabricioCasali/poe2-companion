@@ -83,7 +83,7 @@ const BACKGROUNDS = [
   { label: 'Caçador de relíquias', text: 'Persegue artefatos e poderes esquecidos, disposto a desafiar maldições antigas pela próxima descoberta.' },
 ];
 
-const MODULES = ['lore', 'story', 'saga', 'trade', 'assist', 'codex', 'item'];
+const MODULES = ['lore', 'story', 'saga', 'trade', 'assist', 'codex', 'item', 'stats'];
 // Beats de história que entram na timeline da Lore (o resto — level/death — é gameplay, vai na faixa "Agora").
 const LORE_KINDS = new Set(['beat', 'act', 'endgame']);
 
@@ -118,10 +118,10 @@ async function init() {
   document.body.classList.add('hud-off'); // começa com o HUD recolhido; só a camada ambiente fica ativa
   window.companion.onSetHud(setHud);
   // Hotkey de avaliação: lê o item do clipboard e avalia (upgrade + preço) no Assist.
-  if (window.companion.onEvalItem) window.companion.onEvalItem(async () => {
+  if (window.companion.onEvalItem) window.companion.onEvalItem(async (mode) => {
     const t = ((await window.companion.clipboardRead()) || '').trim();
-    if (itemText) itemText.textContent = t || '(clipboard vazio — dê Ctrl-C num item no jogo)';
-    evalItem(t);
+    showItem(t);
+    evalItem(t, mode);
   });
 }
 
@@ -277,6 +277,11 @@ function handle(raw) {
     case 'story-start': storyStart(m); break;
     case 'story-chunk': storyChunk(m); break;
     case 'story-done': storyDone(); break;
+    case 'equipped': handleEquipped(m); break;
+    case 'stats': renderStats(m); break;
+    case 'networth': renderNetworth(m); break;
+    case 'usage': renderUsage(m); break;
+    case 'scars': renderScars(m); break;
   }
 }
 
@@ -485,14 +490,21 @@ function saveToastPos() {
 function updateToastPositionable(hudOn) {
   if (!storyToast) return;
   storyToast.classList.toggle('positionable', !!hudOn);
-  if (hudOn && !toastNarrating) {
+  // Narração em andamento (ou entrada recém-escrita ainda no ar): a prévia PERMANECE visível,
+  // independentemente do HUD — apertar F6 nunca a esconde. Só some no fim natural ou no dispensar
+  // (botão direito). Isso não mexe no placeholder, que segue o HUD abaixo.
+  if (toastNarrating) {
+    storyToast.hidden = false; storyToast.classList.add('show');
+    return;
+  }
+  if (hudOn) {
     if (toastHideTimer) { clearTimeout(toastHideTimer); toastHideTimer = null; }
     if (storyToastStatus) storyToastStatus.textContent = 'Prévia da crônica — arraste para posicionar';
     if (storyToastPreview) storyToastPreview.textContent = 'O texto do diário aparece aqui enquanto é escrito.';
-    storyToast.classList.remove('writing', 'done');
+    storyToast.classList.remove('writing', 'done', 'narrating');
     storyToast.hidden = false; void storyToast.offsetWidth; storyToast.classList.add('show');
-  } else if (!hudOn && !toastNarrating) {
-    storyToast.classList.remove('show');
+  } else {
+    storyToast.classList.remove('show', 'narrating');
     storyToast.hidden = true;
   }
 }
@@ -526,10 +538,11 @@ function toastShow(character) {
   if (storyToastPreview) { storyToastPreview.textContent = ''; storyToastPreview.scrollTop = 0; }
   if (storyToastStatus) storyToastStatus.textContent = character ? `Escrevendo no diário de ${character}…` : 'Escrevendo no diário…';
   storyToast.classList.remove('done');
-  storyToast.classList.add('writing');
+  storyToast.classList.add('writing', 'narrating'); // 'narrating' → captura o botão direito p/ dispensar
   storyToast.hidden = false;
   void storyToast.offsetWidth; // força reflow p/ a transição de fade-in
   storyToast.classList.add('show');
+  reevalIgnore(); // passa a capturar o mouse sobre o toast (p/ o botão direito chegar)
   toastStartTyper();
 }
 
@@ -555,11 +568,24 @@ function toastFinalize() {
     if (!document.body.classList.contains('hud-off')) {
       updateToastPositionable(true);           // HUD ligado → volta ao modo posicionar
     } else {
-      storyToast.classList.remove('show');
-      toastHideTimer = setTimeout(() => { storyToast.hidden = true; toastHideTimer = null; }, 400);
+      storyToast.classList.remove('show', 'narrating');
+      toastHideTimer = setTimeout(() => { storyToast.hidden = true; toastHideTimer = null; reevalIgnore(); }, 400);
     }
   }, 15000);
 }
+
+// Dispensar a prévia agora (botão direito): fecha na hora, cancela timers e devolve o mouse ao jogo.
+function dismissToast() {
+  if (!storyToast) return;
+  toastNarrating = false;
+  toastStreamDone = true;
+  toastStopTyper();
+  if (toastHideTimer) { clearTimeout(toastHideTimer); toastHideTimer = null; }
+  storyToast.classList.remove('show', 'writing', 'done', 'narrating');
+  storyToast.hidden = true;
+  reevalIgnore();
+}
+if (storyToast) storyToast.addEventListener('contextmenu', (e) => { e.preventDefault(); dismissToast(); });
 
 // arrastar a prévia (só quando posicionável, i.e., HUD ligado); persiste a posição escolhida
 if (storyToast) storyToast.addEventListener('mousedown', (e) => {
@@ -1119,23 +1145,242 @@ function askAssist(reset = false) {
     status: reset ? '▸ reimportando do zero' : '▸ conjurando análise…' });
 }
 
-// Avaliar item copiado (Ctrl-C): o agente diz se é UPGRADE (simulate_item vs. equipado) e o PREÇO
-// no trade (trade_stat_ids/trade_search). Resultado aparece no chat do Assist.
-function evalItem(rawItem) {
+// ---- render do item no estilo tooltip do jogo (cores por raridade + layout de seções) ----
+const RARITY_COLORS = {
+  normal: '#c8c8c8', magic: '#8888ff', rare: '#ffff77', unique: '#af6025',
+  gem: '#1ba29b', currency: '#aa9e82', quest: '#4ae63a', relic: '#82ad6a',
+};
+// rótulos que são PROPRIEDADE/REQUISITO (rótulo apagado + valor branco), não mod.
+const PROP_LABEL = /^(Physical|Fire|Cold|Lightning|Chaos|Elemental) Damage|^(Critical Hit Chance|Critical Strike Chance|Attacks per Second|Reload Time|Weapon Range|Armour|Evasion Rating|Energy Shield|Block|Spirit|Quality|Requirements|Level|Str|Dex|Int|Strength|Dexterity|Intelligence|Sockets|Item Level|Stack Size|Limited to|Radius|Requires|Rune)\b/i;
+
+function escHtml(s) { return (s || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
+
+// Recebe o texto do clipboard do PoE2 e devolve HTML no visual do tooltip do jogo.
+function renderItemTooltip(raw) {
+  const text = (raw || '').replace(/\r/g, '').trim();
+  if (!text) return '';
+  const lines = text.split('\n');
+  let rarity = 'normal';
+  for (const l of lines.slice(0, 5)) { const m = /^Rarity:\s*(\w+)/i.exec(l.trim()); if (m) { rarity = m[1].toLowerCase(); break; } }
+  const rc = RARITY_COLORS[rarity] || RARITY_COLORS.normal;
+
+  const blocks = []; let cur = [];
+  for (const l of lines) { if (/^-{3,}$/.test(l.trim())) { blocks.push(cur); cur = []; } else cur.push(l); }
+  if (cur.length) blocks.push(cur);
+
+  const out = [];
+  blocks.forEach((blk, bi) => {
+    if (bi === 0) {
+      const cls = (blk.find((l) => /^Item Class:/i.test(l.trim())) || '').replace(/^Item Class:\s*/i, '').trim();
+      const names = blk.map((l) => l.trim()).filter((l) => l && !/^(Item Class|Rarity):/i.test(l));
+      out.push(`<div class="it-head" style="--rc:${rc}">`);
+      names.forEach((n) => out.push(`<div class="it-name" style="color:${rc}">${escHtml(n)}</div>`));
+      if (cls) out.push(`<div class="it-class">${escHtml(cls)}</div>`);
+      out.push('</div>');
+      return;
+    }
+    out.push('<hr class="it-div">');
+    blk.forEach((l) => {
+      const t = l.trim();
+      if (!t) { out.push('<div class="it-gap"></div>'); return; }
+      if (/^(Corrupted|Mirrored|Split|Unmodifiable)$/i.test(t)) { out.push(`<div class="it-corrupt">${escHtml(t)}</div>`); return; }
+      const pm = /^([A-Za-z][A-Za-z ]+?):\s*(.*)$/.exec(t);
+      if (pm && PROP_LABEL.test(t)) {
+        const label = pm[1]; const val = pm[2];
+        if (!val) { out.push(`<div class="it-prop"><span class="it-lbl">${escHtml(label)}:</span></div>`); return; }
+        const aug = /\(augmented\)/i.test(val);
+        out.push(`<div class="it-prop"><span class="it-lbl">${escHtml(label)}: </span><span class="${aug ? 'it-aug' : 'it-val'}">${escHtml(val)}</span></div>`);
+        return;
+      }
+      const tagged = escHtml(t).replace(/\((implicit|crafted|fractured|enchant|rune|desecrated|scourge|corrupted)\)/gi, '<span class="it-tag">($1)</span>');
+      const kls = /\((crafted|rune|enchant)\)/i.test(t) ? 'it-craft' : 'it-mod';
+      out.push(`<div class="${kls}">${tagged}</div>`);
+    });
+  });
+  return `<div class="it-tip it-r-${rarity}">${out.join('')}</div>`;
+}
+
+function looksLikeItem(t) { return !!t && /(Item Class|Rarity|Rarete|Raridade|---)/i.test(t); }
+
+// Mostra o item copiado no painel: tooltip do jogo se for item, senão a mensagem crua.
+function showItem(raw) {
+  const t = (raw || '').trim();
+  hideEquippedCompare(); // por padrão sem comparação; o modo 'upgrade' religa
+  if (!itemText) return;
+  if (looksLikeItem(t)) itemText.innerHTML = renderItemTooltip(t);
+  else itemText.textContent = t || '(clipboard vazio — dê Ctrl-C num item no jogo)';
+}
+
+// Render de um item EQUIPADO (vindo estruturado da API GGG) no MESMO visual do tooltip.
+function renderApiItem(it) {
+  const rc = RARITY_COLORS[it.rarity] || RARITY_COLORS.normal;
+  const out = [`<div class="it-head" style="--rc:${rc}">`];
+  if (it.name) out.push(`<div class="it-name" style="color:${rc}">${escHtml(it.name)}</div>`);
+  if (it.typeLine) out.push(`<div class="it-name" style="color:${rc}">${escHtml(it.typeLine)}</div>`);
+  if (it.itemClass) out.push(`<div class="it-class">${escHtml(it.itemClass)}</div>`);
+  out.push('</div>');
+  if (it.properties && it.properties.length) {
+    out.push('<hr class="it-div">');
+    it.properties.forEach((p) => out.push(`<div class="it-prop"><span class="it-lbl">${escHtml(p.label)}: </span><span class="${p.augmented ? 'it-aug' : 'it-val'}">${escHtml(p.value)}</span></div>`));
+  }
+  if (it.requirements && it.requirements.length) {
+    out.push('<hr class="it-div">');
+    const rq = it.requirements.map((r) => `${escHtml(r.label)} <span class="it-val">${escHtml(r.value)}</span>`).join(', ');
+    out.push(`<div class="it-prop"><span class="it-lbl">Requer </span>${rq}</div>`);
+  }
+  if (it.implicits && it.implicits.length) {
+    out.push('<hr class="it-div">');
+    it.implicits.forEach((m) => out.push(`<div class="it-craft">${escHtml(m)} <span class="it-tag">(implicit)</span></div>`));
+  }
+  const ex = it.explicits || []; const ru = it.runes || [];
+  if (ex.length || ru.length) {
+    out.push('<hr class="it-div">');
+    ex.forEach((m) => out.push(`<div class="it-mod">${escHtml(m)}</div>`));
+    ru.forEach((m) => out.push(`<div class="it-craft">${escHtml(m)} <span class="it-tag">(rune)</span></div>`));
+  }
+  if (it.corrupted) { out.push('<hr class="it-div"><div class="it-corrupt">Corrupted</div>'); }
+  return `<div class="it-tip it-r-${it.rarity}">${out.join('')}</div>`;
+}
+
+// Item Class do jogo → slot(s) de equipamento (inventoryId da API). Dois slots p/ arma/anel.
+function slotsForItemClass(cls) {
+  const c = (cls || '').toLowerCase();
+  if (/helmet|helm|circlet|hood|mask/.test(c)) return ['Helm'];
+  if (/body arm|chest|plate|robe|garb|vest|raiment/.test(c)) return ['BodyArmour'];
+  if (/glove|gauntlet|mitt/.test(c)) return ['Gloves'];
+  if (/boot|greave|shoe/.test(c)) return ['Boots'];
+  if (/amulet/.test(c)) return ['Amulet'];
+  if (/\bring/.test(c)) return ['Ring', 'Ring2'];
+  if (/belt|sash/.test(c)) return ['Belt'];
+  if (/quiver/.test(c)) return ['Offhand', 'Weapon2'];
+  if (/foci|focus|shield|buckler/.test(c)) return ['Offhand', 'Weapon2', 'Weapon'];
+  if (/crossbow|bow|wand|sceptre|scepter|staff|staves|quarterstaff|talisman|mace|sword|axe|spear|flail|dagger|claw|trap/.test(c)) return ['Weapon', 'Weapon2'];
+  return [];
+}
+
+let pendingCompareSlots = null;
+// No modo "é upgrade" (Alt+V): pede o(s) item(ns) equipado(s) no mesmo slot pra comparar lado a lado.
+function requestEquippedCompare(itemRaw) {
+  const col = document.getElementById('item-equipped-col');
+  const eq = document.getElementById('item-equipped');
+  const m = /^Item Class:\s*(.+)$/im.exec(itemRaw || '');
+  const slots = slotsForItemClass(m ? m[1] : '');
+  if (!slots.length) { hideEquippedCompare(); return; }
+  pendingCompareSlots = slots;
+  if (col) col.hidden = false;
+  if (eq) eq.innerHTML = '<div class="hint">buscando equipado…</div>';
+  sendMsg({ type: 'equipped', character: (typeof savedChar === 'function' ? savedChar() : '') || undefined });
+}
+function handleEquipped(m) {
+  if (!pendingCompareSlots) return;
+  const eq = document.getElementById('item-equipped');
+  const matches = (m.items || []).filter((i) => pendingCompareSlots.includes(i.slot));
+  if (eq) eq.innerHTML = matches.length
+    ? matches.map(renderApiItem).join('<div class="it-gap"></div>')
+    : '<div class="hint">(nada equipado nesse slot)</div>';
+  pendingCompareSlots = null;
+}
+function hideEquippedCompare() {
+  pendingCompareSlots = null;
+  const col = document.getElementById('item-equipped-col');
+  if (col) col.hidden = true;
+}
+
+// ================= painel Stats (XP/tempo · cicatrizes · net worth · tokens) =================
+function fmtNum(n) {
+  n = Number(n) || 0;
+  if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+  if (Math.abs(n) >= 1e3) return (n / 1e3).toFixed(1) + 'k';
+  return String(Math.round(n));
+}
+function fmtDur(min) {
+  min = Math.round(Number(min) || 0);
+  if (min < 60) return min + 'm';
+  const h = Math.floor(min / 60), m = min % 60;
+  return h + 'h' + (m ? ' ' + m + 'm' : '');
+}
+function tile(k, v, sub) {
+  return `<div class="stat-tile"><span class="k">${escHtml(k)}</span><span class="v">${escHtml(String(v))}${sub ? ` <small>${escHtml(sub)}</small>` : ''}</span></div>`;
+}
+
+function renderStats(m) {
+  const el = document.getElementById('stats-char'); if (!el) return;
+  el.innerHTML = [
+    tile('Nível', m.level || '—'),
+    tile('XP / hora', m.xpPerHour ? fmtNum(m.xpPerHour) : '—'),
+    tile('Sessão', fmtDur(m.sessionMinutes)),
+    tile('Hoje', fmtDur(m.playMinutesToday)),
+    tile('Tempo total', fmtDur(m.playMinutesTotal)),
+    tile('Sessões', m.sessions || 0),
+  ].join('');
+  const sub = document.getElementById('stats-char-sub');
+  if (sub) sub.textContent = m.character ? '· ' + m.character : '';
+}
+
+function renderScars(m) {
+  const el = document.getElementById('stats-scars'); if (!el) return;
+  const items = m.items || [];
+  el.innerHTML = items.length
+    ? items.map((s) => `<span class="scar-chip${s.avenged ? ' avenged' : ''}" title="${escHtml(s.cause || '')}">${escHtml(s.title)}</span>`).join('')
+    : '<span class="hint">nenhuma cicatriz ainda</span>';
+}
+
+function renderNetworth(m) {
+  const el = document.getElementById('stats-econ'); if (!el) return;
+  if (m.error) { el.innerHTML = `<span class="hint">${escHtml(m.error)}</span>`; return; }
+  const tiles = [tile('Net worth', fmtNum(m.totalExalted), 'ex')];
+  if (m.gainedExalted) tiles.push(tile('Ganho', (m.gainedExalted > 0 ? '+' : '') + fmtNum(m.gainedExalted), 'ex · ' + Math.round(m.sinceMinutes) + 'm'));
+  const rows = (m.items || []).slice(0, 8)
+    .map((x) => `<div class="stat-row"><span class="rk">${x.qty}× ${escHtml(x.name)}</span><span class="rv">${x.value} ex</span></div>`).join('');
+  el.innerHTML = `<div class="stat-grid">${tiles.join('')}</div>`
+    + (rows ? `<div class="stat-rows">${rows}</div>` : '')
+    + (m.capped ? '<span class="hint">(100 stacks mais baratos)</span>' : '');
+}
+
+function renderUsage(m) {
+  const el = document.getElementById('stats-usage'); if (!el || !m.total) return;
+  const tiles = [
+    tile('Total in', fmtNum(m.total.input)),
+    tile('Total out', fmtNum(m.total.output)),
+    tile('Hoje', fmtNum(m.today.input) + '/' + fmtNum(m.today.output)),
+  ];
+  if (m.last24h) tiles.push(tile('24h', fmtNum(m.last24h.input) + '/' + fmtNum(m.last24h.output)));
+  const rows = (m.bySource || [])
+    .map((s) => `<div class="stat-row"><span class="rk">${escHtml(s.source)}</span><span class="rv">${fmtNum(s.input)} in · ${fmtNum(s.output)} out · ${s.runs}×</span></div>`).join('');
+  el.innerHTML = `<div class="stat-grid">${tiles.join('')}</div>` + (rows ? `<div class="stat-rows">${rows}</div>` : '');
+}
+
+// Avaliar item copiado (Ctrl-C) no Assist. Três modos:
+//   'upgrade' (Alt+V) → só compara com o equipado (simulate_item vs. get_equipped)
+//   'sell'    (Alt+C) → só preço no trade (trade_stat_ids/trade_search)
+//   'both'    (Ctrl+D) → os dois. Resultado aparece no chat do Assist.
+function evalItem(rawItem, mode = 'both') {
   const item = (rawItem || '').trim();
   if (!item || !/(Item Class|Rarity|Rarete|Raridade|---)/i.test(item)) {
     if (itemText) itemText.textContent = '(clipboard não parece um item do PoE2 — dê Ctrl-C num item e tente de novo)';
     return;
   }
-  const question =
-    'Avalie este item que acabei de pegar (texto do jogo abaixo). Seja CONCISO e direto:\n' +
-    '1) É UPGRADE pra minha build atual? Identifique o slot, use get_equipped nesse slot e simulate_item ' +
-    'com o texto do item pra comparar, e diga o ganho/perda real (DPS, vida/ES, resistências).\n' +
-    '2) QUANTO VALE no trade? Use trade_stat_ids nos mods relevantes e trade_search; me dê a faixa de ' +
-    'preço (do mais barato à mediana), 1-2 whispers e o link da busca.\n' +
-    'Responda em Markdown, curto. ITEM:\n' + item;
+  const UP = 'É UPGRADE pra minha build atual? Identifique o slot, use get_equipped nesse slot e ' +
+    'simulate_item com o texto do item pra comparar, e diga o ganho/perda real (DPS, vida/ES, resistências) ' +
+    'e se vale equipar.';
+  const SELL = 'QUANTO VALE no trade? Use trade_stat_ids nos mods relevantes e trade_search; me dê a faixa de ' +
+    'preço (do mais barato à mediana), se vale vender ou é lixo de vendor, 1-2 whispers e o link da busca.';
+  let head, body, bubble, status;
+  if (mode === 'sell') {
+    head = 'Vale a pena VENDER este item? (texto do jogo abaixo). Seja CONCISO e direto:';
+    body = SELL; bubble = 'Avaliar item — vale vender?'; status = '▸ checando preço no trade…';
+  } else if (mode === 'upgrade') {
+    head = 'Este item é UPGRADE pra mim? (texto do jogo abaixo). Seja CONCISO e direto:';
+    body = UP; bubble = 'Avaliar item — é upgrade?'; status = '▸ comparando com o equipado…';
+    if (!isOpen('item')) openWindow('item');
+    requestEquippedCompare(item); // mostra o equipado no mesmo slot, lado a lado
+  } else {
+    head = 'Avalie este item que acabei de pegar (texto do jogo abaixo). Seja CONCISO e direto:';
+    body = '1) ' + UP + '\n2) ' + SELL; bubble = 'Avaliar item (upgrade + preço)'; status = '▸ avaliando o item…';
+  }
+  const question = head + '\n' + body + '\nResponda em Markdown, curto. ITEM:\n' + item;
   if (!isOpen('assist')) openWindow('assist');
-  runAssist({ question, bubble: 'Avaliar item copiado (upgrade + preço)', status: '▸ avaliando o item…' });
+  runAssist({ question, bubble, status });
 }
 
 // ================= janelas (movíveis · redimensionáveis · múltiplas) =================
@@ -1189,6 +1434,7 @@ function sendModuleData(mod) {
   else if (mod === 'story') { sendMsg({ type: 'story-history' }); sendMsg({ type: 'saga-recap' }); }
   else if (mod === 'saga') { requestSaga(); }
   else if (mod === 'trade') { sendMsg({ type: 'trade-currencies' }); sendMsg({ type: 'trade-listings' }); sendMsg({ type: 'trade-latest' }); }
+  else if (mod === 'stats') { sendMsg({ type: 'stats' }); sendMsg({ type: 'usage' }); sendMsg({ type: 'scars' }); sendMsg({ type: 'networth' }); }
 }
 function closeWindow(mod) {
   const w = winOf[mod]; if (!w) return;
@@ -1230,11 +1476,11 @@ q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault
 
 itemRead.addEventListener('click', async () => {
   const t = ((await window.companion.clipboardRead()) || '').trim();
-  itemText.textContent = t || '(clipboard vazio — dê Ctrl-C num item no jogo e clique de novo)';
+  showItem(t);
 });
 if (itemEval) itemEval.addEventListener('click', async () => {
   const t = ((await window.companion.clipboardRead()) || '').trim();
-  if (itemText) itemText.textContent = t || '(clipboard vazio — dê Ctrl-C num item no jogo)';
+  showItem(t);
   evalItem(t);
 });
 
@@ -1367,7 +1613,7 @@ function pointerOnChrome(x, y) {
   if (toneModal && !toneModal.hidden) return true;   // modal aberto captura tudo (bloqueia o jogo atrás)
   if (document.activeElement === charCombo || document.activeElement === charNew) return true;
   const el = document.elementFromPoint(x, y);
-  return !!(el && el.closest('.win.open, #dock, #char-combo, #char-new, #story-toast.positionable, #area-guide.positionable'));
+  return !!(el && el.closest('.win.open, #dock, #char-combo, #char-new, #story-toast.positionable, #story-toast.narrating, #area-guide.positionable'));
 }
 function updateIgnore(x, y) {
   if (drag || rz) { setIgnore(false); return; } // arrastando/redimensionando: mantém captura

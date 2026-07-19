@@ -33,7 +33,8 @@ public sealed class AssistGate
     /// <paramref name="charName"/>.
     /// </summary>
     public AssistPrompt BuildPrompt(
-        string? charName, string? charClass, string? buildCode, string question, string location)
+        string? charName, string? charClass, string? buildCode, string question, string location,
+        string? scarBias = null)
     {
         var sb = new StringBuilder();
         string label;
@@ -59,6 +60,10 @@ public sealed class AssistGate
         }
 
         sb.Append("\nLOCALIZAÇÃO ATUAL DO JOGADOR: ").Append(location).Append('.');
+
+        // Viés das cicatrizes: onde o jogador comprovadamente apanha (padrões de morte).
+        if (!string.IsNullOrWhiteSpace(scarBias))
+            sb.Append('\n').Append(scarBias);
 
         return new AssistPrompt(_system, sb.ToString(), question, label);
     }

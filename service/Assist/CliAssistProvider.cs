@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using PoeCompanion.Service.Llm;
+using PoeCompanion.Service.Usage;
 
 namespace PoeCompanion.Service.Assist;
 
@@ -26,7 +27,7 @@ public sealed record McpSettings(string ConfigPath, string Server);
 /// For production this whole class is replaced by an API-key provider behind
 /// <see cref="IAssistProvider"/> — the pob_mcp server and prompt stay identical.
 /// </summary>
-public sealed class CliAssistProvider(McpSettings? mcp, string executable = "claude") : IAssistProvider
+public sealed class CliAssistProvider(McpSettings? mcp, string executable = "claude", UsageStore? usage = null, string usageSource = "assist") : IAssistProvider
 {
     public async IAsyncEnumerable<AssistEvent> StreamAsync(
         AssistPrompt prompt, string model, string? resumeSessionId,
@@ -141,6 +142,7 @@ public sealed class CliAssistProvider(McpSettings? mcp, string executable = "cla
                     lastSession = parsed.SessionId;
                     yield return new AssistEvent(AssistEventKind.Session, parsed.SessionId);
                 }
+                if (parsed.HasUsage) usage?.Record(usageSource, parsed.InputTokens, parsed.OutputTokens, parsed.CacheCreation, parsed.CacheRead, parsed.CostUsd);
                 if (parsed.IsError) { errorMsg ??= parsed.Error; continue; }
 
                 if (parsed.Source == TextSource.Delta)

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using PoeCompanion.Service.Lore;
+using PoeCompanion.Service.Usage;
 
 namespace PoeCompanion.Service.Llm;
 
@@ -22,7 +23,7 @@ namespace PoeCompanion.Service.Llm;
 /// <c>stream_event / content_block_delta / text_delta</c> when partial messages are
 /// on, and fall back to the whole <c>assistant</c> message text otherwise.
 /// </summary>
-public sealed class ClaudeCliProvider(string executable = "claude") : ILlmProvider
+public sealed class ClaudeCliProvider(string executable = "claude", UsageStore? usage = null) : ILlmProvider
 {
     public async IAsyncEnumerable<string> StreamAsync(
         LorePrompt prompt, string model, [EnumeratorCancellation] CancellationToken ct = default)
@@ -107,6 +108,7 @@ public sealed class ClaudeCliProvider(string executable = "claude") : ILlmProvid
 
                 var parsed = StreamJson.Parse(line);
                 if (parsed.IsError) errorMsg ??= parsed.Error;
+                if (parsed.HasUsage) usage?.Record("lore", parsed.InputTokens, parsed.OutputTokens, parsed.CacheCreation, parsed.CacheRead, parsed.CostUsd);
                 if (parsed.Texts.Count == 0) continue;
 
                 if (parsed.Source == TextSource.Delta)

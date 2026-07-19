@@ -1,6 +1,9 @@
+using System.Text.RegularExpressions;
 using PoeCompanion.Service.Logging;
 using PoeCompanion.Service.Lore;
 using PoeCompanion.Service.Narration;
+using PoeCompanion.Service.Scars;
+using PoeCompanion.Service.Stats;
 
 namespace PoeCompanion.Service;
 
@@ -17,7 +20,9 @@ public sealed record ChronicleEvent(ChronicleEntry Entry, DetectedCharacter? Cha
 /// under one lock. (LoreGate and Chronicle are intentionally not thread-safe on their
 /// own, matching the Python port style.)
 /// </summary>
-public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTracker tracker, BossLore? bossLore = null)
+public sealed class GameState(
+    LoreGate gate, Chronicle chronicle, CharacterTracker tracker, BossLore? bossLore = null, ScarBook? scars = null,
+    WorldAreas? worldAreas = null, StatsStore? stats = null)
 {
     private readonly object _lock = new();
     private readonly List<Action<ChronicleEvent>> _observers = new();
@@ -44,6 +49,22 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
             current = tracker.Current;
             gate.Feed(ev, current?.Name);
             entry = chronicle.Feed(ev, current?.Name);
+
+            // Tempo de jogo: cada evento é um tique de atividade do char atual → janelas de sessão.
+            if (stats is not null && current is not null && ev.Ts != default)
+                stats.RecordActivity(current.Name, ev.Ts);
+
+            // Cicatrizes: cada morte pode forjar um traço permanente. O log só diz "X morreu", então o
+            // algoz é inferido por proximidade — o último chefe conhecido cuja fala foi capturada perto
+            // daqui. Idempotente contra o replay (ScarBook guarda o Ts da última morte contada).
+            if (scars is not null && ev.Kind == "death" && current is not null)
+            {
+                var boss = bossLore?.FirstKnown(chronicle.RecentCharacters(4, current.Name));
+                var code = chronicle.LastAreaCode;
+                scars.OnDeath(new DeathContext(
+                    current.Name, gate.FrontierLabelFor(current.Name),
+                    code, AreaDisplayName(code, chronicle.CurrentLocation), boss, ev.Ts));
+            }
         }
 
         // Notify observers outside the lock, only when a real milestone was produced.
@@ -89,6 +110,8 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
                     ? $"derrotou {boss} e cumpriu a provação de {q.Area}"
                     : $"cumpriu a provação de {q.Area} ({q.Label})";
                 events.Add(new ChronicleEvent(chronicle.AddFeat(DateTime.Now, text, character), who));
+                // Arco de redenção: se este chefe já foi sua nêmese, a cicatriz vira "Vingança Consumada".
+                if (boss is not null) scars?.OnBossKilled(character, boss);
             }
 
             // Contador de chefes (REST): confirma que chefes tombaram; o NOME vem das quests acima ou dos
@@ -123,7 +146,40 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
 
     public LorePrompt BuildPrompt(string question)
     {
-        lock (_lock) return gate.BuildPrompt(question, tracker.Current?.Name);
+        lock (_lock)
+        {
+            var name = tracker.Current?.Name;
+            var prompt = gate.BuildPrompt(question, name);
+            // Cicatrizes colorem a voz do Lore: mais uma seção no contexto (dentro da mesma fronteira).
+            var block = scars?.LoreBlock(name);
+            return string.IsNullOrEmpty(block) ? prompt : prompt with { Context = prompt.Context + "\n\n" + block };
+        }
+    }
+
+    /// <summary>Viés de coaching das cicatrizes para o Assist (padrões de morte). "" se não houver.
+    /// Aceita override de personagem (o Assist permite escolher outro char no dropdown).</summary>
+    public string ScarAssistBlock(string? character)
+    {
+        lock (_lock) return scars?.AssistBlock(character) ?? "";
+    }
+
+    /// <summary>As cicatrizes de um personagem (para a UI/Agora). Char atual se <paramref name="character"/> vazio.</summary>
+    public IReadOnlyList<Scar> ScarsFor(string? character = null)
+    {
+        lock (_lock) return scars?.For(string.IsNullOrWhiteSpace(character) ? tracker.Current?.Name : character) ?? Array.Empty<Scar>();
+    }
+
+    /// <summary>Registra uma amostra de XP (do poll da API) para o coletor de estatísticas.</summary>
+    public void RecordXpSample(string character, long xp, int level, DateTime ts) => stats?.RecordXp(character, xp, level, ts);
+
+    /// <summary>Estatísticas (tempo de jogo, XP/hora) de um personagem. Char atual se vazio.</summary>
+    public StatsSummary StatsFor(string? character = null)
+    {
+        lock (_lock)
+        {
+            var who = string.IsNullOrWhiteSpace(character) ? tracker.Current?.Name : character;
+            return stats?.Summary(who) ?? new StatsSummary(who ?? "", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        }
     }
 
     public StateSnapshot Snapshot()
@@ -139,8 +195,26 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
     /// (recap/Cronologia por personagem); sem, a timeline global (Lore).</summary>
     public IReadOnlyList<ChronicleEntry> Timeline(int limit = 40, string? character = null)
     {
-        lock (_lock) return chronicle.Timeline(limit, character);
+        lock (_lock)
+        {
+            var entries = chronicle.Timeline(limit, character);
+            // Todo exilado tem um começo: o cadafalso. Semeia um item de ORIGEM por personagem para a
+            // Cronologia nunca nascer vazia (um char de endgame cujos level-ups já saíram da janela do
+            // Client.txt não tem marco 'act' no replay). Os marcos reais do log se acumulam a partir dele.
+            // A timeline global (sem char, usada pelo Lore) fica literal — sem semear.
+            if (string.IsNullOrWhiteSpace(character) || entries.Any(e => e.Kind == "origin"))
+                return entries;
+            var seeded = new List<ChronicleEntry>(entries.Count + 1) { OriginEntry(character!) };
+            seeded.AddRange(entries);
+            return seeded;
+        }
     }
+
+    /// <summary>O item de origem da saga: o cadafalso onde todo exilado começa. Ts mínimo → encabeça a
+    /// Cronologia e ancora o Ato 1; os marcos reais vêm depois. Sem spoiler (é o início canônico do jogo).</summary>
+    private static ChronicleEntry OriginEntry(string character) =>
+        new("origin", DateTime.MinValue, "No cadafalso, o laço se rompeu — e a jornada começou.",
+            "Ato 1 Normal", null, null, character);
 
     /// <summary>Kind of the current area (town/hideout/map/…), for the narration segment init.</summary>
     public string? CurrentAreaKind()
@@ -169,5 +243,28 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
     public DetectedCharacter? CurrentCharacter()
     {
         lock (_lock) return tracker.Current;
+    }
+
+    /// <summary>Nome legível da área para exibir na cicatriz (ex.: "Ogham Manor", "Vaal Factory") em vez
+    /// do rótulo genérico "Ato 1 Normal (área nível 15)". Campanha vem do <see cref="WorldAreas"/>;
+    /// mapas (sem nome curado) são embelezados do próprio código; senão, cai no rótulo de fronteira.</summary>
+    private string AreaDisplayName(string? code, string fallback)
+    {
+        if (!string.IsNullOrWhiteSpace(code))
+        {
+            var name = worldAreas?.Guide(code)?.Name;
+            if (!string.IsNullOrWhiteSpace(name)) return name!;
+            if (code!.StartsWith("Map", StringComparison.Ordinal)) return PrettifyCode(code[3..]);
+        }
+        return fallback;
+    }
+
+    /// <summary>"UniqueReactor_03" → "Unique Reactor"; "VaalFactory" → "Vaal Factory"; "Woodland" → "Woodland".</summary>
+    private static string PrettifyCode(string s)
+    {
+        s = Regex.Replace(s, @"_\d+$", "");                    // tira o sufixo de instância (_03)
+        s = s.Replace('_', ' ');
+        s = Regex.Replace(s, @"(?<=[a-z0-9])(?=[A-Z])", " ");  // camelCase → espaços
+        return s.Trim();
     }
 }

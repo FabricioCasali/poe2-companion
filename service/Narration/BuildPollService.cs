@@ -41,7 +41,10 @@ public sealed class BuildPollService(
             {
                 // Backstop de detecção: a API marca o char atual (pelo ganho de XP) — pega uma troca de
                 // personagem mesmo sem level-up recente no log. Ao mudar, empurra pro overlay seguir.
-                await account.ListAsync(ct).ConfigureAwait(false);
+                var chars = await account.ListAsync(ct).ConfigureAwait(false);
+                // Estatísticas: amostra o XP de TODOS os chars a cada poll (XP/hora + progresso por char).
+                var sampledAt = DateTime.Now;
+                foreach (var c in chars) state.RecordXpSample(c.Name, c.Experience, c.Level, sampledAt);
                 if (account.ApiCurrent is { } ac)
                 {
                     state.NoteApiCurrent(ac.Name, ac.Class);

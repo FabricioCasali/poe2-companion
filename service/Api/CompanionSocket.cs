@@ -42,6 +42,7 @@ public static class CompanionSocket
         NarrationHub narrationHub, NarrationEngine narration, ChronicleStore chronicles,
         PoeAccount account, TradeService trade, StoryBeats storyBeats, WorldLore worldLore,
         QuestStatus questStatus, BuildSnapshotStore builds, WorldAreas worldAreas,
+        PoeCompanion.Service.Usage.UsageStore usage,
         CompanionOptions options, ILogger logger, CancellationToken ct)
     {
         // One gate serializes EVERY write to this socket — both request/response replies and the
@@ -102,6 +103,32 @@ public static class CompanionSocket
                             .ConfigureAwait(false);
                         break;
                     }
+                    case "scars":
+                    {
+                        // Cicatrizes do personagem (atual, ou o override no payload) — para a faixa Agora/UI.
+                        var character = doc.RootElement.TryGetProperty("character", out var sc) ? sc.GetString() : null;
+                        var items = state.ScarsFor(character).Select(s => new
+                        {
+                            id = s.Id, title = s.Title, cause = s.Cause, bornAt = s.BornAt, ts = s.Ts, avenged = s.Avenged,
+                        });
+                        await SendAsync(socket, new { type = "scars", items }, sendGate, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    case "stats":
+                    {
+                        // Tempo de jogo + XP/hora do personagem (atual, ou o override no payload).
+                        var character = doc.RootElement.TryGetProperty("character", out var st) ? st.GetString() : null;
+                        var s = state.StatsFor(character);
+                        await SendAsync(socket, new
+                        {
+                            type = "stats", character = s.Character, level = s.Level, xp = s.Xp,
+                            playMinutesTotal = s.PlayMinutesTotal, playMinutesToday = s.PlayMinutesToday,
+                            sessionMinutes = s.SessionMinutes, sessions = s.Sessions,
+                            xpPerHour = s.XpPerHour, xpGainedSession = s.XpGainedSession,
+                            xpGainedToday = s.XpGainedToday, samples = s.Samples,
+                        }, sendGate, ct).ConfigureAwait(false);
+                        break;
+                    }
                     case "ask":
                     {
                         var question = doc.RootElement.TryGetProperty("question", out var q) ? q.GetString() : null;
@@ -150,6 +177,37 @@ public static class CompanionSocket
                     case "trade-latest":
                     {
                         await SendAsync(socket, trade.GetLatest(), sendGate, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    case "networth":
+                    {
+                        var payload = await trade.GetNetWorthAsync(ct).ConfigureAwait(false);
+                        await SendAsync(socket, payload, sendGate, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    case "usage":
+                    {
+                        // Gasto de tokens da aplicação (por fonte, total, hoje, sessão).
+                        await SendAsync(socket, usage.Summary(), sendGate, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    case "equipped":
+                    {
+                        // Itens equipados do char (atual, ou override) — para comparar com um item copiado.
+                        var character = doc.RootElement.TryGetProperty("character", out var ec) ? ec.GetString() : null;
+                        var ch = !string.IsNullOrWhiteSpace(character) ? character : state.CurrentCharacter()?.Name;
+                        var equip = string.IsNullOrWhiteSpace(ch)
+                            ? Array.Empty<PoeCompanion.Service.Account.EquippedItem>()
+                            : await account.GetEquipmentAsync(ch!, ct).ConfigureAwait(false);
+                        var items = equip.Select(i => new
+                        {
+                            slot = i.Slot, rarity = i.Rarity, name = i.Name, typeLine = i.TypeLine,
+                            itemClass = i.ItemClass, ilvl = i.Ilvl, corrupted = i.Corrupted,
+                            properties = i.Properties.Select(p => new { label = p.Label, value = p.Value, augmented = p.Augmented }),
+                            requirements = i.Requirements.Select(p => new { label = p.Label, value = p.Value }),
+                            implicits = i.Implicits, explicits = i.Explicits, runes = i.Runes,
+                        });
+                        await SendAsync(socket, new { type = "equipped", character = ch, items }, sendGate, ct).ConfigureAwait(false);
                         break;
                     }
                     case "saga-recap":
@@ -317,13 +375,14 @@ public static class CompanionSocket
         var name = !string.IsNullOrWhiteSpace(characterOverride) ? characterOverride : detected?.Name;
         var cls = name == detected?.Name ? detected?.Class : null;
         var location = state.Context().Location;
+        var scarBias = state.ScarAssistBlock(name); // padrões de morte do char → viés do coach
 
         // Per-character memory: resume the char's prior session (build already imported) so
         // follow-ups are fast. Pasted-code runs are always fresh. "reset" forces a re-import.
         var charKey = string.IsNullOrWhiteSpace(code) ? (name ?? "") : "";
         var resumeId = (!reset && charKey.Length > 0) ? sessions.Get(charKey) : null;
 
-        var prompt = gate.BuildPrompt(name, cls, code, question, location);
+        var prompt = gate.BuildPrompt(name, cls, code, question, location, scarBias);
         await SendAsync(socket, new { type = "start", frontier = prompt.BuildLabel }, sendGate, ct).ConfigureAwait(false);
 
         // Streams one attempt to the socket; returns whether any prose reached the client (so a

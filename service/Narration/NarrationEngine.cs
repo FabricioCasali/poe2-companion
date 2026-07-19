@@ -39,12 +39,15 @@ public sealed class NarrationEngine(
     ChronicleStore store,
     NarrationHub hub,
     ReturnToTownSignal returnToTown,
+    NarrationCheckpoint checkpoint,
     GameState state,
     IOptions<CompanionOptions> options,
     ILogger<NarrationEngine> logger) : BackgroundService
 {
     private const int RecencyMinutes = 30;      // events older than this vs. wall-clock are backlog
     private const int ReturnGraceSeconds = 8;   // wait this long on return-to-town for the async poll cues
+    private const int CatchupMaxEvents = 200;   // teto da cauda não-sincronizada recuperada no boot
+    private const int CatchupMaxAgeMinutes = 180; // além disso não é "gap de restart" — não recupera
 
     private enum SegKind { Town, Field }
 
@@ -67,22 +70,21 @@ public sealed class NarrationEngine(
     private DateTime _returnDeadlineUtc = DateTime.MaxValue; // != Max while a return passage awaits the poll
     private DateTime _lastFlushUtc = DateTime.MinValue;
 
+    // Recuperação pós-restart: a cauda de eventos com ts > checkpoint que ainda não virou passagem.
+    private readonly DateTime _checkpointTs = checkpoint.Get(); // carregado no boot (antes de qualquer evento)
+    private readonly List<ChronicleEvent> _catchup = new();
+    private bool _catchingUp;                                   // durante a re-injeção: acumula, NÃO chama a LLM
+    private DateTime _lastLiveTs = DateTime.MinValue;           // ts do último evento roteado (vira o novo checkpoint ao salvar)
+
     // ---- producer-side entry points (thread-safe) ----
 
     /// <summary>Registered as a <see cref="GameState"/> observer — cheap enqueue only.</summary>
     public void Enqueue(ChronicleEvent ev) => _channel.Writer.TryWrite(new EvMsg(ev));
 
-    /// <summary>Called after the initial replay: discard the backlog, then start narrating live events.</summary>
-    public void GoLive()
-    {
-        while (_channel.Reader.TryRead(out _)) { /* drop replayed backlog */ }
-        // Inicializa o segmento a partir da área ATUAL (descoberta no replay), para que a primeira
-        // volta ao hideout já narre — em vez de a 1ª transição ser "gasta" só pra descobrir onde estamos.
-        var kind = state.CurrentAreaKind();
-        if (kind is not null) { _seg = KindOf(kind); _segInit = true; }
-        _live = true;
-        logger.LogInformation("Narração ao vivo habilitada (segmento inicial: {Seg}).", _seg);
-    }
+    /// <summary>Called after the initial replay. Enfileira um marcador que o consumidor processa
+    /// EM ORDEM, depois de já ter visto todos os eventos do replay (e coletado a cauda não-sincronizada).
+    /// Não drena mais o canal: os eventos do replay são processados (coletados/descartados) até aqui.</summary>
+    public void GoLive() => _channel.Writer.TryWrite(new GoLiveMsg());
 
     /// <summary>The player finished onboarding a character (tone + origin) — save it and release the hold.</summary>
     public void OnOnboard(string character, string tone, string? background)
@@ -149,8 +151,22 @@ public sealed class NarrationEngine(
                 return;
 
             case EvMsg(var ev):
-                if (!_live) return;                                                  // pre-live / replay → drop
-                if (ev.Entry.Ts < DateTime.Now.AddMinutes(-RecencyMinutes))
+                if (!_live)
+                {
+                    // Ainda em replay: recupera só a CAUDA não-sincronizada (ts > checkpoint, recente, com char)
+                    // para republicar na próxima sync. 1º boot (sem checkpoint) → não recupera nada.
+                    if (_checkpointTs > DateTime.MinValue
+                        && ev.Entry.Ts > _checkpointTs
+                        && ev.Entry.Ts >= DateTime.Now.AddMinutes(-CatchupMaxAgeMinutes)
+                        && !string.IsNullOrWhiteSpace(ev.Character?.Name))
+                    {
+                        _catchup.Add(ev);
+                        if (_catchup.Count > CatchupMaxEvents) _catchup.RemoveRange(0, _catchup.Count - CatchupMaxEvents);
+                    }
+                    return;                                                           // pre-live / replay
+                }
+                // Durante a recuperação (catchup) NÃO derruba eventos "velhos" — é justamente o que republicamos.
+                if (!_catchingUp && ev.Entry.Ts < DateTime.Now.AddMinutes(-RecencyMinutes))
                 {
                     logger.LogInformation("[diag] narração drop STALE: {Kind} ts={Ts:HH:mm:ss} agora={Now:HH:mm:ss}", ev.Entry.Kind, ev.Entry.Ts, DateTime.Now);
                     return;                                                           // stale backlog → drop
@@ -189,7 +205,24 @@ public sealed class NarrationEngine(
                     await hub.PublishAsync(new { type = "story-new-character", character = name, cls = _bufCls ?? "" }, ct)
                         .ConfigureAwait(false);
 
+                _lastLiveTs = ev.Entry.Ts; // avança o candidato a novo checkpoint (persistido ao salvar a passagem)
                 await RouteAsync(ev.Entry, ct).ConfigureAwait(false);
+                return;
+
+            case GoLiveMsg:
+                // Fim do replay (enfileirado DEPOIS de todos os eventos históricos): vira ao vivo e
+                // re-injeta a cauda não-sincronizada, acumulando no buffer SEM chamar a LLM — publica na
+                // próxima sync natural (morte/volta à cidade), já com o contexto atual.
+                _live = true;
+                var goLiveKind = state.CurrentAreaKind();
+                if (goLiveKind is not null) { _seg = KindOf(goLiveKind); _segInit = true; }
+                logger.LogInformation("Narração ao vivo (segmento {Seg}). Recuperando {N} evento(s) desde o checkpoint {Cp:yyyy-MM-dd HH:mm:ss}.", _seg, _catchup.Count, _checkpointTs);
+                if (_catchup.Count > 0)
+                {
+                    _catchingUp = true;
+                    try { foreach (var cev in _catchup) await HandleAsync(new EvMsg(cev), ct).ConfigureAwait(false); }
+                    finally { _catchingUp = false; _catchup.Clear(); }
+                }
                 return;
         }
     }
@@ -260,6 +293,9 @@ public sealed class NarrationEngine(
     private async Task HandleAreaAsync(string? areaKind, CancellationToken ct)
     {
         var newSeg = KindOf(areaKind);
+        // Durante a recuperação pós-restart: só atualiza o segmento (sem flush/nudge/deadline) — os cues
+        // ficam acumulados no buffer e são publicados na próxima sync ao vivo.
+        if (_catchingUp) { _seg = newSeg; _segInit = true; return; }
         if (!_segInit) { _segInit = true; _seg = newSeg; return; } // first area just sets the segment
         if (_returnDeadlineUtc != DateTime.MaxValue) await FlushReturnAsync(ct).ConfigureAwait(false);
         if (newSeg == _seg) return; // same group (map→map, town→hideout): keep accumulating
@@ -288,6 +324,8 @@ public sealed class NarrationEngine(
 
     private async Task FlushAsync(List<string> buf, string segTag, bool forceFirst, bool applyFloor, CancellationToken ct)
     {
+        // Recuperação pós-restart: NÃO narra nem drena — mantém os cues acumulados p/ a próxima sync ao vivo.
+        if (_catchingUp) return;
         if (_bufChar is not string ch) { buf.Clear(); return; }
 
         var profile = prefs.Get(ch);
@@ -351,7 +389,10 @@ public sealed class NarrationEngine(
         if (ok && sb.Length > 0)
         {
             store.Append(ch, DateTime.Now, location, sb.ToString());
-            logger.LogInformation("[diag] narração SALVA: '{Char}' ({Len} chars) em {Loc}.", ch, sb.Length, location);
+            // Passagem salva → avança o checkpoint até o último evento roteado (cobre o buffer flushado).
+            // Um restart depois disto NÃO re-narra o que já virou passagem; só a cauda posterior.
+            if (_lastLiveTs > DateTime.MinValue) checkpoint.Set(_lastLiveTs);
+            logger.LogInformation("[diag] narração SALVA: '{Char}' ({Len} chars) em {Loc}; checkpoint={Cp:HH:mm:ss}.", ch, sb.Length, location, _lastLiveTs);
         }
         else
         {
@@ -396,4 +437,5 @@ public sealed class NarrationEngine(
     private abstract record NMsg;
     private sealed record EvMsg(ChronicleEvent Event) : NMsg;
     private sealed record ToneMsg(string Character) : NMsg;
+    private sealed record GoLiveMsg : NMsg; // marcador de fim de replay (processado em ordem pelo consumidor)
 }
