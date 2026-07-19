@@ -19,6 +19,7 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from . import gems as gem_catalog
 from . import optimizer, poe_api, poe_oauth, trade
 from .engine import PobEngine
 from .fetch import FetchError, fetch_build_source, looks_like_url, looks_like_xml
@@ -129,12 +130,32 @@ def get_defenses(code: str | None = None, xml: str | None = None) -> dict[str, A
 def list_skills(code: str | None = None, xml: str | None = None) -> dict[str, Any]:
     """List the build's skill (socket) groups, their gems, and which group is the main DPS skill.
 
+    NOTE: this shows only the gems the CHARACTER already has. To browse the full game catalog and
+    suggest NEW skills/supports, use ``search_gems``.
+
     Args:
         code: Optional share code to load first; omit to use the active build.
         xml: Optional raw XML to load first.
     """
     _ensure_loaded(code, xml)
     return _get_engine().call("list_skills")
+
+
+@mcp.tool()
+def search_gems(query: str = "", kind: str = "", tag: str = "", limit: int = 40) -> dict[str, Any]:
+    """Search the FULL PoE2 gem catalog — every active skill gem and every support gem in the game,
+    independent of the loaded build. Use this to propose NEW skills or supports the character does not
+    have yet (``list_skills`` only shows the build's current gems). Then evaluate a candidate with the
+    build tools (e.g. ``optimize_supports`` for supports, or by editing the build).
+
+    Args:
+        query: substring of the gem name (case-insensitive), e.g. "nova", "spark", "herald".
+        kind: "active" (grants a skill), "support", or "" for both.
+        tag: require a tag, e.g. "cold", "fire", "lightning", "chaos", "attack", "spell", "melee",
+             "projectile", "minion", "aura", "herald", "trigger". Matches the gem's tag string.
+        limit: max gems returned (default 40; raise it for a broad browse).
+    """
+    return gem_catalog.search_gems(query=query, kind=kind, tag=tag, limit=limit)
 
 
 @mcp.tool()
