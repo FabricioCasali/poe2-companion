@@ -40,7 +40,8 @@ public static class CompanionSocket
     public static async Task HandleAsync(WebSocket socket, GameState state, ILlmProvider llm,
         IAssistProvider assist, AssistGate assistGate, AssistSessions sessions, AssistTranscript transcript,
         NarrationHub narrationHub, NarrationEngine narration, ChronicleStore chronicles,
-        PoeAccount account, TradeService trade, CompanionOptions options, ILogger logger, CancellationToken ct)
+        PoeAccount account, TradeService trade, StoryBeats storyBeats,
+        CompanionOptions options, ILogger logger, CancellationToken ct)
     {
         // One gate serializes EVERY write to this socket — both request/response replies and the
         // server-pushed Story stream — since a WebSocket cannot be written concurrently. Not
@@ -146,6 +147,19 @@ public static class CompanionSocket
                     case "trade-latest":
                     {
                         await SendAsync(socket, trade.GetLatest(), sendGate, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    case "saga-timeline":
+                    {
+                        var root = doc.RootElement;
+                        var detail = root.TryGetProperty("detail", out var dt) && dt.ValueKind == JsonValueKind.True;
+                        var character = root.TryGetProperty("character", out var sc0) ? sc0.GetString() : null;
+                        var ch = !string.IsNullOrWhiteSpace(character) ? character : state.CurrentCharacter()?.Name;
+                        var passages = detail && !string.IsNullOrWhiteSpace(ch)
+                            ? chronicles.Read(ch!) : null;
+                        var items = SagaTimeline.Build(state.Timeline(400), storyBeats, passages, detail);
+                        await SendAsync(socket, new { type = "saga-timeline", detail, items }, sendGate, ct)
+                            .ConfigureAwait(false);
                         break;
                     }
                     case "assist-history":

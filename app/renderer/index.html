@@ -201,6 +201,22 @@
     }
     .soon { padding: 30px 14px; text-align: center; color: var(--ink-dim); font-family: var(--f-display); letter-spacing: 0.08em; font-size: 16px; font-variant: small-caps; }
 
+    /* ===== Cronologia (saga do mundo + a sua) ===== */
+    .saga-bar { display: flex; align-items: center; justify-content: space-between; gap: 9px; margin-bottom: 12px; }
+    .saga-chip { font-family: var(--f-body); font-size: 13px; color: var(--gold); border-left: 2px solid var(--gold-soft); padding-left: 10px; }
+    .saga-list { display: flex; flex-direction: column; }
+    .saga-item { position: relative; padding: 0 0 14px 20px; border-left: 1px solid var(--border-soft); }
+    .saga-item::before { content: ""; position: absolute; left: -5px; top: 3px; width: 9px; height: 9px; border-radius: 50%; }
+    .saga-item.world::before { background: radial-gradient(circle at 35% 30%, oklch(0.72 0.11 250), oklch(0.45 0.09 250) 75%); border: 1px solid oklch(0.6 0.09 250 / 0.6); }
+    .saga-item.you::before { background: radial-gradient(circle at 35% 30%, var(--gold), oklch(0.5 0.09 66) 75%); border: 1px solid var(--gold-soft); }
+    .saga-item.chronicle::before { background: transparent; border: 1px dashed var(--gold-soft); }
+    .saga-when { font-family: var(--f-mono); font-size: 9.5px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; }
+    .saga-title { font-family: var(--f-display); font-size: 12px; font-weight: 700; letter-spacing: 0.04em; margin: 2px 0; }
+    .saga-item.world .saga-title { color: oklch(0.78 0.09 250); }
+    .saga-text { font-family: var(--f-body); font-size: 13.5px; line-height: 1.5; color: var(--ink); }
+    .saga-item.world .saga-text { color: var(--ink-dim); }
+    .saga-item.chronicle .saga-text { font-style: italic; color: var(--ink-dim); }
+
     /* ===== Trade ===== */
     .trade-sec { margin-bottom: 16px; }
     .trade-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--border-soft); padding-bottom: 5px; }
@@ -505,6 +521,23 @@
         </div>
       </section>
 
+      <!-- CRONOLOGIA (saga do mundo + a sua) -->
+      <section class="win" id="win-saga" data-mod="saga">
+        <div class="win-frame filigree">
+          <div class="win-card">
+            <header class="win-head"><span class="win-title">Cronologia</span><span class="win-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
+            <div class="win-body">
+              <div class="saga-bar">
+                <span class="saga-chip">A saga do mundo e a sua, entrelaçadas</span>
+                <button id="saga-toggle" class="btn assist-mini" title="Incluir/ocultar os trechos da crônica">+ crônica</button>
+              </div>
+              <div id="saga-list" class="saga-list"><span class="hint">carregando…</span></div>
+            </div>
+          </div>
+          <span class="win-resize" title="Redimensionar"></span>
+        </div>
+      </section>
+
       <!-- TRADE -->
       <section class="win" id="win-trade" data-mod="trade">
         <div class="win-frame filigree">
@@ -540,6 +573,7 @@
     <div id="dock" class="dock">
       <button class="dock-btn" data-mod="lore"><span class="ico">❦</span>Lore</button>
       <button class="dock-btn" data-mod="story"><span class="ico">✎</span>Story</button>
+      <button class="dock-btn" data-mod="saga"><span class="ico">☰</span>Cronologia</button>
       <button class="dock-btn" data-mod="trade"><span class="ico">⚖</span>Trade</button>
       <button class="dock-btn" data-mod="assist"><span class="ico">✦</span>Assist</button>
       <button class="dock-btn" data-mod="codex"><span class="ico">❧</span>Codex</button>

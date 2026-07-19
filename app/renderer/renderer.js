@@ -45,6 +45,9 @@ const convFrom = document.getElementById('conv-from');
 const convTo = document.getElementById('conv-to');
 const convResult = document.getElementById('conv-result');
 let tradeCur = []; // últimas cotações {name, value(exalted), divine} — base do conversor
+const sagaList = document.getElementById('saga-list');
+const sagaToggle = document.getElementById('saga-toggle');
+let sagaDetail = false; // false = só marcos; true = marcos + trechos da crônica
 const storyToast = document.getElementById('story-toast');
 const storyToastStatus = document.getElementById('story-toast-status');
 const storyToastPreview = document.getElementById('story-toast-preview');
@@ -73,7 +76,7 @@ const BACKGROUNDS = [
   { label: 'Caçador de relíquias', text: 'Persegue artefatos e poderes esquecidos, disposto a desafiar maldições antigas pela próxima descoberta.' },
 ];
 
-const MODULES = ['lore', 'story', 'trade', 'assist', 'codex', 'item'];
+const MODULES = ['lore', 'story', 'saga', 'trade', 'assist', 'codex', 'item'];
 // Beats de história que entram na timeline da Lore (o resto — level/death — é gameplay, vai na faixa "Agora").
 const LORE_KINDS = new Set(['beat', 'act', 'endgame']);
 
@@ -164,6 +167,7 @@ function handle(raw) {
     case 'timeline': renderTimeline(m.entries || []); break;
     case 'assist-status': renderAssistStatus(m); break;
     case 'assist-history': renderAssistHistory(m); break;
+    case 'saga-timeline': renderSaga(m); break;
     case 'trade-currencies': renderTradeCurrencies(m); break;
     case 'trade-listings': renderTradeListings(m); break;
     case 'trade-latest': renderTradeLatest(m); break;
@@ -648,6 +652,33 @@ function renderCodexList() {
   }
 }
 
+// ---- Cronologia: saga do mundo mesclada com a do jogador ----
+function requestSaga() { sendMsg({ type: 'saga-timeline', detail: sagaDetail, character: savedChar() }); }
+function renderSaga(m) {
+  if (!sagaList) return;
+  sagaList.innerHTML = '';
+  const items = m.items || [];
+  if (!items.length) { sagaList.innerHTML = '<span class="hint">jogue um pouco — a cronologia se preenche conforme você avança.</span>'; return; }
+  for (const it of items) {
+    const el = document.createElement('div');
+    el.className = 'saga-item ' + (it.kind === 'world' ? 'world' : it.kind === 'chronicle' ? 'chronicle' : 'you');
+    if (it.ts) { const w = new Date(it.ts); if (!isNaN(w.getTime())) { const s = document.createElement('div'); s.className = 'saga-when'; s.textContent = w.toLocaleDateString('pt-BR'); el.appendChild(s); } }
+    if (it.title) { const t = document.createElement('div'); t.className = 'saga-title'; t.textContent = it.title; el.appendChild(t); }
+    const tx = document.createElement('div'); tx.className = 'saga-text';
+    let text = it.text || '';
+    if (it.kind === 'chronicle' && text.length > 240) text = text.slice(0, 240).trim() + '…';
+    tx.textContent = text;
+    el.appendChild(tx);
+    sagaList.appendChild(el);
+  }
+}
+if (sagaToggle) sagaToggle.addEventListener('click', () => {
+  sagaDetail = !sagaDetail;
+  sagaToggle.textContent = sagaDetail ? '− crônica' : '+ crônica';
+  if (sagaList) sagaList.innerHTML = '<span class="hint">montando…</span>';
+  requestSaga();
+});
+
 // ---- Trade: cotações, minhas listagens, sugestões do assistente ----
 function renderTradeCurrencies(m) {
   if (!tradeCurrencies) return;
@@ -1003,6 +1034,7 @@ function openWindow(mod) {
   else if (mod === 'codex') { sendMsg({ type: 'state' }); renderCodexList(); }
   else if (mod === 'assist') { sendMsg({ type: 'assist-status' }); sendMsg({ type: 'assist-history' }); assistQ.focus(); }
   else if (mod === 'story') { sendMsg({ type: 'story-history' }); }
+  else if (mod === 'saga') { requestSaga(); }
   else if (mod === 'trade') { sendMsg({ type: 'trade-currencies' }); sendMsg({ type: 'trade-listings' }); sendMsg({ type: 'trade-latest' }); }
 }
 function closeWindow(mod) {
@@ -1084,6 +1116,7 @@ function applyChar(name) {
   sendMsg({ type: 'state' });    // repopula o combo (com a seleção certa)
   sendMsg({ type: 'context' });
   if (isOpen('story')) sendMsg({ type: 'story-history' }); // o Story percebe na hora
+  if (isOpen('saga')) requestSaga();
   if (isOpen('assist')) { sendMsg({ type: 'assist-status' }); sendMsg({ type: 'assist-history' }); } // troca o chat pro char
 }
 

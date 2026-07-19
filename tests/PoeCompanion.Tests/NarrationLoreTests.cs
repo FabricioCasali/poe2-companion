@@ -122,6 +122,35 @@ public class NarrationLoreTests : IDisposable
     public void CombatIdentity_Null_ForNullSnapshot() => Assert.Null(CombatIdentity.Describe(null));
 
     [Fact]
+    public void SagaTimeline_WeavesWorldAndPlayer_SpoilerGated()
+    {
+        var beatsPath = Path.Combine(_dir, "story-beats.json");
+        File.WriteAllText(beatsPath, """
+        { "beats": [
+          { "id": "a1", "ato": 1, "ordem": 1, "titulo": "Chegada", "texto": "O exilado chega." },
+          { "id": "a2", "ato": 2, "ordem": 1, "titulo": "Deserto", "texto": "As dunas." },
+          { "id": "eg", "ato": "endgame", "ordem": 1, "titulo": "Alem", "texto": "Reinos distantes." }
+        ] }
+        """);
+        var beats = new StoryBeats(beatsPath);
+        var ts = new DateTime(2026, 7, 18, 10, 0, 0);
+        var timeline = new List<ChronicleEntry>
+        {
+            new("act", ts, "Ato 1 Normal", "Ato 1 Normal (área nível 5)"),
+            new("beat", ts.AddMinutes(1), "Una: olá", "Ato 1 Normal (área nível 5)"),
+            new("death", ts.AddMinutes(2), "Morreu", "Ato 1 Normal (área nível 6)"),
+        };
+        var items = SagaTimeline.Build(timeline, beats, null, detail: false);
+
+        var world = items.Where(i => i.Kind == "world").ToList();
+        Assert.Single(world);                                  // só o ato 1 (ato 2/endgame = spoiler)
+        Assert.Equal("Chegada", world[0].Title);
+        Assert.Equal("world", items[0].Kind);                  // beat do mundo antes do "Você chegou" (mesmo ts)
+        Assert.Contains(items, i => i.Kind == "you" && i.Text.Contains("tombou"));
+        Assert.DoesNotContain(items, i => i.Kind == "world" && i.Title == "Deserto");
+    }
+
+    [Fact]
     public void BossLore_NotesMatchByNameAndPrefix()
     {
         var path = Path.Combine(_dir, "bosses.json");

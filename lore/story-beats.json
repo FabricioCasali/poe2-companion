@@ -1,0 +1,16 @@
+{
+  "_comment": "Marcos CANÔNICOS da história de PoE2, ORDENADOS, para mesclar com a jornada do jogador na Cronologia. Cada beat é ancorado por 'ato' (1,2,3 ou 'endgame') e 'ordem' (dentro do ato). 'titulo' curto + 'texto' diegético. SPOILER-SAFE: descreva só a premissa daquele ponto, nunca desfechos/reviravoltas. Só aparecem beats até onde o jogador já chegou. Starter curável, como os outros lore/*.json — expanda/corrija à vontade.",
+  "beats": [
+    { "id": "a1-chegada", "ato": 1, "ordem": 1, "titulo": "O exilado chega a Wraeclast", "texto": "Lançado a uma costa amaldiçoada, um banido desperta entre ruínas e mortos que não descansam.", "figuras": ["The Hooded One"] },
+    { "id": "a1-clearfell", "ato": 1, "ordem": 2, "titulo": "Clearfell, a vila assombrada", "texto": "Uma aldeia sitiada pela morte-viva; entre os poucos que resistem, uma menestrel guarda as canções do lugar.", "figuras": ["Una"] },
+    { "id": "a1-ogham", "ato": 1, "ordem": 3, "titulo": "A sombra sobre Ogham", "texto": "Um senhor amaldiçoado espalha o gelo e o medo pela região, e a terra clama por quem o enfrente.", "figuras": ["Count Geonor"] },
+
+    { "id": "a2-vastiri", "ato": 2, "ordem": 1, "titulo": "Os desertos de Vastiri", "texto": "Sob um sol impiedoso, as caravanas Maraketh cruzam dunas sem fim, guiadas pela lua e pela lâmina.", "figuras": [] },
+    { "id": "a2-usurpador", "ato": 2, "ordem": 2, "titulo": "O usurpador ergue a tempestade", "texto": "Um pretenso rei reúne hostes e domina a areia e o trovão, ameaçando o povo do deserto.", "figuras": ["Jamanra"] },
+
+    { "id": "a3-utzaal", "ato": 3, "ordem": 1, "titulo": "As selvas de Utzaal", "texto": "Pirâmides engolidas pela mata guardam o legado do império Vaal — altares de sangue e maquinário profano.", "figuras": ["Alva"] },
+    { "id": "a3-vaal", "ato": 3, "ordem": 2, "titulo": "O arconte e a ambição Vaal", "texto": "Nas ruínas, uma vontade obcecada por poder ancestral desperta engrenagens que deviam ter morrido com o império.", "figuras": ["Doryani"] },
+
+    { "id": "eg-alem", "ato": "endgame", "ordem": 1, "titulo": "Além das fronteiras", "texto": "Cruzada a campanha, terras fraturadas se refazem a cada travessia — reinos distantes e hostis chamam os mais fortes." }
+  ]
+}

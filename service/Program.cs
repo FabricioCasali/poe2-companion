@@ -78,6 +78,7 @@ builder.Services.AddSingleton<NpcLore>(sp =>
 builder.Services.AddSingleton<WorldLore>(sp =>
     new WorldLore(sp.GetRequiredService<IOptions<CompanionOptions>>().Value.WorldLorePath));
 builder.Services.AddSingleton<BossLore>();
+builder.Services.AddSingleton<StoryBeats>();
 
 builder.Services.AddSingleton<NarrationGate>(sp =>
 {
@@ -132,7 +133,7 @@ app.MapGet("/health", (GameState state) =>
 app.Map("/ws", async (HttpContext ctx, GameState state, ILlmProvider llm,
     IAssistProvider assist, AssistGate assistGate, AssistSessions sessions, AssistTranscript transcript,
     NarrationHub narrationHub, NarrationEngine narration, ChronicleStore chronicles,
-    PoeAccount account, PoeCompanion.Service.Api.TradeService trade,
+    PoeAccount account, PoeCompanion.Service.Api.TradeService trade, StoryBeats storyBeats,
     IOptions<CompanionOptions> options, ILoggerFactory loggerFactory) =>
 {
     if (!ctx.WebSockets.IsWebSocketRequest)
@@ -143,7 +144,7 @@ app.Map("/ws", async (HttpContext ctx, GameState state, ILlmProvider llm,
     using var socket = await ctx.WebSockets.AcceptWebSocketAsync();
     var logger = loggerFactory.CreateLogger("CompanionSocket");
     await CompanionSocket.HandleAsync(socket, state, llm, assist, assistGate, sessions, transcript,
-        narrationHub, narration, chronicles, account, trade, options.Value, logger, ctx.RequestAborted);
+        narrationHub, narration, chronicles, account, trade, storyBeats, options.Value, logger, ctx.RequestAborted);
 });
 
 app.Run();
