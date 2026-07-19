@@ -154,11 +154,10 @@ public static class CompanionSocket
                     }
                     case "saga-recap":
                     {
-                        // "Previously, on…": resumo durável da saga (SagaDigest, já existente).
-                        var text = SagaDigest.Build(state.Timeline(400), worldLore);
-                        // Progresso de campanha: provações concluídas / total, derivado do quest_stats
-                        // (via QuestStatus) do último snapshot do personagem atual.
+                        // "Previously, on…": resumo durável da saga — SÓ do personagem atual (a timeline é
+                        // filtrada por char para não misturar a jornada de outros).
                         var ch = state.CurrentCharacter()?.Name;
+                        var text = SagaDigest.Build(state.Timeline(400, ch), worldLore);
                         var snap = !string.IsNullOrWhiteSpace(ch) ? builds.Get(ch!) : null;
                         var done = snap is not null ? questStatus.Completed(snap.QuestStats) : new List<CompletedQuest>();
                         var quests = new
@@ -185,7 +184,7 @@ public static class CompanionSocket
                         var character = root.TryGetProperty("character", out var sc0) ? sc0.GetString() : null;
                         var ch = !string.IsNullOrWhiteSpace(character) ? character : state.CurrentCharacter()?.Name;
                         var passages = !string.IsNullOrWhiteSpace(ch) ? chronicles.Read(ch!) : null;
-                        var acts = SagaArc.Build(state.Timeline(600), storyBeats, worldLore, passages);
+                        var acts = SagaArc.Build(state.Timeline(600, ch), storyBeats, worldLore, passages);
                         await SendAsync(socket, new { type = "saga-map", acts }, sendGate, ct).ConfigureAwait(false);
                         break;
                     }
@@ -222,14 +221,9 @@ public static class CompanionSocket
                         break;
                     }
                     case "set-character":
-                    {
-                        var name = doc.RootElement.TryGetProperty("character", out var sc) ? sc.GetString() : null;
-                        // manual=true (default): pick explícito do usuário. false: re-pin automático na
-                        // conexão, que é descartado se estiver obsoleto (ver SetCharacterOverride).
-                        var manual = !doc.RootElement.TryGetProperty("manual", out var mn) || mn.ValueKind != JsonValueKind.False;
-                        state.SetCharacterOverride(name, manual);
+                        // Sem pin manual: o char atual é sempre o detectado (logado). Ignorado; mantido
+                        // por compatibilidade com clientes antigos.
                         break;
-                    }
                     case "assist-forget":
                     {
                         // Reset leve: esquece a sessão salva do char; a próxima pergunta começa uma

@@ -11,7 +11,8 @@ namespace PoeCompanion.Service;
 /// <param name="AreaKind">On area transitions only: town | hideout | campaign | map | league | other.
 /// The Story engine reads it as a segment control signal (town-group vs field-group).</param>
 public sealed record ChronicleEntry(
-    string Kind, DateTime Ts, string Text, string Location, string? AreaKind = null, string? AreaCode = null);
+    string Kind, DateTime Ts, string Text, string Location, string? AreaKind = null, string? AreaCode = null,
+    string? Character = null);
 
 /// <summary>Compact live context for the "Agora" strip.</summary>
 public sealed record ContextSnapshot(
@@ -37,6 +38,7 @@ public sealed class Chronicle
     private (int act, string diff)? _lastActKey;
     private string? _lastAreaKind;
     private string? _lastAreaCode;
+    private string? _curChar; // personagem atual no momento do Feed (atribui cada entrada a um char)
     private bool _seenEndgame;
     private DateTime _latestTs = DateTime.MinValue;
 
@@ -59,8 +61,9 @@ public sealed class Chronicle
     /// arrival, level milestone, death, or a fresh NPC beat), or null when the event adds nothing
     /// new. The Story narration engine watches this return value to narrate only real milestones.
     /// </summary>
-    public ChronicleEntry? Feed(LogEvent ev)
+    public ChronicleEntry? Feed(LogEvent ev, string? character = null)
     {
+        _curChar = character;
         if (ev.Ts > _latestTs) _latestTs = ev.Ts;
 
         switch (ev.Kind)
@@ -126,15 +129,15 @@ public sealed class Chronicle
     }
 
     /// <summary>Record a build-change milestone (from the GGG API poll) into the timeline.</summary>
-    public ChronicleEntry AddBuild(DateTime ts, string text) => Add("build", ts, text);
+    public ChronicleEntry AddBuild(DateTime ts, string text, string? character) { _curChar = character; return Add("build", ts, text); }
 
     /// <summary>Record a FEAT milestone (boss/quest defeated, ascension — from the GGG API) — its own
     /// beat that triggers a passage and shows on the Cronologia.</summary>
-    public ChronicleEntry AddFeat(DateTime ts, string text) => Add("feat", ts, text);
+    public ChronicleEntry AddFeat(DateTime ts, string text, string? character) { _curChar = character; return Add("feat", ts, text); }
 
     private ChronicleEntry Add(string kind, DateTime ts, string text, string? areaKind = null, string? areaCode = null)
     {
-        var entry = new ChronicleEntry(kind, ts, text, _location, areaKind, areaCode);
+        var entry = new ChronicleEntry(kind, ts, text, _location, areaKind, areaCode, _curChar);
         _entries.Add(entry);
         return entry;
     }
@@ -146,9 +149,16 @@ public sealed class Chronicle
         _ => diff,
     };
 
-    /// <summary>The most recent <paramref name="limit"/> entries, oldest first.</summary>
-    public IReadOnlyList<ChronicleEntry> Timeline(int limit = 40) =>
-        _entries.Count <= limit ? _entries.ToList() : _entries.GetRange(_entries.Count - limit, limit);
+    /// <summary>The most recent <paramref name="limit"/> entries, oldest first. Com
+    /// <paramref name="character"/>, só as entradas atribuídas àquele personagem (recap/Cronologia
+    /// não misturam a jornada de outros chars).</summary>
+    public IReadOnlyList<ChronicleEntry> Timeline(int limit = 40, string? character = null)
+    {
+        List<ChronicleEntry> src = string.IsNullOrWhiteSpace(character)
+            ? _entries
+            : _entries.Where(e => string.Equals(e.Character, character, StringComparison.OrdinalIgnoreCase)).ToList();
+        return src.Count <= limit ? src.ToList() : src.GetRange(src.Count - limit, limit);
+    }
 
     /// <summary>Deaths within the last few log-minutes of the latest event.</summary>
     public int RecentDeaths()

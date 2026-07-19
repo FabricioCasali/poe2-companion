@@ -331,7 +331,7 @@ public sealed class NarrationEngine(
         // Onde está no mundo (ancora no arco do jogo) + memória durável da saga (sobrevive a perder
         // a sessão do resume; vai na Question, que é sempre enviada — inclusive no fallback fresh).
         var placeLine = worldLore.PlaceLine(_bufAreaCode, location);
-        var sagaDigest = SagaDigest.Build(state.Timeline(300), worldLore);
+        var sagaDigest = SagaDigest.Build(state.Timeline(300, ch), worldLore);
         var combat = CombatIdentity.Describe(builds.Get(ch)); // como o herói luta (arma/artes/classe)
         var prompt = gate.BuildPrompt(profile.Tone, ch, profile.Background, seed, events, npcFacts,
             segTag, isFirst, placeLine, sagaDigest, combat, bossNotes);

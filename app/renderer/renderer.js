@@ -148,9 +148,7 @@ function refresh() {
   sendMsg({ type: 'state' });
   sendMsg({ type: 'timeline' });
   // Sincroniza o char escolhido no servidor (vale pro Assist E pra Story), mesmo com o painel fechado.
-  // Re-pina o char escolhido (honrado) para não perder a escolha ao reconectar/reiniciar. Se você
-  // trocar de char de verdade, a detecção por XP solta o pin e empurra 'char-detected' (abaixo).
-  const sc = savedChar(); if (sc) sendMsg({ type: 'set-character', character: sc });
+  // Sem pin: o char é sempre o detectado (logado). O handler 'state' adota o char atual do servidor.
   sendMsg({ type: 'assist-status' });
   sendMsg({ type: 'area-guide' }); // guia da área atual (nome + objetivos)
   // Reconexão: repopula os dados dos módulos que já estão abertos (a janela restaurada
@@ -1276,7 +1274,6 @@ assistQ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventD
 // Aplica o char atual globalmente (Assist + Story) e recarrega o que depende dele.
 function applyChar(name) {
   if (name) localStorage.setItem('assistChar', name); else localStorage.removeItem('assistChar');
-  sendMsg({ type: 'set-character', character: name });
   sendMsg({ type: 'state' });    // repopula o combo (com a seleção certa)
   sendMsg({ type: 'context' });
   if (isOpen('story')) { sendMsg({ type: 'story-history' }); sendMsg({ type: 'saga-recap' }); } // o Story percebe na hora

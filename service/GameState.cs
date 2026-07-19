@@ -21,7 +21,8 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
 {
     private readonly object _lock = new();
     private readonly List<Action<ChronicleEvent>> _observers = new();
-    private string? _charOverride; // manual "I'm on this char" pick from the UI (wins over detection)
+    // Sem pin manual: o personagem atual é SEMPRE o detectado (o que está logado/jogando), via
+    // level-up no log e ganho de XP na API. Isso evita misturar a jornada de chars diferentes.
 
     /// <summary>
     /// Register a cheap, non-blocking callback fired once per NEW chronicle milestone (outside the
@@ -38,18 +39,12 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
         lock (_lock)
         {
             gate.Feed(ev);
-            entry = chronicle.Feed(ev);
             tracker.Feed(ev);
-            // Um level-up de OUTRO personagem = o jogador está jogando esse char agora → solta o pin
-            // manual (que pode ser de uma sessão antiga) para a detecção assumir a troca.
-            if (ev.Kind == "level_up" && _charOverride is not null && tracker.Current is { } c
-                && !string.Equals(c.Name, _charOverride, StringComparison.OrdinalIgnoreCase))
-                _charOverride = null;
+            // O char atual é o detectado. Atribui a entrada da timeline a ele, para o recap/Cronologia
+            // não misturarem jornadas de personagens diferentes.
             current = tracker.Current;
+            entry = chronicle.Feed(ev, current?.Name);
         }
-
-        // A manual pick wins over log detection (e.g. a fresh char that hasn't leveled yet).
-        if (_charOverride is not null) current = tracker.Resolve(_charOverride);
 
         // Notify observers outside the lock, only when a real milestone was produced.
         if (entry is not null && _observers.Count > 0)
@@ -77,12 +72,12 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
 
             // Contexto (artes/arma/maestria) → dobra na próxima passagem.
             if (changes.Cues.Count > 0)
-                events.Add(new ChronicleEvent(chronicle.AddBuild(DateTime.Now, string.Join("; ", changes.Cues)), who));
+                events.Add(new ChronicleEvent(chronicle.AddBuild(DateTime.Now, string.Join("; ", changes.Cues), character), who));
 
             // Ascensão → sempre um MARCO próprio (momento grande, campanha ou não).
             if (changes.Ascension)
                 events.Add(new ChronicleEvent(
-                    chronicle.AddFeat(DateTime.Now, "atendeu a um chamado maior e trilhou uma nova senda de poder"), who));
+                    chronicle.AddFeat(DateTime.Now, "atendeu a um chamado maior e trilhou uma nova senda de poder", character), who));
 
             // Quests de recompensa recém-concluídas (decompostas do quest_stats) → MARCOS NOMEADOS: o
             // "Info" da quest é o chefe/objetivo; se for um chefe conhecido, nomeia a queda. Só ocorrem
@@ -93,59 +88,31 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
                 var text = boss is not null
                     ? $"derrotou {boss} e cumpriu a provação de {q.Area}"
                     : $"cumpriu a provação de {q.Area} ({q.Label})";
-                events.Add(new ChronicleEvent(chronicle.AddFeat(DateTime.Now, text), who));
+                events.Add(new ChronicleEvent(chronicle.AddFeat(DateTime.Now, text, character), who));
             }
 
             // Contador de chefes (REST): confirma que chefes tombaram; o NOME vem das quests acima ou dos
             // beats do log. Vira cue de contexto (dobra na prosa) — evita headline duplicada e spam em mapas.
             if (changes.BossKills > 0)
                 events.Add(new ChronicleEvent(
-                    chronicle.AddBuild(DateTime.Now, endgame ? "mais um chefe tombou nas terras selvagens" : "mais um chefe tombou"), who));
+                    chronicle.AddBuild(DateTime.Now, endgame ? "mais um chefe tombou nas terras selvagens" : "mais um chefe tombou", character), who));
         }
         foreach (var msg in events)
             for (var i = 0; i < _observers.Count; i++) _observers[i](msg);
     }
 
-    /// <summary>
-    /// O personagem que a API diz ser o atual — sinal autoritativo (não depende de level-up no log).
-    /// Só alimenta a detecção; um pick MANUAL explícito continua vencendo (ver <see cref="CurrentCharacter"/>).
-    /// </summary>
+    /// <summary>O personagem que a API indica estar em jogo (ganho de XP), autoritativo e independente
+    /// de level-up no log. Alimenta a detecção — que é a única fonte do char atual.</summary>
     public void NoteApiCurrent(string? name, string? cls)
     {
         if (string.IsNullOrWhiteSpace(name)) return;
-        lock (_lock)
-        {
-            tracker.NoteApiCurrent(name!.Trim(), cls ?? "", DateTime.Now);
-            // A API (ganho de XP) é sinal FORTE de "estou jogando esse char". Se um pin — possivelmente
-            // de uma sessão antiga — apontar pra outro, solta-o: o char que ganha XP vence.
-            if (_charOverride is not null && !string.Equals(_charOverride, name!.Trim(), StringComparison.OrdinalIgnoreCase))
-                _charOverride = null;
-        }
+        lock (_lock) tracker.NoteApiCurrent(name!.Trim(), cls ?? "", DateTime.Now);
     }
 
-    /// <summary>All characters we've seen belong to the player (for the manual picker).</summary>
+    /// <summary>All characters we've seen belong to the player (for the picker list).</summary>
     public IReadOnlyList<DetectedCharacter> KnownCharacters()
     {
         lock (_lock) return tracker.Known();
-    }
-
-    /// <summary>
-    /// Pin the current character (null/empty clears it back to auto-detect). <paramref name="manual"/>
-    /// distingue um pick EXPLÍCITO do usuário (sempre honrado) de um re-pin automático na conexão: um
-    /// re-pin OBSOLETO — o char pinado é menos recente que o char que o log mostra ativo agora — é
-    /// ignorado, para não travar a Story num char antigo quando você já começou outro.
-    /// </summary>
-    public void SetCharacterOverride(string? name, bool manual = true)
-    {
-        lock (_lock)
-        {
-            var trimmed = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
-            if (!manual && trimmed is not null && tracker.Current is { } cur
-                && !string.Equals(cur.Name, trimmed, StringComparison.OrdinalIgnoreCase)
-                && tracker.Resolve(trimmed).Ts < cur.Ts)
-                trimmed = null; // re-pin de char obsoleto → segue a detecção
-            _charOverride = trimmed;
-        }
     }
 
     public LorePrompt BuildPrompt(string question)
@@ -158,10 +125,11 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
         lock (_lock) return new StateSnapshot(gate.Frontier.Label(), gate.CharactersMet());
     }
 
-    /// <summary>Chronological journey entries for the Lore timeline / Story.</summary>
-    public IReadOnlyList<ChronicleEntry> Timeline(int limit = 40)
+    /// <summary>Chronological journey entries. Com <paramref name="character"/>, só os daquele char
+    /// (recap/Cronologia por personagem); sem, a timeline global (Lore).</summary>
+    public IReadOnlyList<ChronicleEntry> Timeline(int limit = 40, string? character = null)
     {
-        lock (_lock) return chronicle.Timeline(limit);
+        lock (_lock) return chronicle.Timeline(limit, character);
     }
 
     /// <summary>Kind of the current area (town/hideout/map/…), for the narration segment init.</summary>
@@ -184,9 +152,9 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
                 chronicle.CurrentLocation, chronicle.RecentDeaths(), chronicle.RecentCharacters());
     }
 
-    /// <summary>The player's current character: the manual pick if set, else the log's best guess.</summary>
+    /// <summary>The player's current character — always the detected one (log level-up + API XP gain).</summary>
     public DetectedCharacter? CurrentCharacter()
     {
-        lock (_lock) return _charOverride is not null ? tracker.Resolve(_charOverride) : tracker.Current;
+        lock (_lock) return tracker.Current;
     }
 }
