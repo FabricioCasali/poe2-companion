@@ -50,6 +50,10 @@ public sealed class LogWatcherService(
             logger.LogWarning("Client.txt não encontrado em {Path} (ainda). Vou seguir quando aparecer.", path);
         }
 
+        // O replay deixa o char atual no do último level-up (que pode não ser quem você joga agora, se
+        // ele nunca logou level-up). Restaura o ÚLTIMO jogado (persistido pela detecção por XP).
+        state.RestoreLastCharacter();
+
         // Replay done: from here on, events are live and eligible for narration.
         narration.GoLive();
 

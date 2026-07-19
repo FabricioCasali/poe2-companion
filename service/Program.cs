@@ -32,7 +32,10 @@ builder.Services.AddSingleton<GameState>(sp =>
     var promptPath = opts.SystemPromptPath;
     if (!string.IsNullOrWhiteSpace(promptPath) && File.Exists(promptPath))
         systemOverride = File.ReadAllText(promptPath).Trim();
-    return new GameState(new LoreGate(systemOverride), new Chronicle(), new CharacterTracker(),
+    var lastCharPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "poe2-companion", "last-character.json");
+    return new GameState(new LoreGate(systemOverride), new Chronicle(), new CharacterTracker(lastCharPath),
         sp.GetRequiredService<BossLore>());
 });
 

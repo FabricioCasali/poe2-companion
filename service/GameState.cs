@@ -109,6 +109,12 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
         lock (_lock) tracker.NoteApiCurrent(name!.Trim(), cls ?? "", DateTime.Now);
     }
 
+    /// <summary>Restaura o último personagem jogado como o char atual (chamado após o replay do log).</summary>
+    public void RestoreLastCharacter()
+    {
+        lock (_lock) tracker.RestoreLast();
+    }
+
     /// <summary>All characters we've seen belong to the player (for the picker list).</summary>
     public IReadOnlyList<DetectedCharacter> KnownCharacters()
     {
