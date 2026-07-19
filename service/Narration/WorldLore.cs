@@ -49,6 +49,10 @@ public sealed partial class WorldLore
     /// <summary>Nome legível de um lugar notável (ex.: "O Conclave"), ou o próprio código se sem nome.</summary>
     public string AreaName(string code) => _areas.TryGetValue(code, out var a) && a.Name.Length > 0 ? a.Name : code;
 
+    /// <summary>Região + situação de um ato ("1".."3" | "endgame"), para a Cronologia. Null se sem dado.</summary>
+    public (string Name, string Situation)? Arc(string key) =>
+        _acts.TryGetValue(key, out var r) ? (r.Name, r.Situation) : null;
+
     /// <summary>Just the region name for a frontier label (for the saga digest), or null.</summary>
     public string? RegionName(string? frontierLabel)
     {

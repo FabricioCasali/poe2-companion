@@ -50,9 +50,10 @@ const convFrom = document.getElementById('conv-from');
 const convTo = document.getElementById('conv-to');
 const convResult = document.getElementById('conv-result');
 let tradeCur = []; // últimas cotações {name, value(exalted), divine} — base do conversor
-const sagaList = document.getElementById('saga-list');
-const sagaToggle = document.getElementById('saga-toggle');
-let sagaDetail = false; // false = só marcos; true = marcos + trechos da crônica
+const sagaSpine = document.getElementById('saga-spine');
+const sagaEvents = document.getElementById('saga-events');
+const sagaRead = document.getElementById('saga-read');
+let sagaActs = [], sagaActive = -1, sagaEvent = -1;
 const storyToast = document.getElementById('story-toast');
 const storyToastStatus = document.getElementById('story-toast-status');
 const storyToastPreview = document.getElementById('story-toast-preview');
@@ -192,7 +193,7 @@ function handle(raw) {
         }
       }
       break;
-    case 'saga-timeline': renderSaga(m); break;
+    case 'saga-map': renderSaga(m); break;
     case 'trade-currencies': renderTradeCurrencies(m); break;
     case 'trade-listings': renderTradeListings(m); break;
     case 'trade-latest': renderTradeLatest(m); break;
@@ -485,13 +486,13 @@ function updateToastPositionable(hudOn) {
 
 // Impressão pausada (estilo RPG): o stream enche o buffer; o typewriter revela devagar. Rola sozinho
 // pro fim, com fade no topo (via máscara CSS). Acelera só quando fica MUITO atrás, pra não durar demais.
-function toastStartTyper() { if (!toastTypeTimer) toastTypeTimer = setInterval(toastTick, 18); }
+function toastStartTyper() { if (!toastTypeTimer) toastTypeTimer = setInterval(toastTick, 25); }
 function toastStopTyper() { if (toastTypeTimer) { clearInterval(toastTypeTimer); toastTypeTimer = null; } }
 function toastTick() {
   if (!storyToast || !storyToastPreview) { toastStopTyper(); return; }
   if (toastShown < toastBuf.length) {
     const remaining = toastBuf.length - toastShown;
-    const step = remaining > 600 ? 3 : remaining > 250 ? 2 : 1; // pace de leitura; acelera se muito atrás
+    const step = remaining > 1000 ? 3 : remaining > 450 ? 2 : 1; // pace de leitura; acelera só se MUITO atrás
     toastShown = Math.min(toastBuf.length, toastShown + step);
     storyToastPreview.textContent = toastBuf.slice(0, toastShown);
     storyToastPreview.scrollTop = storyToastPreview.scrollHeight; // acompanha o texto (fade no topo via CSS)
@@ -544,7 +545,7 @@ function toastFinalize() {
       storyToast.classList.remove('show');
       toastHideTimer = setTimeout(() => { storyToast.hidden = true; toastHideTimer = null; }, 400);
     }
-  }, 5000);
+  }, 15000);
 }
 
 // arrastar a prévia (só quando posicionável, i.e., HUD ligado); persiste a posição escolhida
@@ -678,23 +679,80 @@ function renderCodexList() {
 }
 
 // ---- Cronologia: saga do mundo mesclada com a do jogador ----
-function requestSaga() { sendMsg({ type: 'saga-timeline', detail: sagaDetail, character: savedChar() }); }
+function requestSaga() { sendMsg({ type: 'saga-timeline', character: savedChar() }); }
+
+// Cronologia ramificada: espinha do mundo (seletor) + palco fixo (ramo | conto).
+const SG_GLYPH = { boss: '⚔', quest: '✦', death: '†', arrival: '⟡' };
+function sgEsc(s) { return (s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
 function renderSaga(m) {
-  if (!sagaList) return;
-  sagaList.innerHTML = '';
-  const items = m.items || [];
-  if (!items.length) { sagaList.innerHTML = '<span class="hint">jogue um pouco — a cronologia se preenche conforme você avança.</span>'; return; }
-  for (const it of items) {
-    const el = document.createElement('div');
-    el.className = 'saga-item ' + (it.kind === 'world' ? 'world' : it.kind === 'chronicle' ? 'chronicle' : 'you');
-    if (it.ts) { const w = new Date(it.ts); if (!isNaN(w.getTime())) { const s = document.createElement('div'); s.className = 'saga-when'; s.textContent = w.toLocaleDateString('pt-BR'); el.appendChild(s); } }
-    if (it.title) { const t = document.createElement('div'); t.className = 'saga-title'; t.textContent = it.title; el.appendChild(t); }
-    const tx = document.createElement('div'); tx.className = 'saga-text';
-    let text = it.text || '';
-    if (it.kind === 'chronicle' && text.length > 240) text = text.slice(0, 240).trim() + '…';
-    tx.textContent = text;
-    el.appendChild(tx);
-    sagaList.appendChild(el);
+  if (!sagaSpine) return;
+  sagaActs = m.acts || [];
+  sagaSpine.innerHTML = '';
+  if (!sagaActs.length) {
+    sagaSpine.innerHTML = '<span class="hint">jogue um pouco — a cronologia se preenche conforme você avança.</span>';
+    if (sagaEvents) sagaEvents.innerHTML = ''; if (sagaRead) sagaRead.innerHTML = '';
+    return;
+  }
+  sagaActs.forEach((a, i) => {
+    const st = document.createElement('div');
+    st.className = 'sg-station' + (a.locked ? ' locked' : '') + (a.current ? ' current' : '');
+    if (a.current) { const h = document.createElement('div'); h.className = 'sg-here'; h.textContent = 'você está aqui'; st.appendChild(h); }
+    const tag = document.createElement('div'); tag.className = 'sg-act'; tag.textContent = a.locked ? 'selado' : a.label; st.appendChild(tag);
+    const node = document.createElement(a.locked ? 'div' : 'button'); node.className = 'sg-node'; if (!a.locked) node.type = 'button';
+    node.innerHTML = '<span class="sg-dot"></span>'; st.appendChild(node);
+    const t = document.createElement('div'); t.className = 'sg-title'; t.textContent = a.title; st.appendChild(t);
+    const n = (a.events || []).length;
+    if (!a.locked && n) { const c = document.createElement('div'); c.className = 'sg-count'; c.textContent = n + (n === 1 ? ' momento' : ' momentos'); st.appendChild(c); }
+    if (!a.locked) node.addEventListener('click', () => sagaSelectAct(i));
+    sagaSpine.appendChild(st);
+  });
+  // abre no ato atual (ou no último não-selado) para o palco nunca ficar vazio
+  let cur = sagaActs.findIndex(a => a.current);
+  if (cur < 0) for (let k = 0; k < sagaActs.length; k++) if (!sagaActs[k].locked) cur = k;
+  if (cur >= 0) sagaSelectAct(cur);
+}
+
+function sagaSelectAct(i) {
+  sagaActive = i; sagaEvent = -1;
+  [...sagaSpine.children].forEach((n, idx) => n.classList.toggle('active', idx === i));
+  sagaRenderEvents(); sagaRenderRead();
+}
+
+function sagaRenderEvents() {
+  if (!sagaEvents) return;
+  const a = sagaActs[sagaActive]; const evs = a.events || [];
+  sagaEvents.innerHTML = '<p class="saga-lane">' + sgEsc(a.label) + ' · sua jornada</p>';
+  if (!evs.length) { const e = document.createElement('p'); e.className = 'hint'; e.textContent = 'nenhum marco registrado neste ato ainda.'; sagaEvents.appendChild(e); return; }
+  const list = document.createElement('div'); list.className = 'sg-vlist';
+  evs.forEach((ev, j) => {
+    const el = document.createElement('button'); el.type = 'button'; el.className = 'sg-ev ' + ev.kind;
+    el.innerHTML = '<span class="sg-ev-g ' + ev.kind + '">' + (SG_GLYPH[ev.kind] || '•') + '</span>' +
+      '<span><span class="st">' + sgEsc(ev.title) + '</span></span>';
+    el.addEventListener('click', () => {
+      sagaEvent = j;
+      list.querySelectorAll('.sg-ev.sel').forEach(n => n.classList.remove('sel'));
+      el.classList.add('sel'); sagaRenderRead();
+    });
+    list.appendChild(el);
+  });
+  sagaEvents.appendChild(list);
+}
+
+function sagaRenderRead() {
+  if (!sagaRead) return;
+  const a = sagaActs[sagaActive];
+  if (sagaEvent < 0) {
+    sagaRead.innerHTML = '<div class="saga-crumb">' + sgEsc(a.label) + ' · o mundo</div>' +
+      '<div class="saga-rtitle">' + sgEsc(a.title) + '</div>' +
+      '<div class="saga-lead">' + sgEsc(a.world || '—') + '</div>' +
+      ((a.events || []).length ? '<div class="saga-prompt">Toque num momento seu, à esquerda, para ler o conto.</div>' : '');
+  } else {
+    const ev = a.events[sagaEvent]; const tale = (ev.tale || '').trim();
+    sagaRead.innerHTML = '<div class="saga-crumb">' + sgEsc(a.label) + ' › <span class="ev">' + (SG_GLYPH[ev.kind] || '') + ' ' + sgEsc(ev.title) + '</span></div>' +
+      '<div class="saga-rtitle">' + sgEsc(ev.title) + '</div>' +
+      (tale ? '<div class="saga-tale">' + sgEsc(tale) + '</div>'
+            : '<div class="saga-prompt">Este momento ainda não tem uma passagem narrada — jogue mais e a crônica escreve.</div>');
   }
 }
 // Crônica: abrir pasta / exportar
@@ -707,13 +765,6 @@ if (storyExport && window.companion.chronicleExport)
     storyExport.textContent = (r && r.ok) ? '✓ exportada' : ('⚠ ' + ((r && r.message) || 'erro'));
     setTimeout(() => { storyExport.textContent = label; }, 2200);
   });
-
-if (sagaToggle) sagaToggle.addEventListener('click', () => {
-  sagaDetail = !sagaDetail;
-  sagaToggle.textContent = sagaDetail ? '− crônica' : '+ crônica';
-  if (sagaList) sagaList.innerHTML = '<span class="hint">montando…</span>';
-  requestSaga();
-});
 
 // ---- Trade: cotações, minhas listagens, sugestões do assistente ----
 function renderTradeCurrencies(m) {

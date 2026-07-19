@@ -172,15 +172,14 @@ public static class CompanionSocket
                     }
                     case "saga-timeline":
                     {
+                        // Cronologia ramificada: espinha do mundo (por ato) + o ramo dos marcos do jogador,
+                        // cada marco apontando para o "conto" (passagem narrada mais próxima).
                         var root = doc.RootElement;
-                        var detail = root.TryGetProperty("detail", out var dt) && dt.ValueKind == JsonValueKind.True;
                         var character = root.TryGetProperty("character", out var sc0) ? sc0.GetString() : null;
                         var ch = !string.IsNullOrWhiteSpace(character) ? character : state.CurrentCharacter()?.Name;
-                        var passages = detail && !string.IsNullOrWhiteSpace(ch)
-                            ? chronicles.Read(ch!) : null;
-                        var items = SagaTimeline.Build(state.Timeline(400), storyBeats, passages, detail);
-                        await SendAsync(socket, new { type = "saga-timeline", detail, items }, sendGate, ct)
-                            .ConfigureAwait(false);
+                        var passages = !string.IsNullOrWhiteSpace(ch) ? chronicles.Read(ch!) : null;
+                        var acts = SagaArc.Build(state.Timeline(600), storyBeats, worldLore, passages);
+                        await SendAsync(socket, new { type = "saga-map", acts }, sendGate, ct).ConfigureAwait(false);
                         break;
                     }
                     case "assist-history":

@@ -201,21 +201,57 @@
     }
     .soon { padding: 30px 14px; text-align: center; color: var(--ink-dim); font-family: var(--f-display); letter-spacing: 0.08em; font-size: 16px; font-variant: small-caps; }
 
-    /* ===== Cronologia (saga do mundo + a sua) ===== */
-    .saga-bar { display: flex; align-items: center; justify-content: space-between; gap: 9px; margin-bottom: 12px; }
-    .saga-chip { font-family: var(--f-body); font-size: 13px; color: var(--gold); border-left: 2px solid var(--gold-soft); padding-left: 10px; }
-    .saga-list { display: flex; flex-direction: column; }
-    .saga-item { position: relative; padding: 0 0 14px 20px; border-left: 1px solid var(--border-soft); }
-    .saga-item::before { content: ""; position: absolute; left: -5px; top: 3px; width: 9px; height: 9px; border-radius: 50%; }
-    .saga-item.world::before { background: radial-gradient(circle at 35% 30%, oklch(0.72 0.11 250), oklch(0.45 0.09 250) 75%); border: 1px solid oklch(0.6 0.09 250 / 0.6); }
-    .saga-item.you::before { background: radial-gradient(circle at 35% 30%, var(--gold), oklch(0.5 0.09 66) 75%); border: 1px solid var(--gold-soft); }
-    .saga-item.chronicle::before { background: transparent; border: 1px dashed var(--gold-soft); }
-    .saga-when { font-family: var(--f-mono); font-size: 9.5px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; }
-    .saga-title { font-family: var(--f-display); font-size: 12px; font-weight: 700; letter-spacing: 0.04em; margin: 2px 0; }
-    .saga-item.world .saga-title { color: oklch(0.78 0.09 250); }
-    .saga-text { font-family: var(--f-body); font-size: 13.5px; line-height: 1.5; color: var(--ink); }
-    .saga-item.world .saga-text { color: var(--ink-dim); }
-    .saga-item.chronicle .saga-text { font-style: italic; color: var(--ink-dim); }
+    /* ===== Cronologia — arco ramificado (espinha do mundo + o ramo do jogador) ===== */
+    #win-saga { width: min(720px, 92vw); --sg-ember: oklch(0.63 0.15 35); --sg-violet: oklch(0.62 0.11 300); --sg-steel: oklch(0.6 0.03 250); }
+    #win-saga .win-body { display: flex; flex-direction: column; overflow: hidden; }
+
+    /* espinha: seletor horizontal que NUNCA cresce */
+    .saga-spine-scroll { flex: 0 0 auto; overflow-x: auto; overflow-y: hidden; padding: 18px 2px 4px; }
+    .saga-spine { display: flex; align-items: flex-start; min-width: min-content; }
+    .sg-station { position: relative; width: 158px; flex: 0 0 158px; display: flex; flex-direction: column; align-items: center; }
+    .sg-here { position: absolute; top: -16px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-family: var(--f-display); font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--sg-ember); font-weight: 700; }
+    .sg-act { height: 14px; font-family: var(--f-display); font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--gold); font-weight: 700; }
+    .sg-station.locked .sg-act { color: var(--ink-dim); }
+    .sg-node { position: relative; height: 28px; width: 100%; display: grid; place-items: center; border: 0; background: none; padding: 0; cursor: pointer; margin-top: 6px; }
+    .sg-node::before { content: ""; position: absolute; top: 50%; left: 0; right: 0; height: 2px; transform: translateY(-50%); background: var(--gold-soft); opacity: 0.7; z-index: 0; }
+    .sg-station:first-child .sg-node::before { background: linear-gradient(90deg, transparent, var(--gold-soft) 55%); }
+    .sg-station:last-child .sg-node::before { background: linear-gradient(90deg, var(--gold-soft) 45%, transparent); }
+    .sg-station.locked .sg-node { cursor: default; }
+    .sg-dot { position: relative; z-index: 2; width: 18px; height: 18px; background: var(--gold); transform: rotate(45deg); box-shadow: 0 0 0 4px oklch(0.12 0.01 60), 0 0 0 5px var(--gold); transition: transform 0.16s ease, box-shadow 0.16s ease; }
+    .sg-dot::after { content: ""; position: absolute; inset: 0; margin: auto; width: 6px; height: 6px; background: oklch(0.12 0.01 60); }
+    .sg-node:hover .sg-dot { transform: rotate(45deg) scale(1.14); }
+    .sg-station.active .sg-dot { transform: rotate(45deg) scale(1.2); box-shadow: 0 0 0 4px oklch(0.12 0.01 60), 0 0 0 5px var(--gold), 0 0 12px var(--gold-soft); }
+    .sg-station.locked .sg-dot { background: var(--border); box-shadow: 0 0 0 4px oklch(0.12 0.01 60), 0 0 0 5px var(--border); }
+    .sg-station.locked .sg-dot::after { width: 5px; height: 5px; border-radius: 50%; background: var(--ink-dim); }
+    .sg-title { font-family: var(--f-display); font-size: 12px; color: var(--ink); margin-top: 11px; text-align: center; line-height: 1.2; max-width: 142px; }
+    .sg-station.active .sg-title { color: var(--gold); }
+    .sg-station.locked .sg-title { color: var(--ink-dim); font-style: italic; }
+    .sg-count { margin-top: 5px; font-family: var(--f-mono); font-size: 9.5px; color: var(--sg-ember); opacity: 0.85; }
+
+    /* palco fixo: ramo (esquerda) | conto (direita) — não desloca a página */
+    .saga-stage { flex: 1 1 auto; min-height: 0; display: flex; border-top: 1px solid var(--border-soft); margin-top: 6px; }
+    .saga-events { flex: 1 1 178px; max-width: 210px; overflow-y: auto; padding: 12px 10px 12px 2px; border-right: 1px solid var(--border-soft); }
+    .saga-read { flex: 2 1 230px; min-width: 0; overflow-y: auto; padding: 13px 15px 16px; }
+    .saga-lane { font-family: var(--f-display); font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); font-weight: 700; margin: 0 0 10px 6px; }
+    .sg-vlist { position: relative; padding-left: 13px; }
+    .sg-vlist::before { content: ""; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 2px; background: linear-gradient(var(--gold-soft), var(--sg-ember)); }
+    .sg-ev { position: relative; display: flex; gap: 8px; padding: 7px 8px; margin: 0 0 7px; width: 100%; background: oklch(0.14 0.01 60); border: 1px solid var(--border-soft); border-left: 3px solid var(--border); border-radius: 4px; cursor: pointer; text-align: left; color: var(--ink); font-family: inherit; }
+    .sg-ev::before { content: ""; position: absolute; left: -13px; top: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--border); box-shadow: 0 0 0 3px oklch(0.11 0.01 60); }
+    .sg-ev.boss { border-left-color: var(--sg-ember); } .sg-ev.boss::before { background: var(--sg-ember); }
+    .sg-ev.quest { border-left-color: var(--gold); } .sg-ev.quest::before { background: var(--gold); }
+    .sg-ev.death { border-left-color: var(--sg-steel); } .sg-ev.death::before { background: var(--sg-steel); }
+    .sg-ev.arrival { border-left-color: var(--sg-violet); } .sg-ev.arrival::before { background: var(--sg-violet); }
+    .sg-ev.sel { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold-soft); }
+    .sg-ev-g { flex: 0 0 auto; width: 15px; height: 15px; display: inline-grid; place-items: center; border-radius: 50%; font-size: 9px; margin-top: 1px; color: #fff; }
+    .sg-ev-g.boss { background: var(--sg-ember); } .sg-ev-g.quest { background: var(--gold); color: oklch(0.12 0.01 60); }
+    .sg-ev-g.death { background: var(--sg-steel); } .sg-ev-g.arrival { background: var(--sg-violet); }
+    .sg-ev .st { font-size: 11.5px; font-weight: 600; line-height: 1.22; }
+    .saga-crumb { font-family: var(--f-display); font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); font-weight: 700; }
+    .saga-crumb .ev { color: var(--sg-ember); }
+    .saga-rtitle { font-family: var(--f-display); font-size: 16px; color: var(--ink); margin: 6px 0 10px; }
+    .saga-lead { font-family: var(--f-body); font-size: 12.5px; line-height: 1.55; color: var(--ink-dim); white-space: pre-wrap; }
+    .saga-tale { font-family: var(--f-body); font-size: 13px; line-height: 1.68; color: var(--ink); white-space: pre-wrap; }
+    .saga-prompt { font-size: 11px; color: var(--ink-dim); font-style: italic; margin-top: 12px; padding-top: 8px; border-top: 1px dashed var(--border-soft); }
 
     /* ===== Trade ===== */
     .trade-sec { margin-bottom: 16px; }
@@ -292,8 +328,8 @@
     .story-toast.done .story-toast-quill { animation: none; }
     .story-toast-status { font-family: var(--f-display); font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); }
     .story-toast-preview {
-      margin-top: 9px; font-family: var(--f-body); font-size: 16.5px; line-height: 1.75; color: var(--ink);
-      white-space: pre-wrap; max-height: 236px; overflow: hidden;
+      margin-top: 9px; font-family: var(--f-body); font-size: 18.5px; line-height: 1.75; color: var(--ink);
+      white-space: pre-wrap; max-height: 260px; overflow: hidden;
       /* fade no topo: o texto some suavemente conforme rola pra cima (rolagem via JS) */
       -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 26px, #000 100%);
       mask-image: linear-gradient(to bottom, transparent 0, #000 26px, #000 100%);
@@ -540,11 +576,11 @@
           <div class="win-card">
             <header class="win-head"><span class="win-title">Cronologia</span><span class="win-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
             <div class="win-body">
-              <div class="saga-bar">
-                <span class="saga-chip">A saga do mundo e a sua, entrelaçadas</span>
-                <button id="saga-toggle" class="btn assist-mini" title="Incluir/ocultar os trechos da crônica">+ crônica</button>
+              <div class="saga-spine-scroll"><div id="saga-spine" class="saga-spine"><span class="hint">carregando…</span></div></div>
+              <div class="saga-stage">
+                <aside id="saga-events" class="saga-events"></aside>
+                <div id="saga-read" class="saga-read"></div>
               </div>
-              <div id="saga-list" class="saga-list"><span class="hint">carregando…</span></div>
             </div>
           </div>
           <span class="win-resize" title="Redimensionar"></span>
