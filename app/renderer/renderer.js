@@ -40,6 +40,11 @@ const tradeListings = document.getElementById('trade-listings');
 const tradeLatest = document.getElementById('trade-latest');
 const tradeCurRefresh = document.getElementById('trade-cur-refresh');
 const tradeListRefresh = document.getElementById('trade-list-refresh');
+const convAmount = document.getElementById('conv-amount');
+const convFrom = document.getElementById('conv-from');
+const convTo = document.getElementById('conv-to');
+const convResult = document.getElementById('conv-result');
+let tradeCur = []; // últimas cotações {name, value(exalted), divine} — base do conversor
 const storyToast = document.getElementById('story-toast');
 const storyToastStatus = document.getElementById('story-toast-status');
 const storyToastPreview = document.getElementById('story-toast-preview');
@@ -102,6 +107,12 @@ async function init() {
   restoreToastPos();
   document.body.classList.add('hud-off'); // começa com o HUD recolhido; só a camada ambiente fica ativa
   window.companion.onSetHud(setHud);
+  // Hotkey de avaliação: lê o item do clipboard e avalia (upgrade + preço) no Assist.
+  if (window.companion.onEvalItem) window.companion.onEvalItem(async () => {
+    const t = ((await window.companion.clipboardRead()) || '').trim();
+    if (itemText) itemText.textContent = t || '(clipboard vazio — dê Ctrl-C num item no jogo)';
+    evalItem(t);
+  });
 }
 
 // HUD (faixa/dock/painéis) ligado/desligado pelo F6. A janela nunca some — a camada ambiente da
@@ -643,18 +654,48 @@ function renderTradeCurrencies(m) {
   if (m.error) { tradeCurrencies.innerHTML = ''; const e = document.createElement('div'); e.className = 'trade-err'; e.textContent = m.error; tradeCurrencies.appendChild(e); return; }
   tradeCurrencies.innerHTML = '';
   const items = m.items || [];
+  tradeCur = items;
   if (!items.length) { tradeCurrencies.innerHTML = '<span class="hint">sem cotações.</span>'; return; }
+  // cabeçalho
+  for (const h of ['Moeda', 'Exalted', 'Divine']) {
+    const el = document.createElement('span'); el.className = 'trade-cur-hd'; el.textContent = h;
+    if (h !== 'Moeda') el.style.textAlign = 'right';
+    tradeCurrencies.appendChild(el);
+  }
   for (const it of items) {
     const n = document.createElement('span'); n.className = 'trade-cur-name'; n.textContent = it.name;
-    const v = document.createElement('span'); v.className = 'trade-cur-val'; v.textContent = fmtEx(it.value);
-    tradeCurrencies.append(n, v);
+    const v = document.createElement('span'); v.className = 'trade-cur-val'; v.textContent = fmtNum(it.value);
+    const d = document.createElement('span'); d.className = 'trade-cur-div'; d.textContent = fmtNum(it.divine);
+    tradeCurrencies.append(n, v, d);
   }
+  populateConverter(items);
 }
-function fmtEx(v) {
+function fmtEx(v) { return fmtNum(v) + ' ex'; }
+function fmtNum(v) {
   if (typeof v !== 'number') return '—';
-  if (v >= 1000) return Math.round(v).toLocaleString('pt-BR') + ' ex';
-  if (v >= 1) return v.toFixed(1) + ' ex';
-  return v.toFixed(3) + ' ex';
+  if (v >= 1000) return Math.round(v).toLocaleString('pt-BR');
+  if (v >= 1) return v.toFixed(1);
+  return v.toFixed(3);
+}
+
+// ---- conversor de moedas (usa o valor em Exalted como base comum) ----
+function populateConverter(items) {
+  if (!convFrom || !convTo) return;
+  const prevFrom = convFrom.value, prevTo = convTo.value;
+  const opts = items.map((it) => `<option value="${escapeHtml(it.name)}">${escapeHtml(it.name)}</option>`).join('');
+  convFrom.innerHTML = opts; convTo.innerHTML = opts;
+  // defaults: Divine -> Exalted (o que o player mais converte)
+  convFrom.value = prevFrom || (items.find((i) => i.name === 'Divine Orb') ? 'Divine Orb' : items[0]?.name || '');
+  convTo.value = prevTo || (items.find((i) => i.name === 'Exalted Orb') ? 'Exalted Orb' : items[0]?.name || '');
+  convert();
+}
+function convert() {
+  if (!convResult) return;
+  const from = tradeCur.find((i) => i.name === convFrom.value);
+  const to = tradeCur.find((i) => i.name === convTo.value);
+  const amt = parseFloat(convAmount.value);
+  if (!from || !to || !to.value || !isFinite(amt)) { convResult.textContent = '—'; return; }
+  convResult.textContent = fmtNum((amt * from.value) / to.value);
 }
 
 // Um item de trade (nome · preço · mods · copiar whisper). Reusado por listagens e sugestões.
@@ -696,6 +737,9 @@ function renderTradeLatest(m) {
   if (tradeLatest && m.ts) { const t = document.createElement('div'); t.className = 'trade-updated'; const d = new Date(m.ts); t.textContent = isNaN(d) ? '' : 'atualizado ' + d.toLocaleString('pt-BR'); tradeLatest.appendChild(t); }
 }
 if (tradeCurRefresh) tradeCurRefresh.addEventListener('click', () => sendMsg({ type: 'trade-currencies' }));
+if (convAmount) convAmount.addEventListener('input', convert);
+if (convFrom) convFrom.addEventListener('change', convert);
+if (convTo) convTo.addEventListener('change', convert);
 if (tradeListRefresh) tradeListRefresh.addEventListener('click', () => { if (tradeListings) tradeListings.innerHTML = '<span class="hint">buscando…</span>'; sendMsg({ type: 'trade-listings' }); });
 
 // ---- asking ----

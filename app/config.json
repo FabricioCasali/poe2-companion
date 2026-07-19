@@ -2,6 +2,7 @@
   "clientTxtPath": "H:/SteamLibrary/steamapps/common/Path of Exile 2/logs/Client.txt",
   "model": "sonnet",
   "hotkey": "F6",
+  "evalHotkey": "CommandOrControl+D",
   "serviceUrl": "http://127.0.0.1:8848",
   "spawnService": true
 }

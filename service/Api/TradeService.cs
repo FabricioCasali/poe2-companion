@@ -87,7 +87,7 @@ public sealed class TradeService
                     if (it.TryGetProperty("id", out var id) && it.TryGetProperty("name", out var nm))
                         names[id.GetString() ?? ""] = nm.GetString() ?? "";
 
-            var list = new List<(string name, double value)>();
+            var list = new List<(string name, double value, double divine)>();
             if (root.TryGetProperty("lines", out var lines) && lines.ValueKind == JsonValueKind.Array)
                 foreach (var ln in lines.EnumerateArray())
                 {
@@ -95,14 +95,14 @@ public sealed class TradeService
                     if (!names.TryGetValue(id, out var name) || !CuratedCurrencies.Contains(name)) continue;
                     if (!ln.TryGetProperty("primaryValue", out var pv) || !pv.TryGetDouble(out var divineValue)) continue;
                     var exaltedValue = exaltedPerDivine > 0 ? divineValue * exaltedPerDivine : divineValue;
-                    list.Add((name, Math.Round(exaltedValue, 2)));
+                    list.Add((name, Math.Round(exaltedValue, 2), divineValue));
                 }
 
             list.Sort((a, b) => b.value.CompareTo(a.value));
             _currencyCache = new
             {
                 type = "trade-currencies", league, @base = "exalted",
-                items = list.Select(x => new { name = x.name, value = x.value }).ToArray(),
+                items = list.Select(x => new { name = x.name, value = x.value, divine = Math.Round(x.divine, 4) }).ToArray(),
             };
             _currencyAtUtc = DateTime.UtcNow;
             return _currencyCache;

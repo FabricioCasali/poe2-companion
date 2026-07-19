@@ -206,8 +206,15 @@
     .trade-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--border-soft); padding-bottom: 5px; }
     .trade-sec-title { font-family: var(--f-display); font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); }
     .trade-sec-sub { color: var(--ink-dim); font-weight: 400; letter-spacing: 0.04em; }
-    .trade-currencies { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; font-size: 13.5px; }
+    .trade-currencies { display: grid; grid-template-columns: 1fr auto auto; gap: 3px 14px; font-size: 13.5px; }
     .trade-cur-name { color: var(--ink); } .trade-cur-val { color: var(--gold); font-family: var(--f-mono); text-align: right; }
+    .trade-cur-div { color: var(--ink-dim); font-family: var(--f-mono); text-align: right; }
+    .trade-cur-hd { color: var(--ink-dim); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
+    .trade-conv { display: flex; align-items: center; gap: 6px; margin-top: 9px; flex-wrap: wrap; }
+    .conv-amount { width: 62px; background: oklch(0.12 0.01 60 / 0.7); border: 1px solid var(--border-soft); color: var(--ink); font-family: var(--f-mono); padding: 3px 6px; outline: none; }
+    .conv-sel { background: linear-gradient(180deg, oklch(0.22 0.015 64), oklch(0.16 0.013 62)); border: 1px solid var(--border-soft); color: var(--ink); font-size: 12px; padding: 3px 6px; outline: none; }
+    .conv-sel option { background: var(--stone); color: var(--ink); }
+    .conv-eq { color: var(--ink-dim); } .conv-result { color: var(--gold); font-family: var(--f-mono); min-width: 60px; }
     .trade-list { display: flex; flex-direction: column; gap: 8px; }
     .trade-item { padding: 8px 10px; border: 1px solid var(--border-soft); border-left: 2px solid var(--gold-soft); background: oklch(0.13 0.01 60 / 0.5); }
     .trade-item-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
@@ -504,8 +511,15 @@
             <header class="win-head"><span class="win-title">Trade</span><span class="win-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
             <div class="win-body">
               <div class="trade-sec">
-                <div class="trade-sec-head"><span class="trade-sec-title">Cotações <span class="trade-sec-sub">(em Exalted)</span></span><button id="trade-cur-refresh" class="btn assist-mini">atualizar</button></div>
+                <div class="trade-sec-head"><span class="trade-sec-title">Cotações <span class="trade-sec-sub">(Exalted · Divine)</span></span><button id="trade-cur-refresh" class="btn assist-mini">atualizar</button></div>
                 <div id="trade-currencies" class="trade-currencies"><span class="hint">carregando…</span></div>
+                <div class="trade-conv">
+                  <input id="conv-amount" class="conv-amount" type="number" value="1" min="0" step="1" />
+                  <select id="conv-from" class="conv-sel"></select>
+                  <span class="conv-eq">=</span>
+                  <span id="conv-result" class="conv-result">—</span>
+                  <select id="conv-to" class="conv-sel"></select>
+                </div>
               </div>
               <div class="trade-sec">
                 <div class="trade-sec-head"><span class="trade-sec-title">Minhas listagens</span><button id="trade-list-refresh" class="btn assist-mini">atualizar</button></div>

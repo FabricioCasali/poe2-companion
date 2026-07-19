@@ -17,6 +17,7 @@ function loadConfig() {
     clientTxtPath: '',
     model: 'sonnet',
     hotkey: 'CommandOrControl+Shift+Space',
+    evalHotkey: 'CommandOrControl+D', // avaliar item copiado (Ctrl-C) sem abrir o painel
     serviceUrl: 'http://127.0.0.1:8848',
     spawnService: true,
   };
@@ -320,6 +321,15 @@ app.whenReady().then(() => {
 
   const ok = globalShortcut.register(CONFIG.hotkey, toggleHud);
   if (!ok) console.error(`[companion] não consegui registrar o hotkey "${CONFIG.hotkey}".`);
+
+  // Hotkey de avaliação: mostra o HUD e pede ao renderer para avaliar o item do clipboard.
+  if (CONFIG.evalHotkey) {
+    const okEval = globalShortcut.register(CONFIG.evalHotkey, () => {
+      setHud(true);
+      if (win) win.webContents.send('eval-item');
+    });
+    if (!okEval) console.error(`[companion] não consegui registrar o hotkey de avaliação "${CONFIG.evalHotkey}".`);
+  }
 
   ipcMain.handle('get-config', () => ({
     serviceUrl: CONFIG.serviceUrl,
