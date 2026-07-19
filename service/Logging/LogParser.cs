@@ -55,6 +55,17 @@ public static partial class LogParser
     [GeneratedRegex(@"^(?<who>[^:@#$%&][^:]*): (?<text>.+)$")]
     private static partial Regex SpeechRe();
 
+    // Marcadores internos de estilo/voz do jogo nas falas (ex.: «set:M»«set:S»«set:MS») — ruído que
+    // não deve aparecer na crônica/lore.
+    [GeneratedRegex("«[^»]*»")]
+    private static partial Regex VoiceTagRe();
+
+    [GeneratedRegex(@"\s{2,}")]
+    private static partial Regex MultiSpaceRe();
+
+    /// <summary>Remove os marcadores «set:…» das falas e colapsa espaços resultantes.</summary>
+    private static string Clean(string s) => MultiSpaceRe().Replace(VoiceTagRe().Replace(s, ""), " ").Trim();
+
     // NPC/boss speakers look like real names ("Asinia, the Praetor's Consort",
     // "The Raven", "Captain Hartlin"): letters/spaces plus , ' . - and a leading
     // capital. Rejects engine noise ("[D3D12] ...", "Error executing GEAL ...",
@@ -218,8 +229,8 @@ public static partial class LogParser
             return Mk("whisper", new()
             {
                 ["dir"] = w.Groups["dir"].Value.ToLowerInvariant(),
-                ["who"] = w.Groups["who"].Value,
-                ["text"] = w.Groups["text"].Value,
+                ["who"] = Clean(w.Groups["who"].Value),
+                ["text"] = Clean(w.Groups["text"].Value),
             });
 
         var c = ChatRe().Match(msg);
@@ -236,8 +247,8 @@ public static partial class LogParser
             return Mk("chat", new()
             {
                 ["channel"] = channel,
-                ["who"] = c.Groups["who"].Value,
-                ["text"] = c.Groups["text"].Value,
+                ["who"] = Clean(c.Groups["who"].Value),
+                ["text"] = Clean(c.Groups["text"].Value),
             });
         }
 
@@ -247,11 +258,11 @@ public static partial class LogParser
             // No channel prefix: NPC/boss dialogue OR engine diagnostic that happens
             // to fit "X: y". Require a learned message subsystem when we have one.
             if (chatSubs is not null && !chatSubs.Contains(sub)) return null;
-            var speaker = s.Groups["who"].Value;
+            var speaker = Clean(s.Groups["who"].Value);
             return Mk("dialogue", new()
             {
                 ["speaker"] = speaker,
-                ["text"] = s.Groups["text"].Value,
+                ["text"] = Clean(s.Groups["text"].Value),
                 ["likely_npc"] = LooksLikeNpc(speaker),
             });
         }
