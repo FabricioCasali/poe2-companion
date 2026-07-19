@@ -147,7 +147,9 @@ function refresh() {
   sendMsg({ type: 'state' });
   sendMsg({ type: 'timeline' });
   // Sincroniza o char escolhido no servidor (vale pro Assist E pra Story), mesmo com o painel fechado.
-  const sc = savedChar(); if (sc) sendMsg({ type: 'set-character', character: sc });
+  // Re-pin automático (manual:false): o servidor descarta se estiver obsoleto (char antigo vs o
+  // char que você está jogando agora), deixando a detecção assumir.
+  const sc = savedChar(); if (sc) sendMsg({ type: 'set-character', character: sc, manual: false });
   sendMsg({ type: 'assist-status' });
   sendMsg({ type: 'area-guide' }); // guia da área atual (nome + objetivos)
   // Reconexão: repopula os dados dos módulos que já estão abertos (a janela restaurada
@@ -172,6 +174,11 @@ function handle(raw) {
     case 'context': renderContext(m); break;
     case 'state':
       characters = m.characters || [];
+      // Segue o char EFETIVO do servidor: se o pin salvo ficou obsoleto (você trocou de char), o
+      // servidor devolve o char ativo em m.current — adota ele para o combo parar de re-pinar o antigo.
+      if (m.current && savedChar() && m.current !== savedChar()) {
+        localStorage.setItem('assistChar', m.current);
+      }
       populateCharCombo(m.known || [], m.current || '');
       if (isOpen('codex')) renderCodexList();
       break;

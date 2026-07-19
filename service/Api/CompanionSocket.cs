@@ -224,7 +224,10 @@ public static class CompanionSocket
                     case "set-character":
                     {
                         var name = doc.RootElement.TryGetProperty("character", out var sc) ? sc.GetString() : null;
-                        state.SetCharacterOverride(name);
+                        // manual=true (default): pick explícito do usuário. false: re-pin automático na
+                        // conexão, que é descartado se estiver obsoleto (ver SetCharacterOverride).
+                        var manual = !doc.RootElement.TryGetProperty("manual", out var mn) || mn.ValueKind != JsonValueKind.False;
+                        state.SetCharacterOverride(name, manual);
                         break;
                     }
                     case "assist-forget":

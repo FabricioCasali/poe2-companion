@@ -40,6 +40,11 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
             gate.Feed(ev);
             entry = chronicle.Feed(ev);
             tracker.Feed(ev);
+            // Um level-up de OUTRO personagem = o jogador está jogando esse char agora → solta o pin
+            // manual (que pode ser de uma sessão antiga) para a detecção assumir a troca.
+            if (ev.Kind == "level_up" && _charOverride is not null && tracker.Current is { } c
+                && !string.Equals(c.Name, _charOverride, StringComparison.OrdinalIgnoreCase))
+                _charOverride = null;
             current = tracker.Current;
         }
 
@@ -107,10 +112,23 @@ public sealed class GameState(LoreGate gate, Chronicle chronicle, CharacterTrack
         lock (_lock) return tracker.Known();
     }
 
-    /// <summary>Manually pin the current character (null/empty clears it back to auto-detect).</summary>
-    public void SetCharacterOverride(string? name)
+    /// <summary>
+    /// Pin the current character (null/empty clears it back to auto-detect). <paramref name="manual"/>
+    /// distingue um pick EXPLÍCITO do usuário (sempre honrado) de um re-pin automático na conexão: um
+    /// re-pin OBSOLETO — o char pinado é menos recente que o char que o log mostra ativo agora — é
+    /// ignorado, para não travar a Story num char antigo quando você já começou outro.
+    /// </summary>
+    public void SetCharacterOverride(string? name, bool manual = true)
     {
-        lock (_lock) _charOverride = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+        lock (_lock)
+        {
+            var trimmed = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+            if (!manual && trimmed is not null && tracker.Current is { } cur
+                && !string.Equals(cur.Name, trimmed, StringComparison.OrdinalIgnoreCase)
+                && tracker.Resolve(trimmed).Ts < cur.Ts)
+                trimmed = null; // re-pin de char obsoleto → segue a detecção
+            _charOverride = trimmed;
+        }
     }
 
     public LorePrompt BuildPrompt(string question)
