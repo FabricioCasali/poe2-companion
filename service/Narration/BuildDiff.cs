@@ -49,8 +49,10 @@ public static class BuildDiff
             }
         }
 
-        // A calling answered (ascendancy / specialisation growth) — MARCO.
-        if (cur.ClassRaw != old.ClassRaw || cur.SpecCount > old.SpecCount)
+        // A calling answered — MARCO, só na PRIMEIRA ascensão: a escolha da classe ascendente
+        // (ClassRaw muda) ou o 1º ponto de especialização (0 → >0). Pontos alocados depois NÃO
+        // re-disparam o marco (antes, cada ponto reemitia a mesma passagem).
+        if (cur.ClassRaw != old.ClassRaw || (old.SpecCount == 0 && cur.SpecCount > 0))
             feats.Add("atendeu a um chamado maior e trilhou uma nova senda de poder");
 
         // Grew in mastery (more nodes on the path).

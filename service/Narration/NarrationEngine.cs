@@ -35,6 +35,7 @@ public sealed class NarrationEngine(
     WorldLore worldLore,
     BossLore bossLore,
     BuildSnapshotStore builds,
+    VisitedAreasStore visited,
     ChronicleStore store,
     NarrationHub hub,
     ReturnToTownSignal returnToTown,
@@ -63,7 +64,6 @@ public sealed class NarrationEngine(
     private bool _segInit;
     private string? _bufChar, _bufCls, _bufLocation;
     private string? _bufAreaCode; // código da última área de CAMPO (mapa) da excursão, p/ o flavor do lugar
-    private readonly HashSet<string> _visitedAreas = new(); // lugares notáveis já visitados (1ª chegada)
     private DateTime _returnDeadlineUtc = DateTime.MaxValue; // != Max while a return passage awaits the poll
     private DateTime _lastFlushUtc = DateTime.MinValue;
 
@@ -176,7 +176,9 @@ public sealed class NarrationEngine(
                 {
                     _bufAreaCode = ev.Entry.AreaCode;
                     // 1ª chegada a um lugar notável (curado em areas.json) → cue de chegada na passagem.
-                    if (worldLore.HasArea(ev.Entry.AreaCode) && _visitedAreas.Add(ev.Entry.AreaCode))
+                    // Persistido por personagem (VisitedAreasStore): não re-anuncia após reinício.
+                    if (worldLore.HasArea(ev.Entry.AreaCode) && !string.IsNullOrWhiteSpace(name)
+                        && visited.MarkVisited(name!, ev.Entry.AreaCode!))
                         AddCue($"Pela primeira vez, adentrou {worldLore.AreaName(ev.Entry.AreaCode!)}.");
                 }
 

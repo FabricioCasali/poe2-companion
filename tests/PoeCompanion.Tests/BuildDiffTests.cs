@@ -48,13 +48,34 @@ public class BuildDiffTests
     [Fact]
     public void Ascension_And_Quest_AreFeats_Mastery_And_Weapon_AreCues()
     {
-        var a = Snap(passives: 40, spec: 4, equip: new() { ["Weapon"] = "Old Bow" }, quests: new() { "q1" });
+        // Ascensão = o 1º ponto de especialização (0 → N), não crescer de 4 → 6.
+        var a = Snap(passives: 40, spec: 0, equip: new() { ["Weapon"] = "Old Bow" }, quests: new() { "q1" });
         var b = Snap(passives: 43, spec: 6, equip: new() { ["Weapon"] = "Twin Crossbow" }, quests: new() { "q1", "q2" });
         var ch = BuildDiff.Summarize(a, b);
         Assert.Contains(ch.Cues, c => c.Contains("maestria"));
         Assert.Contains(ch.Cues, c => c.Contains("empunhou uma nova arma") && c.Contains("Twin Crossbow"));
         Assert.Contains(ch.Feats, f => f.Contains("chamado"));       // ascensão = feat
         Assert.Contains(ch.Feats, f => f.Contains("provação"));      // quest genérica = feat
+    }
+
+    [Fact]
+    public void ExtraAscendancyPoints_DoNotRefireTheFeat()
+    {
+        // Já ascendido (spec 4), aloca mais pontos (→ 6) sem trocar de classe: NÃO é um marco novo.
+        var a = Snap(spec: 4);
+        var b = Snap(spec: 6);
+        var ch = BuildDiff.Summarize(a, b);
+        Assert.DoesNotContain(ch.Feats, f => f.Contains("chamado"));
+    }
+
+    [Fact]
+    public void AscendancyClassChange_IsFeat()
+    {
+        // Escolher a classe ascendente (ClassRaw muda) dispara o marco uma vez.
+        var a = Snap(cls: "Mercenary");
+        var b = Snap(cls: "Witchhunter");
+        var ch = BuildDiff.Summarize(a, b);
+        Assert.Contains(ch.Feats, f => f.Contains("chamado"));
     }
 
     [Fact]
