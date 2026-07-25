@@ -1,12 +1,12 @@
 ---
 id: BUG-0001
 type: chore
-status: in-progress
+status: done
 area: renderer
 pillar: self-story
 severity: med
 created: 2026-07-25
-closed: null
+closed: 2026-07-25
 source: playtest
 ---
 
@@ -94,3 +94,7 @@ UI. Ajustar a próxima vez que alguém mexer ali perto (não vale um commit dedi
 "tests/PoeCompanion.Tests/PoeCompanion.Tests.csproj"` → 89/89 verdes (rodado nesta revisão). Falta
 `verify-regression` completo (app sobe, `/health` 200, checagem de drift automatizada) e o commit
 (SHA) antes de fechar como `done` — **não commitei nada**, decisão do Fabricio.
+
+## Fechamento
+Entregue no commit `b3362d3` (gate verify-regression PASS, suite 95/95 verde). Fechado pelo reviewer em 2026-07-25.
+

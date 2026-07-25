@@ -1,9 +1,9 @@
 <!-- GERADO por scripts/backlog.mjs — não edite à mão. Rode: node scripts/backlog.mjs index -->
 # Backlog — índice
 
-Fonte de verdade = os arquivos em `backlog/`. **6 item(ns) em aberto** de 6 total.
+Fonte de verdade = os arquivos em `backlog/`. **0 item(ns) em aberto** de 6 total.
 
-## in-progress (6)
+## done (6)
 
 | id | tipo | sev | área | pilar | título |
 |---|---|---|---|---|---|

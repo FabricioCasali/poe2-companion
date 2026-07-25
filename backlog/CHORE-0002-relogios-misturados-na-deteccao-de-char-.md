@@ -1,12 +1,12 @@
 ---
 id: CHORE-0002
 type: chore
-status: in-progress
+status: done
 area: service
 pillar: deteccao-char
 severity: low
 created: 2026-07-25
-closed: null
+closed: 2026-07-25
 source: revisao-deteccao-char
 ---
 
@@ -42,3 +42,7 @@ ordem do lock) permanece; só ficou explícito por quê isso é seguro e onde N�
 ## Status
 Implementado (documentação/invariante) + suíte verde (95/95), aguardando commit/SHA — reviewer não
 fecha (`done`) sem o gate `verify-regression` verde e o SHA do commit que entrega.
+
+## Fechamento
+Entregue no commit `b3362d3` (gate verify-regression PASS, suite 95/95 verde). Fechado pelo reviewer em 2026-07-25.
+

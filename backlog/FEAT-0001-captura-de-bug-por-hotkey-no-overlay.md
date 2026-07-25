@@ -1,12 +1,12 @@
 ---
 id: FEAT-0001
 type: feature
-status: in-progress
+status: done
 area: renderer
 pillar: statistics
 severity: med
 created: 2026-07-24
-closed: null
+closed: 2026-07-25
 source: ideia
 ---
 
@@ -51,3 +51,7 @@ automático de repro**, gravando um arquivo em `backlog/inbox/` que o `po` groom
 - [ ] Ao confirmar, um `backlog/inbox/CAP-<ts>.md` é criado com char, área, últimas mensagens WS e timestamp.
 - [ ] `node scripts/backlog.mjs index` lista a captura em `inbox`.
 - [ ] Nada quebra no gate `verify-regression` (build + 89 testes verdes + app sobe + health 200).
+
+## Fechamento
+Entregue no commit `b3362d3` (gate verify-regression PASS, suite 95/95 verde). Fechado pelo reviewer em 2026-07-25.
+

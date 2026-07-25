@@ -1,12 +1,12 @@
 ---
 id: BUG-0003
 type: bug
-status: in-progress
+status: done
 area: service
 pillar: deteccao-char
 severity: med
 created: 2026-07-25
-closed: null
+closed: 2026-07-25
 source: revisao-deteccao-char
 ---
 
@@ -45,3 +45,7 @@ quiser sinalizar visualmente). O comportamento do serviço já não é mais cont
 ## Status
 Implementado + testado (build 0 erros, `dotnet test` 95/95 verde), aguardando commit/SHA — reviewer não
 fecha (`done`) sem o gate `verify-regression` verde e o SHA do commit que entrega.
+
+## Fechamento
+Entregue no commit `b3362d3` (gate verify-regression PASS, suite 95/95 verde). Fechado pelo reviewer em 2026-07-25.
+

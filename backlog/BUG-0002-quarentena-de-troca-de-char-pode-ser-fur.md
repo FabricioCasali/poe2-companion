@@ -1,12 +1,12 @@
 ---
 id: BUG-0002
 type: bug
-status: in-progress
+status: done
 area: service
 pillar: deteccao-char
 severity: high
 created: 2026-07-25
-closed: null
+closed: 2026-07-25
 source: revisao-deteccao-char
 ---
 
@@ -40,3 +40,7 @@ Direção de fix (a confirmar pelo arquiteto): não aceitar re-nota de `ApiCurre
   `NoteApiCurrent`, não um `type` novo/alterado).
 - **Status**: gate `verify-regression` **PASS** (25/07 — build 0 erros/0 warnings, 91/91 testes, app sobe
   com health 200 e boot limpo, contrato WS sem drift). Aguardando apenas o commit/SHA para fechar como `done`.
+
+## Fechamento
+Entregue no commit `b3362d3` (gate verify-regression PASS, suite 95/95 verde). Fechado pelo reviewer em 2026-07-25.
+

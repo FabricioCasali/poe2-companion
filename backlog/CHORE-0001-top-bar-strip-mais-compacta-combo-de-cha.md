@@ -1,12 +1,12 @@
 ---
 id: CHORE-0001
 type: chore
-status: in-progress
+status: done
 area: renderer
 pillar: statistics
 severity: med
 created: 2026-07-25
-closed: null
+closed: 2026-07-25
 source: playtest
 ---
 
@@ -51,3 +51,7 @@ limpar; falta remover essas ~8 linhas. Encaminhar a `renderer-dev`.
 **Gate**: `dotnet build`/`dotnet test` verdes (89 testes) nesta sessão — mas isso cobre só o lado C#,
 que este item nem toca. Falta rodar `verify-regression` completo (app sobe, health 200, inspeção
 visual da altura reduzida) antes de fechar como `done`. Sem SHA ainda (nada commitado).
+
+## Fechamento
+Entregue no commit `b3362d3` (gate verify-regression PASS, suite 95/95 verde). Fechado pelo reviewer em 2026-07-25.
+
