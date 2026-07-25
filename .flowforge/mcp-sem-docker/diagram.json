@@ -1,0 +1,141 @@
+{
+  "type": "flowchart",
+  "lanes": [],
+  "title": "PoB sem Docker — alvo pra open-source",
+  "rev": 2,
+  "updatedBy": "user",
+  "nodes": [
+    {
+      "id": "overlay",
+      "label": "Overlay PoE2 (serviço C#)",
+      "kind": "start",
+      "status": "approved",
+      "description": "Igual a hoje. O usuário final só instala o overlay.",
+      "comments": [],
+      "x": 302,
+      "y": 29
+    },
+    {
+      "id": "mcp",
+      "label": "Servidor MCP (Python) + PobEngine (ponte)",
+      "kind": "task",
+      "status": "approved",
+      "description": "server.py + engine.py, iguais. A ÚNICA mudança de código é PobEngine._docker_cmd() → _host_cmd(): em vez de 'docker run … luajit', chama o luajit empacotado direto.",
+      "comments": [],
+      "x": 302,
+      "y": 156
+    },
+    {
+      "id": "luajit",
+      "label": "luajit(.exe) EMPACOTADO  ▶  mcp_entry.lua",
+      "kind": "task",
+      "status": "proposed",
+      "description": "ANTES: docker run --rm -i … luajit mcp_entry.lua.  DEPOIS: <app>/runtime/<os>/luajit  mcp_entry.lua, com LUA_PATH apontando pra runtime/lua. Mesmo processo persistente, mesmo protocolo JSON linha-a-linha. Binário LuaJIT ~1MB, licença MIT, redistribuível.",
+      "comments": [],
+      "x": 192,
+      "y": 283
+    },
+    {
+      "id": "engine",
+      "label": "mcp_entry.lua — PoB headless (motor de cálculo)",
+      "kind": "end",
+      "status": "approved",
+      "description": "IDÊNTICO ao atual. dofile('HeadlessWrapper.lua') + dkjson. Sem GUI, Inflate/Deflate stubados, sem rede — nada disso precisa de Docker.",
+      "comments": [],
+      "x": 83,
+      "y": 410
+    },
+    {
+      "id": "why",
+      "label": "Por que Docker existia",
+      "kind": "annotation",
+      "status": "questioned",
+      "description": "Conveniência de DEV: 'não brigar com dependências no Windows' (VIABILIDADE-MCP-PoB2.md). A imagem pathofbuilding-tests já vinha com Lua 5.1 + LuaJIT prontos. Nunca foi requisito de arquitetura — o HeadlessWrapper diz que roda com um interpretador Lua padrão.",
+      "comments": [],
+      "x": 521,
+      "y": 283
+    },
+    {
+      "id": "needs",
+      "label": "O que o headless REALMENTE precisa",
+      "kind": "annotation",
+      "status": "approved",
+      "description": "1) Um interpretador Lua 5.1 ou LuaJIT (LuaJIT preferível por velocidade).\n2) dkjson.lua — JÁ vendorizado em runtime/lua (lua puro).\nSó isso. Inflate/Deflate stubados no headless; GUI stubada; a rede (share code/trade) é no lado Python. Nenhuma DLL nativa obrigatória pro caminho de cálculo.",
+      "comments": [],
+      "x": 302,
+      "y": 410
+    },
+    {
+      "id": "xplat",
+      "label": "Cross-platform p/ open-source",
+      "kind": "annotation",
+      "status": "proposed",
+      "description": "Empacotar 3 binários luajit (win/mac/linux) em runtime/<os>/ e escolher pelo SO no _host_cmd(). Alternativa mais limpa de distribuição: luastatic / luajit -b compila mcp_entry.lua + deps num ÚNICO executável por SO (zero arquivos soltos).",
+      "comments": [],
+      "x": 83,
+      "y": 536
+    },
+    {
+      "id": "corollary",
+      "label": "ATENÇÃO: Docker não é a única dependência de usuário",
+      "kind": "annotation",
+      "status": "questioned",
+      "description": "Pra um overlay realmente self-contained faltam mais duas: (a) o servidor MCP roda em PYTHON (python -m pob_mcp.server) — o usuário precisaria de Python; (b) o CliAssistProvider dá spawn no CLI `claude` (precisa do CLI instalado + login). Mesma lógica do Docker: o usuário final não vai ter. Vale planejar: empacotar o Python (PyInstaller) ou reescrever a ponte no próprio C#, e decidir o modelo de LLM do Assist (API key própria? provider embutido?).",
+      "comments": [],
+      "x": 521,
+      "y": 410
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "overlay",
+      "target": "mcp",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "e2",
+      "source": "mcp",
+      "target": "luajit",
+      "label": "subprocess.Popen(luajit …)  ← era docker run",
+      "status": "proposed"
+    },
+    {
+      "id": "e3",
+      "source": "luajit",
+      "target": "engine",
+      "label": "stdin/stdout JSON (igual)",
+      "status": "proposed"
+    },
+    {
+      "id": "n1",
+      "source": "mcp",
+      "target": "why",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "n2",
+      "source": "luajit",
+      "target": "needs",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "n3",
+      "source": "engine",
+      "target": "xplat",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "n4",
+      "source": "why",
+      "target": "corollary",
+      "label": "",
+      "status": "proposed",
+      "routing": "bezier"
+    }
+  ]
+}

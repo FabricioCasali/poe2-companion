@@ -1,0 +1,123 @@
+{
+  "type": "flowchart",
+  "lanes": [],
+  "title": "Opção B — o que se reescreve (e o que NÃO)",
+  "rev": 2,
+  "updatedBy": "user",
+  "nodes": [
+    {
+      "id": "csharp",
+      "label": "Serviço C# do overlay\n(absorve a ponte)",
+      "kind": "start",
+      "status": "proposed",
+      "description": "O serviço C# passa a fazer o que o Python faz hoje: dá spawn no luajit, fala o protocolo JSON linha-a-linha por stdin/stdout, e expõe as operações (import/calc/optimize/trade). O C# já faz WS+JSON e spawn de processo — é território conhecido.",
+      "comments": [],
+      "x": 302,
+      "y": 29
+    },
+    {
+      "id": "rewrite",
+      "label": "REESCREVER: a ponte  (~2.400 linhas Python → C#)",
+      "kind": "task",
+      "status": "proposed",
+      "description": "server.py (tools) + engine.py (spawn+protocolo) + optimizer.py + trade.py + poe_oauth.py + share_code.py. É glue: registrar comandos, serializar JSON, laço de leitura, OAuth do GGG, decodar share code. Nenhuma mecânica de jogo aqui. Trabalho médio, risco baixo — o contrato JSON já existe e é testável 1:1 contra o Python atual.",
+      "comments": [],
+      "x": 302,
+      "y": 156
+    },
+    {
+      "id": "luajit",
+      "label": "luajit empacotado (~1MB, MIT)",
+      "kind": "task",
+      "status": "proposed",
+      "description": "Mesmo binário do plano sem-Docker. O C# spawna ele direto.",
+      "comments": [],
+      "x": 192,
+      "y": 283
+    },
+    {
+      "id": "pob",
+      "label": "MOTOR PoB — mcp_entry.lua + HeadlessWrapper + fork\n~590.730 linhas Lua",
+      "kind": "end",
+      "status": "approved",
+      "description": "NUNCA se reescreve. É o PoB inteiro (árvore, itens, gemas, toda a mecânica de PoE2). Continua sendo dirigido via luajit + JSON, EXATAMENTE como hoje. Reescrever isso em C# = reimplementar o jogo: fora de cogitação.",
+      "comments": [],
+      "x": 83,
+      "y": 410
+    },
+    {
+      "id": "ratio",
+      "label": "A proporção: 2.4k reescreve  ·  590k intocado",
+      "kind": "annotation",
+      "status": "approved",
+      "description": "0,4% do código é a ponte. 99,6% é o motor PoB, que fica em Lua. 'Reescrever em C#' = mover só a casca fina de Python — não o PoB.",
+      "comments": [],
+      "x": 412,
+      "y": 283
+    },
+    {
+      "id": "keep",
+      "label": "O que se GANHA",
+      "kind": "annotation",
+      "status": "approved",
+      "description": "Mata a dependência de Python no usuário final (não precisa PyInstaller). Uma linguagem só no backend do overlay. Menos processos na cadeia. O protocolo JSON com o Lua vira um detalhe interno do serviço C#.",
+      "comments": [],
+      "x": 302,
+      "y": 410
+    },
+    {
+      "id": "llm",
+      "label": "DECISÃO À PARTE: o agente LLM",
+      "kind": "annotation",
+      "status": "questioned",
+      "description": "Reescrever a ponte NÃO resolve o `claude` CLI. Duas rotas: (B1) o C# vira um servidor MCP que o CLI claude consome — mantém o agente no CLI; (B2) o C# chama a API da Anthropic direto, com tool-use, e ele mesmo executa as tools batendo no luajit — remove o CLI também, mas você decide o modelo de billing (API key do usuário? BYO-key?). B2 é o mais self-contained.",
+      "comments": [],
+      "x": 83,
+      "y": 536
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "csharp",
+      "target": "rewrite",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "e2",
+      "source": "rewrite",
+      "target": "luajit",
+      "label": "subprocess + stdin/stdout JSON",
+      "status": "proposed"
+    },
+    {
+      "id": "e3",
+      "source": "luajit",
+      "target": "pob",
+      "label": "roda mcp_entry.lua",
+      "status": "proposed"
+    },
+    {
+      "id": "n1",
+      "source": "rewrite",
+      "target": "ratio",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "n2",
+      "source": "luajit",
+      "target": "keep",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "n3",
+      "source": "pob",
+      "target": "llm",
+      "label": "",
+      "status": "proposed"
+    }
+  ]
+}

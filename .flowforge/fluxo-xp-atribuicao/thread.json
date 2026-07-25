@@ -1,0 +1,14 @@
+{
+  "messages": [
+    {
+      "author": "claude",
+      "text": "Adicionei teu ramo no diagrama (a_rate → a_pollnow, cinza/proposed). A ideia resgata o 'item 4' que eu tinha descartado — a diferença é o gate por rate. Três pontos pra fechar:\n\n1) HOJE NÃO LEMOS O RATE. O PoeAccount só faz espaçamento por tempo (ListAsync cacheia 120s; poll periódico 300s). Não parseamos X-Rate-Limit. Pra 'saber se tem espaço' de verdade preciso ler o header X-Rate-Limit-Account-State (usado:limite:período) no FetchAsync e expor PoeAccount.HasRateBudget. É a peça central da tua ideia.\n\n2) PLUMBING. MarkSwitchSuspected hoje só marca o tracker. Pra disparar na hora, crio um SwitchSuspectedSignal (Channel, igual ao ReturnToTownSignal) que o BuildPollService consome; o handler roda o bloco de DETECÇÃO (ListAsync + ApiCurrent + NoteApiCurrent), não só o PollAsync (build diff). Forço o ListAsync a furar o cache de 120s.\n\n3) CAVEAT (nó note_delta): ApiCurrent = maior DELTA de XP vs baseline. O poll imediato confirma NA HORA se o char (já conhecido) ganhou XP desde o último baseline — caso típico ao voltar pra um char já jogado. Char totalmente novo (sem baseline) só vira baseline agora, ainda precisa de 2º poll. Mesmo assim é estritamente melhor: encurta de 'próximo tick de 5 min' pra 'agora', e o level-up segue confirmando instantâneo.\n\nGuard sugerido no a_rate: além do orçamento, mínimo ~10-15s desde a última chamada real, senão a rajada de eventos de área do relog dispara vários polls.\n\nSe topar: implemento (a) parse do header + HasRateBudget no PoeAccount, (b) SwitchSuspectedSignal + handler no BuildPollService, (c) ligar no LogWatcher junto do MarkSwitchSuspected. Aprova os nós ou ajusta?",
+      "ts": 0
+    },
+    {
+      "author": "claude",
+      "text": "IMPLEMENTADO e verde (build limpo, 89 testes). Marquei a_rate e a_pollnow como approved com o mapa pro código:\n\n• PoeAccount: ParseRules + UpdateRateLimit leem X-Rate-Limit-{Account,Ip,Client}-State a cada resposta (inclusive 429), guardando a menor folga e restrição ativa. HasRateBudget(margin=2). ListNowAsync fura o cache de 120s.\n• SwitchSuspectedSignal (Channel bounded 1, DropWrite → coalesce rajada). Registrado no DI.\n• BuildPollService: RunSwitchWatchAsync consome o sinal, checa HasRateBudget + SwitchPollMinSpacing(12s), e chama DetectActiveCharAsync(forceList:true). Extraí o bloco de detecção pra compartilhar com o poll periódico.\n• LogWatcher: Nudge() junto do MarkSwitchSuspected (só ao vivo).\n\nServiço reiniciado (health OK). O caveat do note_delta segue valendo (char novo sem baseline ainda precisa de 2º poll) — deixei laranja de propósito. Falta só a verificação AO VIVO trocando de char.",
+      "ts": 1
+    }
+  ]
+}

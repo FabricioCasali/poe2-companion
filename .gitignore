@@ -19,5 +19,8 @@ appsettings.Development.json
 service/token.json
 *.bak
 
+# Segredos soltos (chaves de API nunca entram no repo)
+*.key
+
 # Editor local history
 .lh/

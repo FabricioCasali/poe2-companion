@@ -1,0 +1,165 @@
+{
+  "type": "flowchart",
+  "lanes": [],
+  "title": "Como o overlay fala com o PoB (via MCP)",
+  "rev": 2,
+  "updatedBy": "user",
+  "nodes": [
+    {
+      "id": "overlay",
+      "label": "Overlay PoE2 (serviço C#)\nAssistGate → CliAssistProvider",
+      "kind": "start",
+      "status": "approved",
+      "description": "O painel do Assist chama o CliAssistProvider, que NÃO fala MCP direto: ele dispara o CLI `claude` headless por request, com o system prompt (assist-system.txt) + contexto do char.",
+      "comments": [],
+      "x": 302,
+      "y": 29
+    },
+    {
+      "id": "claude_cli",
+      "label": "CLI `claude` (headless, 1 por request)\n--mcp-config .mcp.json --allowedTools mcp__path-of-building-2",
+      "kind": "task",
+      "status": "approved",
+      "description": "Este é o AGENTE LLM. Ele lê o .mcp.json, sobe o servidor MCP como filho, e decide quando chamar as tools durante o turno. Tools pré-aprovadas com --allowedTools pra não travar em permissão (headless). Streaming volta pro overlay pelo stdout.",
+      "comments": [],
+      "x": 302,
+      "y": 156
+    },
+    {
+      "id": "mcp_server",
+      "label": "Servidor MCP: python -m pob_mcp.server\n(FastMCP, transporte STDIO)",
+      "kind": "task",
+      "status": "approved",
+      "description": "server.py registra as @mcp.tool() (import_build, calc_stats, optimize_supports, simulate_item, trade_*, ...). Vive enquanto o `claude` daquele request viver — sobe e cai por request.",
+      "comments": [],
+      "x": 192,
+      "y": 283
+    },
+    {
+      "id": "pob_engine",
+      "label": "PobEngine (ponte Python)\nsingleton lazy, lock serializa as chamadas",
+      "kind": "task",
+      "status": "approved",
+      "description": "engine.py. _get_engine() cria UM PobEngine e o mantém. call(cmd, **args) serializa tudo por um lock (o engine é um estado único). Traduz cada tool numa linha JSON pro processo do PoB.",
+      "comments": [],
+      "x": 192,
+      "y": 410
+    },
+    {
+      "id": "docker",
+      "label": "docker run --rm -i … luajit mcp_entry.lua\n(container headless do fork do PoB2)",
+      "kind": "task",
+      "status": "approved",
+      "description": "PobEngine.start() faz subprocess.Popen de `docker run` montando o fork em /workdir (ro) e rodando `luajit mcp_entry.lua`. Imagem: ghcr.io/pathofbuildingcommunity/pathofbuilding-tests. Processo PERSISTENTE (fica quente), não um run por chamada.",
+      "comments": [],
+      "x": 83,
+      "y": 537
+    },
+    {
+      "id": "lua",
+      "label": "mcp_entry.lua — handlers JSON\nboota 1x (árvore+itens), fica quente, 1 chamada por vez",
+      "kind": "end",
+      "status": "approved",
+      "description": "O PoB de verdade (motor de cálculo). Protocolo linha-a-linha: stdin recebe {id,cmd,...}, stdout devolve {ok,result}. stderr = ruído do engine (drenado numa thread; espera o sentinel MCP_ENTRY_READY no boot).",
+      "comments": [],
+      "x": 83,
+      "y": 664
+    },
+    {
+      "id": "note_direct",
+      "label": "VOCÊ ACHAVA: PoB direto por linha de comando",
+      "kind": "annotation",
+      "status": "questioned",
+      "description": "Quase. EXISTE um `luajit mcp_entry.lua` (CLI), mas: (1) roda DENTRO de um container Docker, não no host; (2) é PERSISTENTE — boota uma vez e fica quente; (3) tem 4 camadas acima dele (CLI claude → MCP stdio → ponte Python → Docker). Não é um processo novo do PoB por chamada.",
+      "comments": [],
+      "x": 83,
+      "y": 790
+    },
+    {
+      "id": "note_perreq",
+      "label": "Custo: boot caro POR REQUEST de assist",
+      "kind": "annotation",
+      "status": "questioned",
+      "description": "Como o CliAssistProvider dispara um `claude` novo por pergunta, e o MCP server é filho desse `claude`, o container Docker sobe e cai a CADA request. O boot que carrega árvore+itens acontece toda vez. O 'engine quente' (lock + singleton) só reaproveita entre VÁRIAS tool-calls do MESMO turno — não entre perguntas.",
+      "comments": [],
+      "x": 412,
+      "y": 283
+    },
+    {
+      "id": "note_tools",
+      "label": "As tools de mutação existem no .lua, mas não no server.py",
+      "kind": "annotation",
+      "status": "questioned",
+      "description": "mcp_entry.lua tem handlers set_main_skill, add_support, swap_gem, remove_gem, set_gem, equip_item — usados por dentro pelo optimize_supports, mas NÃO expostos como @mcp.tool() no server.py. Por isso a LLM 'não troca gemas': a capacidade existe uma camada abaixo, sem porta pra ela.",
+      "comments": [],
+      "x": 302,
+      "y": 537
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "overlay",
+      "target": "claude_cli",
+      "label": "spawn processo + stdout streaming",
+      "status": "proposed"
+    },
+    {
+      "id": "e2",
+      "source": "claude_cli",
+      "target": "mcp_server",
+      "label": "MCP over stdio (lança o server)",
+      "status": "proposed"
+    },
+    {
+      "id": "e3",
+      "source": "mcp_server",
+      "target": "pob_engine",
+      "label": "_get_engine().call(cmd, ...)",
+      "status": "proposed"
+    },
+    {
+      "id": "e4",
+      "source": "pob_engine",
+      "target": "docker",
+      "label": "subprocess.Popen(docker run)",
+      "status": "proposed"
+    },
+    {
+      "id": "e5",
+      "source": "docker",
+      "target": "lua",
+      "label": "stdin: {id,cmd,...} → stdout: {ok,result}  (JSON/linha)",
+      "status": "proposed"
+    },
+    {
+      "id": "e6",
+      "source": "lua",
+      "target": "docker",
+      "label": "resposta JSON",
+      "status": "proposed",
+      "routing": "bezier"
+    },
+    {
+      "id": "n1",
+      "source": "lua",
+      "target": "note_direct",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "n2",
+      "source": "claude_cli",
+      "target": "note_perreq",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "n3",
+      "source": "pob_engine",
+      "target": "note_tools",
+      "label": "",
+      "status": "proposed"
+    }
+  ]
+}

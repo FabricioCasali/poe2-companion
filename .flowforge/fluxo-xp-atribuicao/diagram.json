@@ -1,0 +1,416 @@
+{
+  "type": "mindmap",
+  "lanes": [],
+  "title": "Atribuição de char (quarentena) + Poll de XP",
+  "rev": 10,
+  "updatedBy": "claude",
+  "nodes": [
+    {
+      "id": "a_start",
+      "label": "Evento novo no Client.txt (AO VIVO)",
+      "kind": "start",
+      "status": "approved",
+      "description": "LogWatcherService.RunAsync — callback só para linhas novas (fromStart:false). O replay do boot NÃO passa por aqui.",
+      "comments": [],
+      "x": 131,
+      "y": 29
+    },
+    {
+      "id": "a_gap",
+      "label": "Vão > 45s + evento de área/instância?",
+      "kind": "decision",
+      "status": "approved",
+      "description": "Sintoma de character select / afk (o log não tem sinal de logout). Só no caminho AO VIVO.",
+      "comments": [],
+      "x": 131,
+      "y": 184
+    },
+    {
+      "id": "a_mark",
+      "label": "state.MarkSwitchSuspected()\ntracker.Confirmed = false",
+      "kind": "task",
+      "status": "approved",
+      "description": "Liga a quarentena. Marcar por engano é grátis: o buffer drena pro MESMO char ao reconfirmar.",
+      "comments": [],
+      "x": 189,
+      "y": 339
+    },
+    {
+      "id": "a_feed",
+      "label": "state.Feed(ev) → tracker.Feed(ev)",
+      "kind": "task",
+      "status": "approved",
+      "description": "level_up / morte de char conhecido AQUI reconfirmam (Confirmed=true) e atualizam o Current.",
+      "comments": [],
+      "x": 130,
+      "y": 494
+    },
+    {
+      "id": "a_conf",
+      "label": "tracker.Confirmed?",
+      "kind": "decision",
+      "status": "approved",
+      "description": "Nasce true (opt-in). Só fica false após MarkSwitchSuspected, até um sinal de identidade reconfirmar.",
+      "comments": [],
+      "x": 189,
+      "y": 1114
+    },
+    {
+      "id": "a_drain",
+      "label": "DrainPending (FIFO)\n+ Apply(ev)",
+      "kind": "task",
+      "status": "approved",
+      "description": "Confirmado: drena a quarentena em ordem (com o char confirmado) ANTES do evento corrente.",
+      "comments": [],
+      "x": 83,
+      "y": 1424
+    },
+    {
+      "id": "a_apply",
+      "label": "Apply: LoreGate + Chronicle + stats.RecordActivity + Scars",
+      "kind": "task",
+      "status": "approved",
+      "description": "Atribui tudo ao tracker.Current. RecordActivity = TEMPO DE JOGO (não é XP).",
+      "comments": [],
+      "x": 83,
+      "y": 1579
+    },
+    {
+      "id": "a_end",
+      "label": "Marco atribuído ao char certo + notify observers",
+      "kind": "end",
+      "status": "approved",
+      "description": "",
+      "comments": [],
+      "x": 193,
+      "y": 1706
+    },
+    {
+      "id": "a_buf",
+      "label": "Bufferiza em _pending (quarentena)",
+      "kind": "task",
+      "status": "approved",
+      "description": "Nada escrito na crônica do char anterior durante a janela incerta.",
+      "comments": [],
+      "x": 805,
+      "y": 1269
+    },
+    {
+      "id": "a_cap",
+      "label": "_pending > 200  OU  mais antigo > 3 min?",
+      "kind": "decision",
+      "status": "approved",
+      "description": "Salvaguarda contra buffer infinito (char maxado que não sobe XP nem level).",
+      "comments": [],
+      "x": 805,
+      "y": 1424
+    },
+    {
+      "id": "a_safe",
+      "label": "Salvaguarda: drena p/ Current (melhor palpite) + log",
+      "kind": "task",
+      "status": "approved",
+      "description": "Não perde eventos nem trava a crônica; loga warning.",
+      "comments": [],
+      "x": 637,
+      "y": 1579
+    },
+    {
+      "id": "a_wait",
+      "label": "Aguarda reconfirmar (level-up / morte / XP)",
+      "kind": "end",
+      "status": "approved",
+      "description": "",
+      "comments": [],
+      "x": 974,
+      "y": 1579
+    },
+    {
+      "id": "b_start",
+      "label": "BuildPollService — timer a cada 5 min",
+      "kind": "start",
+      "status": "approved",
+      "description": "RunPeriodicAsync. CAMINHO DE XP — NÃO foi alterado pela mudança de atribuição.",
+      "comments": [],
+      "x": 365,
+      "y": 389
+    },
+    {
+      "id": "b_list",
+      "label": "account.ListAsync() (API GGG)",
+      "kind": "task",
+      "status": "approved",
+      "description": "A API não marca o char atual: infere pelo maior delta de XP entre 2 fetches.",
+      "comments": [],
+      "x": 402,
+      "y": 523
+    },
+    {
+      "id": "b_sample",
+      "label": "RecordXpSample(cada char) → StatsStore.RecordXp",
+      "kind": "task",
+      "status": "approved",
+      "description": "PERSISTIDO em disco (carrega no boot). Só grava quando XP/nível mudam. Restart NÃO apaga histórico.",
+      "comments": [],
+      "x": 409,
+      "y": 649
+    },
+    {
+      "id": "b_apicur",
+      "label": "ApiCurrent != null?  (houve delta de XP?)",
+      "kind": "decision",
+      "status": "approved",
+      "description": "Precisa de 2 amostras COM ganho entre elas. Logo após o restart não há delta → fica null.",
+      "comments": [],
+      "x": 629,
+      "y": 804
+    },
+    {
+      "id": "b_note",
+      "label": "state.NoteApiCurrent → confirma char + DrainPending",
+      "kind": "task",
+      "status": "approved",
+      "description": "Ponte com o fluxo de atribuição: o XP também reconfirma o char e drena a quarentena.",
+      "comments": [],
+      "x": 420,
+      "y": 959
+    },
+    {
+      "id": "b_sum",
+      "label": "StatsStore.Summary → XP/hora (precisa de ≥ 2 amostras)",
+      "kind": "end",
+      "status": "approved",
+      "description": "",
+      "comments": [],
+      "x": 644,
+      "y": 1114
+    },
+    {
+      "id": "note_xp",
+      "label": "POR QUE O XP PARECE PARADO APÓS O RESTART",
+      "kind": "annotation",
+      "status": "questioned",
+      "description": "1) O 1º poll só acontece até 5 min depois de subir o serviço.\n2) XP/hora precisa de ≥2 amostras da mesma corrida → ~10 min.\n3) As amostras são persistidas: o histórico não se perde.\n4) O caminho de XP NÃO foi tocado pela mudança de atribuição.\n→ Provável transiente do restart, não regressão. Confirmar: esperar 1-2 polls (ou baixar BuildPollMinutes).",
+      "comments": [],
+      "x": 586,
+      "y": 1269
+    },
+    {
+      "id": "a_rate",
+      "label": "Tem espaço no rate?\n(X-Rate-Limit-Account-State)",
+      "kind": "decision",
+      "status": "approved",
+      "description": "IDEIA DO FABRICIO: ao suspeitar de troca, se ainda há orçamento de rate na API de char, já chama — não espera o tick de 5 min. Hoje NÃO lemos os headers X-Rate-Limit; precisa passar a parsear o Account-State (usado:limite:período) no FetchAsync e expor PoeAccount.HasRateBudget. Guard extra: mínimo ~10-15s desde a última chamada real p/ não disparar em rajada de eventos de área.",
+      "comments": [ { "author": "claude", "text": "IMPLEMENTADO. PoeAccount: ParseRules + UpdateRateLimit lê X-Rate-Limit-{Account,Ip,Client}-State a cada resposta (inclusive 429); HasRateBudget(margin=2) exige folga e nenhuma restrição ativa. O guard de 12s virou SwitchPollMinSpacing no BuildPollService.", "ts": 0, "kind": "note" } ],
+      "x": 813,
+      "y": 494
+    },
+    {
+      "id": "a_pollnow",
+      "label": "Poll IMEDIATO: ListAsync forçado\n→ RecordXpSample + NoteApiCurrent",
+      "kind": "task",
+      "status": "approved",
+      "description": "Bypassa o cache de 120s do ListAsync (força fetch). Reusa o MESMO bloco de detecção do poll periódico (ApiCurrent → NoteApiCurrent → confirma + drena). Plumbing: novo SwitchSuspectedSignal (Channel), consumido pelo BuildPollService; o handler roda ListAsync+detecção, não só PollAsync (build diff).",
+      "comments": [ { "author": "claude", "text": "IMPLEMENTADO. PoeAccount.ListNowAsync (fura o cache de 120s). BuildPollService.RunSwitchWatchAsync consome o SwitchSuspectedSignal, checa HasRateBudget + SwitchPollMinSpacing(12s), e chama DetectActiveCharAsync(forceList:true) — bloco de detecção extraído, compartilhado com o poll periódico. LogWatcher dá o Nudge() junto do MarkSwitchSuspected.", "ts": 0, "kind": "note" } ],
+      "x": 629,
+      "y": 649
+    },
+    {
+      "id": "note_delta",
+      "label": "CAVEAT: só confirma se houver DELTA de XP",
+      "kind": "annotation",
+      "status": "questioned",
+      "description": "ApiCurrent = maior delta de XP vs baseline anterior. O poll imediato confirma NA HORA se o char (já conhecido) ganhou XP desde o último baseline — caso típico ao voltar pra um char. Char NOVO (sem baseline) só vira baseline agora → ainda precisa de um 2º poll. Mesmo assim é estritamente melhor: encurta de 'próximo tick de 5 min' p/ 'agora', e o level-up continua confirmando instantâneo.",
+      "comments": [],
+      "x": 306,
+      "y": 804
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "a_start",
+      "target": "a_gap",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "e2",
+      "source": "a_gap",
+      "target": "a_mark",
+      "label": "sim (troca suspeita)",
+      "status": "proposed"
+    },
+    {
+      "id": "e3",
+      "source": "a_gap",
+      "target": "a_feed",
+      "label": "não (normal)",
+      "status": "proposed"
+    },
+    {
+      "id": "e4",
+      "source": "a_mark",
+      "target": "a_feed",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "e5",
+      "source": "a_feed",
+      "target": "a_conf",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "e6",
+      "source": "a_conf",
+      "target": "a_drain",
+      "label": "confirmado",
+      "status": "proposed"
+    },
+    {
+      "id": "e7",
+      "source": "a_conf",
+      "target": "a_buf",
+      "label": "não confirmado",
+      "status": "proposed"
+    },
+    {
+      "id": "e8",
+      "source": "a_drain",
+      "target": "a_apply",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "e9",
+      "source": "a_apply",
+      "target": "a_end",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "e10",
+      "source": "a_buf",
+      "target": "a_cap",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "e11",
+      "source": "a_cap",
+      "target": "a_safe",
+      "label": "sim",
+      "status": "proposed"
+    },
+    {
+      "id": "e12",
+      "source": "a_cap",
+      "target": "a_wait",
+      "label": "não",
+      "status": "proposed"
+    },
+    {
+      "id": "e13",
+      "source": "a_safe",
+      "target": "a_end",
+      "label": "aplica ao Current",
+      "status": "proposed"
+    },
+    {
+      "id": "f1",
+      "source": "b_start",
+      "target": "b_list",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "f2",
+      "source": "b_list",
+      "target": "b_sample",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "f3",
+      "source": "b_sample",
+      "target": "b_apicur",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "f4",
+      "source": "b_apicur",
+      "target": "b_note",
+      "label": "sim (delta XP)",
+      "status": "proposed"
+    },
+    {
+      "id": "f5",
+      "source": "b_apicur",
+      "target": "b_sum",
+      "label": "não",
+      "status": "proposed"
+    },
+    {
+      "id": "f6",
+      "source": "b_note",
+      "target": "b_sum",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "f7",
+      "source": "b_sum",
+      "target": "note_xp",
+      "label": "",
+      "status": "proposed"
+    },
+    {
+      "id": "x1",
+      "source": "b_note",
+      "target": "a_conf",
+      "label": "XP reconfirma → drena quarentena",
+      "status": "proposed",
+      "routing": "bezier"
+    },
+    {
+      "id": "g1",
+      "source": "a_mark",
+      "target": "a_rate",
+      "label": "nudge: SwitchSuspectedSignal",
+      "status": "proposed"
+    },
+    {
+      "id": "g2",
+      "source": "a_rate",
+      "target": "a_pollnow",
+      "label": "sim (tem orçamento)",
+      "status": "proposed"
+    },
+    {
+      "id": "g3",
+      "source": "a_rate",
+      "target": "a_wait",
+      "label": "não (espera o periódico)",
+      "status": "proposed",
+      "routing": "bezier"
+    },
+    {
+      "id": "g4",
+      "source": "a_pollnow",
+      "target": "b_apicur",
+      "label": "reusa ApiCurrent → confirma+drena",
+      "status": "proposed",
+      "routing": "bezier"
+    },
+    {
+      "id": "g5",
+      "source": "a_pollnow",
+      "target": "note_delta",
+      "label": "",
+      "status": "proposed"
+    }
+  ]
+}
