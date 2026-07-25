@@ -17,14 +17,15 @@ namespace PoeCompanion.Service.Api;
 ///   {"type":"assist","question":"...","code":"...","character":"...","model":"..."}
 ///                                                       → coaching (code/character/model optional)
 ///   {"type":"assist-status"}                            → preflight (ready + detected/known characters)
-///   {"type":"set-character","character":"..."}          → manually pin the current char ("" = auto)
 ///   {"type":"story-history","character":"..."}          → the saved saga so far (character optional)
 ///   {"type":"story-onboard","character":"...","tone":"...","background":"..."}
 ///                                                       → set a new character's tone + origin
 ///
 /// Server → client:
 ///   {"type":"state","frontier":"...","characters":[...]}
-///   {"type":"start","frontier":"..."}  then N× {"type":"chunk","text":"..."}  then {"type":"done"}
+///   {"type":"start","frontier":"...","turnId":"..."}  then N× {"type":"chunk","text":"..."}  then {"type":"done"}
+///   {"type":"assist-blocks","turnId":"...","envelope":{"mode":"...","blocks":[...]}}
+///                                                       → structured render for that assist turn (markdown fallback if absent)
 ///   {"type":"status","text":"..."}                      → live tool activity (assist)
 ///   {"type":"assist-status","ready":bool,"mcp":bool,"login":bool,"character":{...}|null}
 ///   {"type":"error","message":"..."}
@@ -32,6 +33,19 @@ namespace PoeCompanion.Service.Api;
 ///   {"type":"story-new-character","character":"...","cls":"..."}  → prompt the player for a tone
 ///   {"type":"story-history","character":"...","entries":[{ts,location,text}]}
 ///   {"type":"story-start","character":"..."} then N× {"type":"story-chunk","text":"..."} then {"type":"story-done"}
+///   Map OCR (server-pushed on Tab): {"type":"map-ocr","text":"...","lines":[...],"ts":<ms>}
+///   {"type":"timeline"}  → cronologia completa
+///     reply: {"type":"timeline","entries":[{kind,ts,text,location,uncertain}]}  (uncertain = drenado
+///     pela salvaguarda da quarentena como palpite, ver BUG-0003)
+///   {"type":"tag-synergy","character":"..."}  → tag profile + gems/supports of related tags you don't use
+///     reply: {"type":"tag-synergy","character":"...","profile":[{tag,count}],
+///             "supports":[{name,type,tags,matched,score}],"skills":[...]}
+///     ALSO pushes {"type":"tag-catalog",...} (below) so the Tags window gets both at once.
+///   {"type":"gem-desc","gem":"<id|nome>","lang":"pt-BR"}  → tooltip da gema (descrição) por idioma, do poe2db (cache)
+///     reply: {"type":"gem-desc","gem":"...","lang":"...","text":"..."|null}
+///   {"type":"tag-catalog","character":"..."}  → full gem catalog + tag co-occurrence + archetypes
+///     reply: {"type":"tag-catalog","character":"...","gems":[{id,name,kind,type,tags,used}],
+///             "cooccurrence":{Tag:{count,co:{X:n}}},"archetypes":[{tags,gemIds}],"glossary":{Tag:"..."}}
 /// </summary>
 public static class CompanionSocket
 {
@@ -43,6 +57,8 @@ public static class CompanionSocket
         PoeAccount account, TradeService trade, StoryBeats storyBeats, WorldLore worldLore,
         QuestStatus questStatus, BuildSnapshotStore builds, WorldAreas worldAreas,
         PoeCompanion.Service.Usage.UsageStore usage, PassiveTree passiveTree,
+        PoeCompanion.Service.Gems.GemCatalog gemCatalog, PoeCompanion.Service.Gems.TagCatalog tagCatalog,
+        PoeCompanion.Service.Gems.GemDescriptions gemDescriptions,
         CompanionOptions options, ILogger logger, CancellationToken ct)
     {
         // One gate serializes EVERY write to this socket — both request/response replies and the
@@ -92,7 +108,7 @@ public static class CompanionSocket
                     }
                     case "timeline":
                     {
-                        var entries = state.Timeline().Select(e => new { kind = e.Kind, ts = e.Ts, text = e.Text, location = e.Location });
+                        var entries = state.Timeline().Select(e => new { kind = e.Kind, ts = e.Ts, text = e.Text, location = e.Location, uncertain = e.Uncertain });
                         await SendAsync(socket, new { type = "timeline", entries }, sendGate, ct).ConfigureAwait(false);
                         break;
                     }
@@ -110,6 +126,8 @@ public static class CompanionSocket
                         var items = state.ScarsFor(character).Select(s => new
                         {
                             id = s.Id, title = s.Title, cause = s.Cause, bornAt = s.BornAt, ts = s.Ts, avenged = s.Avenged,
+                            // Item 3a: fala LIMPA da cicatriz (sem diretriz de narração) → card do front.
+                            desc = PoeCompanion.Service.Scars.ScarCatalog.CardLine(s),
                         });
                         await SendAsync(socket, new { type = "scars", items }, sendGate, ct).ConfigureAwait(false);
                         break;
@@ -247,6 +265,72 @@ public static class CompanionSocket
                         await SendAsync(socket, new { type = "skills", character = ch, gems = items }, sendGate, ct).ConfigureAwait(false);
                         break;
                     }
+                    case "tag-synergy":
+                    {
+                        // Sinergia por tags: perfil do char + gemas/suportes afins do catálogo que ele não usa.
+                        var character = doc.RootElement.TryGetProperty("character", out var kc) ? kc.GetString() : null;
+                        var ch = !string.IsNullOrWhiteSpace(character) ? character : state.CurrentCharacter()?.Name;
+                        var gems = string.IsNullOrWhiteSpace(ch)
+                            ? Array.Empty<PoeCompanion.Service.Account.BuildGem>()
+                            : await account.GetSkillsAsync(ch!, ct).ConfigureAwait(false);
+                        var syn = PoeCompanion.Service.Gems.TagSynergy.Compute(gems, gemCatalog);
+                        await SendAsync(socket, new
+                        {
+                            type = "tag-synergy",
+                            character = ch,
+                            profile = syn.Profile,
+                            supports = syn.Supports,
+                            skills = syn.Skills,
+                        }, sendGate, ct).ConfigureAwait(false);
+                        // Junto do synergy vai o catálogo completo (Tags Explorer): estático + used por char.
+                        var usedNames = PoeCompanion.Service.Gems.TagSynergy.UsedNames(gems);
+                        var cat = tagCatalog.Build(usedNames);
+                        await SendAsync(socket, new
+                        {
+                            type = "tag-catalog",
+                            character = ch,
+                            gems = cat.Gems,
+                            cooccurrence = cat.Cooccurrence,
+                            archetypes = cat.Archetypes,
+                            glossary = cat.Glossary,
+                        }, sendGate, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    case "tag-catalog":
+                    {
+                        // Requisição avulsa do catálogo (o front pode pedir sem o synergy).
+                        var character = doc.RootElement.TryGetProperty("character", out var kc) ? kc.GetString() : null;
+                        var ch = !string.IsNullOrWhiteSpace(character) ? character : state.CurrentCharacter()?.Name;
+                        var gems = string.IsNullOrWhiteSpace(ch)
+                            ? Array.Empty<PoeCompanion.Service.Account.BuildGem>()
+                            : await account.GetSkillsAsync(ch!, ct).ConfigureAwait(false);
+                        var cat = tagCatalog.Build(PoeCompanion.Service.Gems.TagSynergy.UsedNames(gems));
+                        await SendAsync(socket, new
+                        {
+                            type = "tag-catalog",
+                            character = ch,
+                            gems = cat.Gems,
+                            cooccurrence = cat.Cooccurrence,
+                            archetypes = cat.Archetypes,
+                            glossary = cat.Glossary,
+                        }, sendGate, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    case "gem-desc":
+                    {
+                        // Tooltip de gema (descrição) por idioma — sob demanda do poe2db, cacheada.
+                        var gem = doc.RootElement.TryGetProperty("gem", out var gm) ? gm.GetString() : null;
+                        var lang = doc.RootElement.TryGetProperty("lang", out var lg) ? lg.GetString() : null;
+                        if (string.IsNullOrWhiteSpace(lang)) lang = options.GameLanguage;
+                        var tip = string.IsNullOrWhiteSpace(gem) ? null
+                            : await gemDescriptions.GetAsync(gem!, lang ?? "", ct).ConfigureAwait(false);
+                        await SendAsync(socket, new
+                        {
+                            type = "gem-desc", gem, lang,
+                            name = tip?.Name, kind = tip?.Kind, gemType = tip?.Type, tags = tip?.Tags, text = tip?.Text,
+                        }, sendGate, ct).ConfigureAwait(false);
+                        break;
+                    }
                     case "saga-recap":
                     {
                         // "Previously, on…": resumo durável da saga — SÓ do personagem atual (a timeline é
@@ -315,10 +399,6 @@ public static class CompanionSocket
                         }, sendGate, ct).ConfigureAwait(false);
                         break;
                     }
-                    case "set-character":
-                        // Sem pin manual: o char atual é sempre o detectado (logado). Ignorado; mantido
-                        // por compatibilidade com clientes antigos.
-                        break;
                     case "assist-forget":
                     {
                         // Reset leve: esquece a sessão salva do char; a próxima pergunta começa uma
@@ -408,6 +488,30 @@ public static class CompanionSocket
     private static readonly System.Text.RegularExpressions.Regex FilterFenceRe =
         new(@"```(?:filter)?\s*\r?\n(.*?)```",
             System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex JsonFenceRe = new(
+        @"```json\s*(\{.*?\})\s*```",
+        System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.Compiled);
+    /// <summary>Último bloco ```json da resposta que é um envelope válido ({mode:string, blocks:array}).</summary>
+    private static string? ExtractAssistEnvelope(string answer)
+    {
+        string? best = null;
+        foreach (System.Text.RegularExpressions.Match m in JsonFenceRe.Matches(answer))
+        {
+            var body = m.Groups[1].Value.Trim();
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                var root = doc.RootElement;
+                if (root.ValueKind == JsonValueKind.Object
+                    && root.TryGetProperty("mode", out var mode) && mode.ValueKind == JsonValueKind.String
+                    && root.TryGetProperty("blocks", out var blocks) && blocks.ValueKind == JsonValueKind.Array)
+                    best = body; // fica com o último envelope válido
+            }
+            catch (JsonException) { /* fence que não é JSON válido — ignora */ }
+        }
+        return best;
+    }
+
     private static string? ExtractLootFilter(string answer)
     {
         string? best = null;
@@ -462,7 +566,7 @@ public static class CompanionSocket
         string? characterOverride, bool reset, string model, string source, CompanionOptions options,
         SemaphoreSlim sendGate, ILogger logger, CancellationToken ct)
     {
-        // Effective character: the dropdown override wins; else the log-detected one.
+        // Effective character: the request's explicit character wins; else the log-detected one.
         var detected = state.CurrentCharacter();
         var name = !string.IsNullOrWhiteSpace(characterOverride) ? characterOverride : detected?.Name;
         var cls = name == detected?.Name ? detected?.Class : null;
@@ -477,7 +581,9 @@ public static class CompanionSocket
         var resumeId = (!reset && charKey.Length > 0) ? sessions.Get(charKey) : null;
 
         var prompt = gate.BuildPrompt(name, cls, code, question, location, scarBias, passiveSummary);
-        await SendAsync(socket, new { type = "start", frontier = prompt.BuildLabel }, sendGate, ct).ConfigureAwait(false);
+        // Id do turno: correlaciona o markdown (start/chunk/done) com o envelope estruturado (assist-blocks).
+        var turnId = Guid.NewGuid().ToString("N");
+        await SendAsync(socket, new { type = "start", frontier = prompt.BuildLabel, turnId }, sendGate, ct).ConfigureAwait(false);
 
         // Streams one attempt to the socket; returns whether any prose reached the client (so a
         // failed resume can safely be retried fresh only when nothing was shown yet).
@@ -532,6 +638,21 @@ public static class CompanionSocket
                 logger.LogInformation("[diag] loot filter {Res}: {Path}", fok ? "salvo" : "falhou", fok ? fpath : ferr);
                 await SendAsync(socket, new { type = "filter-saved", ok = fok, path = fpath, name = options.LootFilterName, error = ferr }, sendGate, ct).ConfigureAwait(false);
             }
+
+            // Contrato de blocos: se a resposta terminou com um envelope ```json válido, empurra o
+            // assist-blocks (o front troca o markdown daquele turno pela renderização rica). Sem
+            // envelope, o turno segue legível no markdown — degradação graciosa.
+            var envelope = ExtractAssistEnvelope(answer.ToString());
+            if (envelope is not null)
+            {
+                try
+                {
+                    using var edoc = JsonDocument.Parse(envelope);
+                    await SendAsync(socket, new { type = "assist-blocks", turnId, envelope = edoc.RootElement },
+                        sendGate, ct).ConfigureAwait(false);
+                }
+                catch { /* envelope malformado → fica só o markdown */ }
+            }
             await SendAsync(socket, new { type = "done" }, sendGate, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { throw; }
@@ -580,7 +701,7 @@ public static class CompanionSocket
         foreach (var a in await account.ListAsync(ct).ConfigureAwait(false))
             if (seen.Add(a.Name)) known.Add(new { name = a.Name, cls = a.Class, level = a.Level });
         // Alimenta a detecção com o char que a API marca como atual (autoritativo, sem depender de log).
-        if (account.ApiCurrent is { } ac) state.NoteApiCurrent(ac.Name, ac.Class);
+        if (account.ApiCurrent is { } ac) state.NoteApiCurrent(ac.Name, ac.Class, account.ApiCurrentAt);
         foreach (var l in state.KnownCharacters())
             if (seen.Add(l.Name)) known.Add(new { name = l.Name, cls = l.Class, level = 0 });
         return known.ToArray();

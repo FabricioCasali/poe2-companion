@@ -163,4 +163,31 @@ public class NarrationLoreTests : IDisposable
         Assert.Contains("arconte Vaal", notes[0]);
         Assert.Contains("relâmpagos", notes[0]);
     }
+
+    [Fact]
+    public void BossLore_MatchesLocalizedAlias_AndNormalizesToCanonical()
+    {
+        var path = Path.Combine(_dir, "bosses-alias.json");
+        File.WriteAllText(path, """
+        { "Count Geonor": { "papel": "o conde amaldiçoado", "ameaca": "gelo e traição", "aliases": ["Conde Geonor"] } }
+        """);
+        var boss = new BossLore(path);
+        // O nome traduzido no log casa a lore chaveada em inglês…
+        Assert.Contains("conde amaldiçoado", boss.Note("Conde Geonor")!);
+        // …e o alias (mesmo com título após a vírgula) normaliza para o nome canônico inglês.
+        Assert.Equal("Count Geonor", boss.MatchName("Conde Geonor, o Traidor"));
+    }
+
+    [Fact]
+    public void NpcLore_MatchesLocalizedAlias()
+    {
+        var path = Path.Combine(_dir, "npcs-alias.json");
+        File.WriteAllText(path, """
+        { "The Hooded One": { "gender": "indefinido", "role": "um guia encapuzado", "aliases": ["O Encapuzado"] } }
+        """);
+        var npc = new NpcLore(path);
+        var fact = npc.Fact("O Encapuzado");
+        Assert.NotNull(fact);
+        Assert.Contains("guia encapuzado", fact!);
+    }
 }

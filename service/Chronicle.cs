@@ -10,9 +10,12 @@ namespace PoeCompanion.Service;
 /// <param name="Location">Where the player was at that moment (frontier-style label).</param>
 /// <param name="AreaKind">On area transitions only: town | hideout | campaign | map | league | other.
 /// The Story engine reads it as a segment control signal (town-group vs field-group).</param>
+/// <param name="Uncertain">Atribuição incerta: a entrada foi drenada pela SALVAGUARDA do buffer de
+/// quarentena (estouro de cap/tempo sem reconfirmar o char), então o "quem" é só o melhor palpite. A
+/// narração pula esses eventos e a Cronologia pode marcá-los. Aditivo — ausente no JSON antigo = false.</param>
 public sealed record ChronicleEntry(
     string Kind, DateTime Ts, string Text, string Location, string? AreaKind = null, string? AreaCode = null,
-    string? Character = null);
+    string? Character = null, bool Uncertain = false);
 
 /// <summary>Compact live context for the "Agora" strip.</summary>
 public sealed record ContextSnapshot(
@@ -39,6 +42,7 @@ public sealed class Chronicle
     private string? _lastAreaKind;
     private string? _lastAreaCode;
     private string? _curChar; // personagem atual no momento do Feed (atribui cada entrada a um char)
+    private bool _uncertain;  // atribuição incerta no Feed atual (drenagem pela salvaguarda) → carimba na entrada
     private bool _seenEndgame;
     private DateTime _latestTs = DateTime.MinValue;
 
@@ -61,9 +65,10 @@ public sealed class Chronicle
     /// arrival, level milestone, death, or a fresh NPC beat), or null when the event adds nothing
     /// new. The Story narration engine watches this return value to narrate only real milestones.
     /// </summary>
-    public ChronicleEntry? Feed(LogEvent ev, string? character = null)
+    public ChronicleEntry? Feed(LogEvent ev, string? character = null, bool uncertain = false)
     {
         _curChar = character;
+        _uncertain = uncertain;
         if (ev.Ts > _latestTs) _latestTs = ev.Ts;
 
         switch (ev.Kind)
@@ -129,15 +134,15 @@ public sealed class Chronicle
     }
 
     /// <summary>Record a build-change milestone (from the GGG API poll) into the timeline.</summary>
-    public ChronicleEntry AddBuild(DateTime ts, string text, string? character) { _curChar = character; return Add("build", ts, text); }
+    public ChronicleEntry AddBuild(DateTime ts, string text, string? character) { _curChar = character; _uncertain = false; return Add("build", ts, text); }
 
     /// <summary>Record a FEAT milestone (boss/quest defeated, ascension — from the GGG API) — its own
     /// beat that triggers a passage and shows on the Cronologia.</summary>
-    public ChronicleEntry AddFeat(DateTime ts, string text, string? character) { _curChar = character; return Add("feat", ts, text); }
+    public ChronicleEntry AddFeat(DateTime ts, string text, string? character) { _curChar = character; _uncertain = false; return Add("feat", ts, text); }
 
     private ChronicleEntry Add(string kind, DateTime ts, string text, string? areaKind = null, string? areaCode = null)
     {
-        var entry = new ChronicleEntry(kind, ts, text, _location, areaKind, areaCode, _curChar);
+        var entry = new ChronicleEntry(kind, ts, text, _location, areaKind, areaCode, _curChar, _uncertain);
         _entries.Add(entry);
         return entry;
     }

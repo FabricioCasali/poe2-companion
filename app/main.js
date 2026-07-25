@@ -15,11 +15,13 @@ let tray = null;
 function loadConfig() {
   const defaults = {
     clientTxtPath: '',
+    gameLanguage: '', // idioma do jogo (BCP-47: "pt-BR", "en", …). Vazio → pt-BR. EN é sempre fallback.
     model: 'sonnet',
     hotkey: 'CommandOrControl+Shift+Space',
     evalHotkey: 'CommandOrControl+D', // avaliar item copiado (Ctrl-C): upgrade + preço
     sellHotkey: 'Alt+C',              // avaliar item: VALE VENDER? (só preço)
     upgradeHotkey: 'Alt+V',           // avaliar item: É UPGRADE pra mim? (só comparação)
+    bugHotkey: 'CommandOrControl+Shift+B', // captura de bug: abre o campo de anotação no overlay
     serviceUrl: 'http://127.0.0.1:8848',
     spawnService: true,
   };
@@ -35,8 +37,18 @@ function loadConfig() {
 // If the binary isn't built yet, we skip and just connect to a running instance.
 function startService() {
   if (!CONFIG.spawnService) return;
-  const binDir = path.join(__dirname, '..', 'service', 'bin', 'Debug', 'net10.0');
-  const dll = path.join(binDir, 'PoeCompanion.Service.dll');
+  // Resolve the build output dir under bin/Debug — the folder name carries the TFM
+  // (e.g. net10.0-windows10.0.19041.0), so pick whichever one holds the built DLL.
+  const debugRoot = path.join(__dirname, '..', 'service', 'bin', 'Debug');
+  const DLL_NAME = 'PoeCompanion.Service.dll';
+  let binDir = path.join(debugRoot, 'net10.0');
+  if (!fs.existsSync(path.join(binDir, DLL_NAME)) && fs.existsSync(debugRoot)) {
+    const hit = fs.readdirSync(debugRoot)
+      .map((d) => path.join(debugRoot, d))
+      .find((d) => fs.existsSync(path.join(d, DLL_NAME)));
+    if (hit) binDir = hit;
+  }
+  const dll = path.join(binDir, DLL_NAME);
   if (!fs.existsSync(dll)) {
     console.warn(`[companion] serviço não compilado (${dll}). ` +
       `Rode "dotnet build" em service/, ou suba o serviço à parte.`);
@@ -47,6 +59,7 @@ function startService() {
     env: {
       ...process.env,
       Companion__ClientTxtPath: CONFIG.clientTxtPath || '',
+      Companion__GameLanguage: CONFIG.gameLanguage || '',
       Companion__Model: CONFIG.model || 'sonnet',
     },
     // windowsHide + piped stdio: no separate dotnet console window pops up.
@@ -60,10 +73,13 @@ function startService() {
   service.on('exit', (code) => console.log('[companion] serviço encerrou com código', code));
 }
 
-// Keep the overlay always-on-top ONLY while Path of Exile (or the overlay itself) is the
-// foreground app — so it doesn't float over other apps (browser, calls) when you alt-tab.
-// A single long-lived PowerShell loop reports the foreground process name every ~600ms.
-let lastKeepTop = null;
+// The overlay is anchored to the game's z-order: it becomes an OWNED window of the Path of Exile
+// window (SetWindowLongPtr GWLP_HWNDPARENT), so Windows keeps it just above the game, behind any
+// app that covers the game, and auto-hides it when the game is minimized — never floating over
+// another app. A single long-lived PowerShell loop reports, every ~600ms: the foreground process
+// (for the item-eval binds), the game window rect (to fit the overlay) and the game HWND (to own).
+let lastForeground = null;
+let lastShow = null;       // último estado de visibilidade do overlay (heurística de "não cobrir outro app")
 let lastRectKey = null;
 function startForegroundWatch() {
   // One long-lived PowerShell loop reports, every ~600ms: the foreground process name (for the
@@ -76,7 +92,10 @@ function startForegroundWatch() {
     '  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();',
     '  [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h, out int pid);',
     '  [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static extern bool GetWindowRect(IntPtr h, out RECT r);',
+    '  [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static extern bool GetClientRect(IntPtr h, out RECT r);',
+    '  [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static extern bool ClientToScreen(IntPtr h, ref POINT p);',
     '  public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }',
+    '  public struct POINT { public int X; public int Y; }',
     '}',
     '"@',
     'while ($true) {',
@@ -86,10 +105,18 @@ function startForegroundWatch() {
     '  $poe = Get-Process | Where-Object { $_.ProcessName -match "PathOfExile" -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1',
     '  $rect = ""',
     '  if ($poe) {',
-    '    $r = New-Object FGWin+RECT',
-    '    if ([FGWin]::GetWindowRect($poe.MainWindowHandle, [ref]$r)) { $rect = ("{0},{1},{2},{3}" -f $r.Left, $r.Top, $r.Right, $r.Bottom) }',
+    '    $hg = $poe.MainWindowHandle',
+    '    $c = New-Object FGWin+RECT',
+    // Área-CLIENTE (não a janela): em modo windowed, exclui a barra de título/bordas do Windows, então
+    // o overlay encaixa exatamente sobre o render do jogo (em borderless, cliente == janela).
+    '    if ([FGWin]::GetClientRect($hg, [ref]$c)) {',
+    '      $o = New-Object FGWin+POINT; $o.X = 0; $o.Y = 0',
+    '      [void][FGWin]::ClientToScreen($hg, [ref]$o)',
+    '      $rect = ("{0},{1},{2},{3}" -f $o.X, $o.Y, ($o.X + ($c.Right - $c.Left)), ($o.Y + ($c.Bottom - $c.Top)))',
+    '    }',
     '  }',
-    '  "$fg|$rect"',
+    '  $hwnd = if ($poe) { "$($poe.MainWindowHandle)" } else { "" }',
+    '  "$fg|$rect|$hwnd|$($h)"',
     '  [Console]::Out.Flush()',
     '  Start-Sleep -Milliseconds 600',
     '}',
@@ -113,30 +140,102 @@ function startForegroundWatch() {
 }
 
 function handleWatchLine(line) {
-  const bar = line.indexOf('|');
-  const proc = bar >= 0 ? line.slice(0, bar) : line;
-  const rect = bar >= 0 ? line.slice(bar + 1) : '';
-  applyForeground(proc.trim());
-  if (rect) {
-    const n = rect.split(',').map(Number);
-    if (n.length === 4 && n.every(Number.isFinite)) applyGameRect(n[0], n[1], n[2], n[3]);
+  const parts = line.split('|');
+  const proc = (parts[0] || '').trim();
+  const rect = (parts[1] || '').trim();
+  const gameHwnd = (parts[2] || '').trim();
+  const fgHwnd = (parts[3] || '').trim();
+  const gamePresent = gameHwnd !== '' && gameHwnd !== '0';
+
+  // O jogo dita o MODO da janela: aberto → overlay; fechado → janela desktop normal.
+  setMode(gamePresent ? 'overlay' : 'desktop');
+  if (!gamePresent || currentMode !== 'overlay') return;
+
+  const n = rect ? rect.split(',').map(Number) : [];
+  const rectOk = n.length === 4 && n.every(Number.isFinite);
+  const minimized = rectOk && (n[0] <= -30000 || n[1] <= -30000); // rect fora da tela = jogo minimizado
+
+  applyForeground(proc);                                      // binds de item (com o jogo/overlay em foco)
+  applyOverlayVisibility(proc, minimized, fgHwnd, gameHwnd);  // esconde só quando OUTRO app real está na frente
+  if (rectOk && !minimized) applyGameRect(n[0], n[1], n[2], n[3]);
+}
+
+// Binds globais de avaliação de item: registradas só quando o jogo (ou o overlay) está em foco,
+// para não vazar Ctrl+D/Alt+C/Alt+V em outros apps. A VISIBILIDADE do overlay NÃO é decidida aqui —
+// quem cuida disso é o Windows, via a relação de "owned window" montada em syncOwnership.
+function applyForeground(procName) {
+  if (!win) return;
+  const foreground = /pathofexile/i.test(procName) || win.isFocused();
+  if (foreground === lastForeground) return;
+  lastForeground = foreground;
+  if (foreground) registerShortcuts();
+  else unregisterShortcuts();
+}
+
+// Ancora o overlay ao z-order do jogo: torna a janela "owned" pela janela do PoE (SetWindowLongPtr
+// GWLP_HWNDPARENT) e tira o always-on-top — o Windows a mantém logo acima do jogo, atrás de qualquer
+// app que cubra o jogo, e a esconde junto quando o jogo minimiza. Só faz sentido no modo overlay
+// (com o jogo fechado a janela é a desktop normal, sem dono). O owner morre com a janela na troca de
+// modo, então não há dono órfão quando o jogo fecha.
+// Processos de shell/desktop — NÃO são "app real" que cobriria o jogo, então mantêm o overlay visível.
+const SHELL_PROCS = /^(explorer|StartMenuExperienceHost|SearchHost|SearchApp|ShellExperienceHost|TextInputHost|LockApp|dwm|ApplicationFrameHost)$/i;
+
+// Sem owned-window (ele quebrava o WASD do jogo — tecla segurada). Heurística de visibilidade: o
+// overlay fica visível quando o JOGO está em foco, quando o próprio overlay está em foco (HUD aberto),
+// ou quando o foco é o shell/desktop/menu iniciar (nada cobrindo o jogo). Esconde quando OUTRO app real
+// está na frente, ou o jogo minimizou — assim nunca flutua sobre outra janela, sem tocar no input do jogo.
+function applyOverlayVisibility(proc, minimized, fgHwnd, gameHwnd) {
+  if (!win || currentMode !== 'overlay') return;
+  // "Jogo em foco" por HANDLE (confiável) — não depende do nome do processo, que às vezes vem vazio
+  // (Get-Process falha) e fazia o overlay aparecer sobre outro app (ex.: Discord).
+  const fgGame = fgHwnd !== '' && fgHwnd === gameHwnd;
+  const fgOverlay = win.isFocused();               // overlay em foco (HUD aberto)
+  const fgShell = SHELL_PROCS.test(proc);          // desktop/menu iniciar → manter sobre o jogo
+  const show = !minimized && (fgGame || fgOverlay || fgShell);
+  if (show === lastShow) return;
+  lastShow = show;
+  if (show) {
+    win.setAlwaysOnTop(true, 'screen-saver');
+    if (!win.isVisible()) win.showInactive();
+  } else if (win.isVisible()) {
+    win.hide();
   }
 }
 
-function applyForeground(procName) {
+// Define (ou remove, com owner='0') a janela-dona do overlay via win32. Chamada rara (só quando o
+// jogo abre/fecha ou recria a janela em fullscreen), então o custo do Add-Type é aceitável.
+function setOverlayOwner(owner) {
   if (!win) return;
-  // Ativo = jogo em foco OU o overlay focado. Controla o always-on-top E as binds globais.
-  const active = /pathofexile/i.test(procName) || win.isFocused();
-  if (active === lastKeepTop) return;
-  lastKeepTop = active;
-  if (active) { win.setAlwaysOnTop(true, 'screen-saver'); registerShortcuts(); }
-  else { win.setAlwaysOnTop(false); unregisterShortcuts(); }
+  let overlayHwnd;
+  try {
+    const buf = win.getNativeWindowHandle();
+    overlayHwnd = (buf.length >= 8 ? buf.readBigUInt64LE(0) : BigInt(buf.readUInt32LE(0))).toString();
+  } catch (e) {
+    console.error('[companion] não consegui obter o handle do overlay:', e.message);
+    return;
+  }
+  const ps = [
+    'Add-Type @"',
+    'using System; using System.Runtime.InteropServices;',
+    'public class OwnWin {',
+    '  [DllImport("user32.dll", SetLastError=true, EntryPoint="SetWindowLongPtrW")]',
+    '  public static extern IntPtr SetWindowLongPtr(IntPtr h, int i, IntPtr v);',
+    '}',
+    '"@',
+    `[void][OwnWin]::SetWindowLongPtr([IntPtr]([int64]${overlayHwnd}), -8, [IntPtr]([int64]${owner}))`,
+  ].join('\n');
+  try {
+    const p = spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true });
+    p.on('error', (e) => console.error('[companion] falha ao ancorar o overlay:', e.message));
+  } catch (e) {
+    console.error('[companion] falha ao ancorar o overlay:', e.message);
+  }
 }
 
 // Fit the overlay exactly over the game window. GetWindowRect gives PHYSICAL pixels; Electron's
 // setBounds wants DIPs, so convert (matters on scaled displays). Skips minimized/garbage rects.
 function applyGameRect(left, top, right, bottom) {
-  if (!win) return;
+  if (!win || currentMode !== 'overlay') return;
   const width = right - left;
   const height = bottom - top;
   if (left <= -30000 || top <= -30000) return; // minimized (off-screen magic coords)
@@ -235,51 +334,83 @@ async function tradeLogin(pushResult = false) {
   });
 }
 
-function createWindow() {
-  // Cover the whole display: the hub is a full-screen overlay (bottom dock +
-  // top context strip + a rising panel), mostly transparent so the game shows.
+// A janela tem DOIS modos, recriada na transição (frame/transparent são fixos na criação, não dá
+// pra alternar em runtime):
+//   'overlay'  — com o jogo aberto: sem moldura, transparente, click-through, ancorada ao jogo.
+//   'desktop'  — com o jogo fechado: janela NATIVA normal (moldura, título, redimensiona, taskbar).
+let currentMode = null;
+
+// Opções da janela do overlay: cobre o display, transparente, sem moldura, sempre-no-topo.
+function overlayOpts() {
   const { x, y, width, height } = screen.getPrimaryDisplay().bounds;
+  return {
+    x, y, width, height, show: false, frame: false, transparent: true,
+    resizable: true, movable: true, minimizable: false, maximizable: false,
+    fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, roundedCorners: false,
+  };
+}
+
+// Opções da janela desktop: janela normal do Windows (moldura nativa, opaca, redimensionável, taskbar).
+function desktopOpts() {
+  return {
+    width: 1180, height: 760, minWidth: 900, minHeight: 560, show: false, center: true,
+    title: 'PoE2 Companion', frame: true, transparent: false, backgroundColor: '#12100e',
+    resizable: true, movable: true, minimizable: true, maximizable: true, fullscreenable: true,
+    skipTaskbar: false, alwaysOnTop: false,
+  };
+}
+
+function createWindow(mode) {
+  currentMode = mode;
+  lastShow = null;        // janela nova → reavalia visibilidade
+  lastForeground = null;  // reavalia as binds
+  lastRectKey = null;
   win = new BrowserWindow({
-    x, y, width, height,
-    show: false,
-    frame: false,
-    transparent: true,
-    // resizable/movable so we can programmatically fit the overlay to the game window (the user
-    // can't grab it anyway — it's frameless with no drag region).
-    resizable: true,
-    movable: true,
-    minimizable: false,
-    maximizable: false,
-    fullscreenable: false,
-    skipTaskbar: true,
-    alwaysOnTop: true,
-    hasShadow: false,
-    roundedCorners: false,
+    ...(mode === 'overlay' ? overlayOpts() : desktopOpts()),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
     },
   });
-  // Float above fullscreen-ish windows (game must run in borderless/windowed).
-  win.setAlwaysOnTop(true, 'screen-saver');
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 
-  // Start click-through and mostra a janela SEM roubar foco (showInactive): assim a camada
-  // ambiente da crônica já pode aparecer sobre o jogo, com o HUD recolhido, sem tirar o foco.
+  if (mode === 'overlay') {
+    // Float above fullscreen-ish windows (game must run in borderless/windowed).
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  }
+  // O renderer lê o modo pela query (?mode=…) e ajusta o visual (opaco + barra própria no desktop).
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { mode } });
+
   win.webContents.once('did-finish-load', () => {
-    win.setIgnoreMouseEvents(true, { forward: true });
-    win.showInactive();
+    if (mode === 'overlay') {
+      win.setIgnoreMouseEvents(true); // click-through começa ligado (sem forward → sem flicker de cursor)
+      win.setFocusable(false);        // NÃO-ativável enquanto joga: nunca rouba o "janela ativa" do jogo,
+      win.showInactive();             // então o WASD (tecla segurada, precisa do jogo ativo) funciona.
+    } else {
+      win.show(); // janela normal: aparece e pode receber foco
+    }
   });
 
-  // A overlay nunca navega: links externos abrem no navegador (via 'open-external'); qualquer
-  // tentativa de navegação/nova janela é bloqueada para não substituir o HUD.
+  // Nunca navega: links externos vão pro navegador; navegação/nova janela é bloqueada.
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
+
+  // No modo desktop, fechar a janela (X) encerra o app — comportamento de aplicação normal. A troca
+  // de modo usa destroy() (não dispara 'close'), então isto só pega o X do usuário.
+  if (mode === 'desktop') win.on('close', () => { if (!isQuitting) quitApp(); });
+}
+
+// Troca de modo: recria a janela (cria a nova ANTES de destruir a antiga, pra nunca ficar sem janela).
+function setMode(mode) {
+  if (mode === currentMode) return;
+  const old = win;
+  createWindow(mode);
+  if (old && !old.isDestroyed()) { try { old.destroy(); } catch { /* ignore */ } }
+  if (mode === 'desktop') unregisterShortcuts(); // binds são coisa de jogo aberto
 }
 
 // A janela do overlay fica SEMPRE visível (transparente + click-through), para que a camada
@@ -318,6 +449,11 @@ function registerShortcuts() {
   registerEval(CONFIG.evalHotkey, 'both', 'avaliação');
   registerEval(CONFIG.sellHotkey, 'sell', 'venda');
   registerEval(CONFIG.upgradeHotkey, 'upgrade', 'upgrade');
+  // Captura de bug: herda o mesmo gate de foco (só registrado com o jogo/overlay em primeiro plano).
+  if (CONFIG.bugHotkey && !globalShortcut.register(CONFIG.bugHotkey, () => {
+    if (win && currentMode === 'overlay') { win.setFocusable(true); win.focus(); }
+    if (win) win.webContents.send('bug-capture-open');
+  })) console.error(`[companion] não consegui registrar o hotkey de captura "${CONFIG.bugHotkey}".`);
 }
 function unregisterShortcuts() {
   if (!shortcutsOn) return;
@@ -349,7 +485,9 @@ function createTray() {
 
 app.whenReady().then(() => {
   startService();
-  createWindow();
+  // Começa como janela desktop normal (jogo geralmente fechado ao abrir o companion); o watcher
+  // troca pra overlay assim que detectar o PoE aberto.
+  createWindow('desktop');
   createTray();
   startForegroundWatch();
   // As binds globais (F6 + avaliação de item) são registradas pelo watcher de foco (applyForeground)
@@ -363,10 +501,27 @@ app.whenReady().then(() => {
   ipcMain.handle('clipboard-read', () => clipboard.readText());
   ipcMain.on('clipboard-write', (_e, text) => { if (typeof text === 'string') clipboard.writeText(text); });
   ipcMain.on('hide', () => setHud(false)); // ESC recolhe o HUD (a janela continua visível p/ o preview)
+  ipcMain.on('toggle-hud', () => toggleHud());   // botão "▤ Menu" na barra do topo alterna o dock (mesmo que F6)
   // Toggle mouse capture for click-through. forward:true keeps mousemove flowing while ignoring,
   // so the renderer can detect when the cursor comes back over a panel.
   ipcMain.on('set-ignore-mouse', (_e, ignore) => {
-    if (win) win.setIgnoreMouseEvents(!!ignore, { forward: true });
+    // Click-through só no overlay; a janela desktop é sempre 100% interativa. SEM forward (evita o
+    // flicker do cursor). O FOCO acompanha o HUD: aberto (interativo, ignore=false) → a janela ganha
+    // foco pra receber TECLADO (digitar nos campos); recolhido (ignore=true) → blur devolve o foco
+    // (e o WASD) pro jogo. Sem isso, clicar num painel prende o foco no overlay e o jogo perde o teclado.
+    if (win && currentMode === 'overlay') {
+      win.setIgnoreMouseEvents(!!ignore);
+      if (ignore) {
+        // Play (HUD recolhido): devolve o teclado pro jogo E torna o overlay não-ativável, pra não
+        // roubar de novo o "janela ativa" do jogo — senão o WASD (tecla segurada) para de andar.
+        win.blur();
+        win.setFocusable(false);
+      } else {
+        // HUD aberto: overlay focável pra digitar nos campos.
+        win.setFocusable(true);
+        win.focus();
+      }
+    }
   });
   // Abre link externo (ex.: busca do trade) no navegador — só http/https, nunca na janela do overlay.
   ipcMain.on('open-external', (_e, url) => {
@@ -393,7 +548,66 @@ app.whenReady().then(() => {
     try { fs.copyFileSync(src, filePath); return { ok: true, message: 'crônica exportada.' }; }
     catch (e) { return { ok: false, message: 'falha ao salvar: ' + e.message }; }
   });
+
+  // Captura de bug: grava o snapshot montado no renderer em backlog/inbox/CAP-<ts>.md (repo root, não app/).
+  // Main é autoritativo do timestamp/id — o ts do payload não entra no nome do arquivo (nada controlado pelo usuário).
+  ipcMain.handle('backlog-capture', (_e, p) => {
+    try {
+      const dir = path.join(__dirname, '..', 'backlog', 'inbox');
+      fs.mkdirSync(dir, { recursive: true });
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const id = `CAP-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+      const file = path.join(dir, `${id}.md`);
+      fs.writeFileSync(file, buildCaptureMd(id, p, d), 'utf8');
+      return { ok: true, id, file };
+    } catch (e) { return { ok: false, message: e.message }; }
+  });
 });
+
+// Monta o markdown da captura de playtest seguindo o schema do backlog (frontmatter inbox/playtest).
+// `p` é o payload do renderer { note, char, area, toggles, recentWs:[{ts,type}] }; `d` é o Date do main.
+function buildCaptureMd(id, p, d) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const dash = (v) => (v && String(v).trim()) ? String(v).trim() : '—';
+  const char = dash(p && p.char);
+  const area = dash(p && p.area);
+  const note = (p && p.note && String(p.note).trim()) ? String(p.note).trim() : '(sem descrição)';
+  const toggles = (p && p.toggles) || {};
+  const togStr = Object.keys(toggles).length
+    ? Object.keys(toggles).map((k) => `${k}=${toggles[k] ? 'on' : 'off'}`).join(' · ')
+    : '—';
+  const ws = Array.isArray(p && p.recentWs) ? p.recentWs : [];
+  const wsLines = ws.length
+    ? ws.map((e) => {
+        const t = new Date(e && e.ts ? e.ts : Date.now());
+        return `- ${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())} · ${e && e.type ? e.type : '?'}`;
+      }).join('\n')
+    : '- (nenhuma)';
+  return `---
+id: ${id}
+type: bug
+status: inbox
+source: playtest
+created: ${day}
+---
+
+# Captura de playtest — ${area} (${char})
+
+**Quando:** ${day} ${clock}
+**Char:** ${char}
+**Área:** ${area}
+**Toggles:** ${togStr}
+
+## Descrição
+${note}
+
+## Últimas mensagens WS (${ws.length})
+${wsLines}
+`;
+}
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();

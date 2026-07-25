@@ -14,11 +14,18 @@ public sealed class LogWatcherService(
     NarrationEngine narration,
     WorldAreas worldAreas,
     NarrationHub hub,
+    SwitchSuspectedSignal switchSuspected,
     IOptions<CompanionOptions> options,
     ILogger<LogWatcherService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
+        // Idioma do jogo → frases localizadas do Client.txt (level-up/morte/sussurro). EN entra sempre
+        // como fallback. Configurado ANTES do replay para que o histórico já seja parseado no idioma certo.
+        LogParser.Configure(options.Value.GameLanguage);
+        logger.LogInformation("Parser do Client.txt no idioma '{Lang}' (+ inglês como fallback).",
+            LogParser.ActiveLanguage);
+
         var path = options.Value.ClientTxtPath;
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -60,10 +67,23 @@ public sealed class LogWatcherService(
         // Follow new lines from the end (history already seeded above). O callback LIVE também empurra
         // o "Guia da área" ao trocar de mapa (só ao vivo — o replay acima usa state.Feed direto).
         var watcher = new LogWatcher(path);
+        var lastLiveTs = default(DateTime);
         try
         {
             await watcher.RunAsync(ev =>
             {
+                // Fronteira de troca de char: um vão longo entre eventos ao vivo + uma mudança de área é o
+                // sintoma de character select/afk (o log não tem sinal de logout). Põe a atribuição em
+                // quarentena até um sinal de identidade reconfirmar o char — evita contaminar a crônica do
+                // char anterior. Só AO VIVO; o replay do boot acima usa state.Feed direto (não bufferiza).
+                if (lastLiveTs != default && ev.Ts != default && ev.Kind is "area" or "instance"
+                    && ev.Ts - lastLiveTs > TimeSpan.FromSeconds(45))
+                {
+                    state.MarkSwitchSuspected();
+                    switchSuspected.Nudge(); // se houver folga de rate, o poll confirma o char na hora
+                }
+                if (ev.Ts != default) lastLiveTs = ev.Ts;
+
                 state.Feed(ev);
                 if (ev.Kind == "area") PublishGuide(ev.GetString("code"), ct);
             }, fromStart: false, ct: ct).ConfigureAwait(false);

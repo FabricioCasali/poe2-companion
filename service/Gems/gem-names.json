@@ -1,0 +1,3443 @@
+{
+  "_comment": "Mapa bilíngue de nomes de gema (skills + suportes). Chave = id-slug (kebab do nome inglês). 'en' é gerado do Gems.lua (do PoB) — NÃO edite. 'pt' é curado: preencha com o NOME OFICIAL do PoE2 em português (exatamente como o jogo mostra). Vazio → o app usa o inglês. Regenerável pelo gerador em tests/_GenGemNames (preserva o 'pt' já preenchido). Mesmo espírito dos 'aliases' da lore.",
+  "abiding-hex": {
+    "en": "Abiding Hex",
+    "pt": "Feitiço Persistente"
+  },
+  "abyssal-apparition": {
+    "en": "Abyssal Apparition",
+    "pt": ""
+  },
+  "accelerated-growth": {
+    "en": "Accelerated Growth",
+    "pt": "Crescimento Acelerado"
+  },
+  "accelerated-growth-ii": {
+    "en": "Accelerated Growth II",
+    "pt": "Crescimento Acelerado II"
+  },
+  "acidic-concoction": {
+    "en": "Acidic Concoction",
+    "pt": "Composto Ácido"
+  },
+  "adhesive-grenades-i": {
+    "en": "Adhesive Grenades I",
+    "pt": "Granadas Aderentes I"
+  },
+  "adhesive-grenades-ii": {
+    "en": "Adhesive Grenades II",
+    "pt": "Granadas Aderentes II"
+  },
+  "admixture": {
+    "en": "Admixture",
+    "pt": "Combinação"
+  },
+  "advancing-storm": {
+    "en": "Advancing Storm",
+    "pt": "Tempestade Avançada"
+  },
+  "aftershock-i": {
+    "en": "Aftershock I",
+    "pt": "Tremor Secundário I"
+  },
+  "aftershock-ii": {
+    "en": "Aftershock II",
+    "pt": "Tremor Secundário II"
+  },
+  "ahn-s-citadel": {
+    "en": "Ahn's Citadel",
+    "pt": "Cidadela de Ahn"
+  },
+  "ailith-s-chimes": {
+    "en": "Ailith's Chimes",
+    "pt": "Carrilhão de Ailith"
+  },
+  "alchemist-s-boon": {
+    "en": "Alchemist's Boon",
+    "pt": "Dádiva do Alquimista"
+  },
+  "align-fate": {
+    "en": "Align Fate",
+    "pt": "Alinhar Destinos"
+  },
+  "alignment-i": {
+    "en": "Alignment I",
+    "pt": "Alinhamento I"
+  },
+  "alignment-ii": {
+    "en": "Alignment II",
+    "pt": "Alinhamento II"
+  },
+  "alignment-iii": {
+    "en": "Alignment III",
+    "pt": "Alinhamento III"
+  },
+  "amanamu-s-tithe": {
+    "en": "Amanamu's Tithe",
+    "pt": "Dízimo de Amanamu"
+  },
+  "ammo-conservation-i": {
+    "en": "Ammo Conservation I",
+    "pt": "Preservar Munição I"
+  },
+  "ammo-conservation-ii": {
+    "en": "Ammo Conservation II",
+    "pt": "Preservar Munição II"
+  },
+  "ammo-conservation-iii": {
+    "en": "Ammo Conservation III",
+    "pt": "Preservar Munição III"
+  },
+  "ancestral-aid": {
+    "en": "Ancestral Aid",
+    "pt": "Auxílio Ancestral"
+  },
+  "ancestral-call-i": {
+    "en": "Ancestral Call I",
+    "pt": "Convocação Ancestral I"
+  },
+  "ancestral-call-ii": {
+    "en": "Ancestral Call II",
+    "pt": "Convocação Ancestral II"
+  },
+  "ancestral-cry": {
+    "en": "Ancestral Cry",
+    "pt": "Clamor Ancestral"
+  },
+  "ancestral-spirits": {
+    "en": "Ancestral Spirits",
+    "pt": "Espíritos Ancestrais"
+  },
+  "ancestral-warrior-totem": {
+    "en": "Ancestral Warrior Totem",
+    "pt": "Totem do Guerreiro Ancestral"
+  },
+  "animus-exchange": {
+    "en": "Animus Exchange",
+    "pt": "Troca de Ânimo"
+  },
+  "animus-splinters": {
+    "en": "Animus Splinters",
+    "pt": "Fragmentos de Ânimo"
+  },
+  "apocalypse": {
+    "en": "Apocalypse",
+    "pt": "Apocalipse"
+  },
+  "arakaali-s-lust": {
+    "en": "Arakaali's Lust",
+    "pt": "Lúxuria de Arakaali"
+  },
+  "arbiter-s-ignition": {
+    "en": "Arbiter's Ignition",
+    "pt": "Deflagração do Árbitro"
+  },
+  "arbiter-s-reach": {
+    "en": "Arbiter's Reach",
+    "pt": "Alcance do Árbitro"
+  },
+  "arc": {
+    "en": "Arc",
+    "pt": "Arco Voltaico"
+  },
+  "arcane-surge": {
+    "en": "Arcane Surge",
+    "pt": "Fúria Arcana"
+  },
+  "archmage": {
+    "en": "Archmage",
+    "pt": "Arquimago"
+  },
+  "archon-of-chayula": {
+    "en": "Archon of Chayula",
+    "pt": "Arconte de Chayula"
+  },
+  "arctic-armour": {
+    "en": "Arctic Armour",
+    "pt": "Armadura Ártica"
+  },
+  "arctic-howl": {
+    "en": "Arctic Howl",
+    "pt": "Uivo Ártico"
+  },
+  "arjun-s-medal": {
+    "en": "Arjun's Medal",
+    "pt": "Medalha de Arjun"
+  },
+  "armour-break-i": {
+    "en": "Armour Break I",
+    "pt": "Quebrar Armadura I"
+  },
+  "armour-break-ii": {
+    "en": "Armour Break II",
+    "pt": "Quebrar Armadura II"
+  },
+  "armour-break-iii": {
+    "en": "Armour Break III",
+    "pt": "Quebrar Armadura III"
+  },
+  "armour-breaker": {
+    "en": "Armour Breaker",
+    "pt": "Quebrar Armadura"
+  },
+  "armour-explosion": {
+    "en": "Armour Explosion",
+    "pt": "Explosão de Armadura"
+  },
+  "armour-piercing-rounds": {
+    "en": "Armour Piercing Rounds",
+    "pt": "Munições Fura-armadura"
+  },
+  "artillery-ballista": {
+    "en": "Artillery Ballista",
+    "pt": "Balista de Artilharia"
+  },
+  "atalui-s-bloodletting": {
+    "en": "Atalui's Bloodletting",
+    "pt": "Dessangramento de Atalui"
+  },
+  "attrition": {
+    "en": "Attrition",
+    "pt": "Atrito"
+  },
+  "atziri-s-allure": {
+    "en": "Atziri's Allure",
+    "pt": "Charme de Atziri"
+  },
+  "atziri-s-communion": {
+    "en": "Atziri's Communion",
+    "pt": "Comunhão de Atziri"
+  },
+  "atziri-s-impatience": {
+    "en": "Atziri's Impatience",
+    "pt": "Impaciência de Atziri"
+  },
+  "auto-reload": {
+    "en": "Auto Reload",
+    "pt": "Recarregamento Automático"
+  },
+  "azmerian-swarms": {
+    "en": "Azmerian Swarms",
+    "pt": ""
+  },
+  "azmerian-wolf": {
+    "en": "Azmerian Wolf",
+    "pt": ""
+  },
+  "ball-lightning": {
+    "en": "Ball Lightning",
+    "pt": "Esfera de Raios"
+  },
+  "barbs-i": {
+    "en": "Barbs I",
+    "pt": "Farpas I"
+  },
+  "barbs-ii": {
+    "en": "Barbs II",
+    "pt": "Farpas II"
+  },
+  "barbs-iii": {
+    "en": "Barbs III",
+    "pt": "Farpas III"
+  },
+  "barkskin": {
+    "en": "Barkskin",
+    "pt": "Pele de Casca de Árvore"
+  },
+  "barrage": {
+    "en": "Barrage",
+    "pt": "Barragem"
+  },
+  "barrier-invocation": {
+    "en": "Barrier Invocation",
+    "pt": "Invocação de Barreira"
+  },
+  "battershout": {
+    "en": "Battershout",
+    "pt": "Clamor Explosivo"
+  },
+  "behead-i": {
+    "en": "Behead I",
+    "pt": "Decapitar I"
+  },
+  "behead-ii": {
+    "en": "Behead II",
+    "pt": "Decapitar II"
+  },
+  "berserk": {
+    "en": "Berserk",
+    "pt": "Loucura Furiosa"
+  },
+  "bhatair-s-vengeance": {
+    "en": "Bhatair's Vengeance",
+    "pt": "Vingança de Bhatair"
+  },
+  "bidding-i": {
+    "en": "Bidding I",
+    "pt": "Ordem I"
+  },
+  "bidding-ii": {
+    "en": "Bidding II",
+    "pt": "Ordem II"
+  },
+  "bidding-iii": {
+    "en": "Bidding III",
+    "pt": "Ordem III"
+  },
+  "biting-frost-i": {
+    "en": "Biting Frost I",
+    "pt": "Gelo Cortante I"
+  },
+  "biting-frost-ii": {
+    "en": "Biting Frost II",
+    "pt": "Gelo Cortante II"
+  },
+  "bitter-dead": {
+    "en": "Bitter Dead",
+    "pt": "Morto Mordaz"
+  },
+  "black-powder-blitz": {
+    "en": "Black Powder Blitz",
+    "pt": ""
+  },
+  "blasphemy": {
+    "en": "Blasphemy",
+    "pt": "Blasfêmia"
+  },
+  "blazing-critical": {
+    "en": "Blazing Critical",
+    "pt": "Crítico Fulgente"
+  },
+  "bleed-i": {
+    "en": "Bleed I",
+    "pt": "Sangramento I"
+  },
+  "bleed-ii": {
+    "en": "Bleed II",
+    "pt": "Sangramento II"
+  },
+  "bleed-iii": {
+    "en": "Bleed III",
+    "pt": "Sangramento III"
+  },
+  "bleed-iv": {
+    "en": "Bleed IV",
+    "pt": "Sangramento IV"
+  },
+  "bleeding-concoction": {
+    "en": "Bleeding Concoction",
+    "pt": "Composto Sangrento"
+  },
+  "blink": {
+    "en": "Blink",
+    "pt": "Teletransporte"
+  },
+  "blood-boil": {
+    "en": "Blood Boil",
+    "pt": "Furúnculo Sangrento"
+  },
+  "blood-hunt": {
+    "en": "Blood Hunt",
+    "pt": "Caçada Sangrenta"
+  },
+  "bloodhound-s-mark": {
+    "en": "Bloodhound's Mark",
+    "pt": "Marca do Carnissangue"
+  },
+  "bloodlust": {
+    "en": "Bloodlust",
+    "pt": "Sede de Sangue"
+  },
+  "bone-blast": {
+    "en": "Bone Blast",
+    "pt": "Explosão Óssea"
+  },
+  "bone-cage": {
+    "en": "Bone Cage",
+    "pt": "Jaula Óssea"
+  },
+  "bone-offering": {
+    "en": "Bone Offering",
+    "pt": "Oferenda Óssea"
+  },
+  "bone-shrapnel": {
+    "en": "Bone Shrapnel",
+    "pt": "Estilhaços Ósseos"
+  },
+  "boneshatter": {
+    "en": "Boneshatter",
+    "pt": "Esmaga-ossos"
+  },
+  "bonestorm": {
+    "en": "Bonestorm",
+    "pt": "Tormenta Óssea"
+  },
+  "bow-shot": {
+    "en": "Bow Shot",
+    "pt": "Disparo com Arco"
+  },
+  "brambleslam": {
+    "en": "Brambleslam",
+    "pt": "Pancada Espinhosa"
+  },
+  "breachlord-s-amalgam": {
+    "en": "Breachlord's Amalgam",
+    "pt": "Amálgama do Lorde da Fenda"
+  },
+  "breachlord-s-rift": {
+    "en": "Breachlord's Rift",
+    "pt": "Fissura do Lorde da Fenda"
+  },
+  "briarpatch": {
+    "en": "Briarpatch",
+    "pt": "Espinheiro"
+  },
+  "brink-i": {
+    "en": "Brink I",
+    "pt": "Limiar I"
+  },
+  "brink-ii": {
+    "en": "Brink II",
+    "pt": "Limiar II"
+  },
+  "brittle-armour": {
+    "en": "Brittle Armour",
+    "pt": "Armadura Frágil"
+  },
+  "brutality-i": {
+    "en": "Brutality I",
+    "pt": "Brutalidade I"
+  },
+  "brutality-ii": {
+    "en": "Brutality II",
+    "pt": "Brutalidade II"
+  },
+  "brutality-iii": {
+    "en": "Brutality III",
+    "pt": "Brutalidade III"
+  },
+  "brutus-brain": {
+    "en": "Brutus' Brain",
+    "pt": "Cérebro do Brutus"
+  },
+  "burgeon-i": {
+    "en": "Burgeon I",
+    "pt": "Florescimento I"
+  },
+  "burgeon-ii": {
+    "en": "Burgeon II",
+    "pt": "Florescimento II"
+  },
+  "burning-inscription": {
+    "en": "Burning Inscription",
+    "pt": "Inscrição Ardente"
+  },
+  "bursting-fen-toad": {
+    "en": "Bursting Fen Toad",
+    "pt": ""
+  },
+  "bursting-plague": {
+    "en": "Bursting Plague",
+    "pt": "Praga Explosiva"
+  },
+  "cackling-companions": {
+    "en": "Cackling Companions",
+    "pt": ""
+  },
+  "cadence": {
+    "en": "Cadence",
+    "pt": "Cadência"
+  },
+  "called-shots": {
+    "en": "Called Shots",
+    "pt": "Disparos Anunciados"
+  },
+  "caltrops": {
+    "en": "Caltrops",
+    "pt": "Estrepes"
+  },
+  "cannibalism-i": {
+    "en": "Cannibalism I",
+    "pt": "Canibalismo I"
+  },
+  "cannibalism-ii": {
+    "en": "Cannibalism II",
+    "pt": "Canibalismo II"
+  },
+  "cast-on-block": {
+    "en": "Cast on Block",
+    "pt": "Conjurar ao Bloquear"
+  },
+  "cast-on-charm-use": {
+    "en": "Cast on Charm Use",
+    "pt": ""
+  },
+  "cast-on-critical": {
+    "en": "Cast on Critical",
+    "pt": "Conjurar ao Causar Golpe Crítico"
+  },
+  "cast-on-dodge": {
+    "en": "Cast on Dodge",
+    "pt": "Conjurar com Cambalhota Evasiva"
+  },
+  "cast-on-elemental-ailment": {
+    "en": "Cast on Elemental Ailment",
+    "pt": "Conjurar ao Sofrer Afecção Elemental"
+  },
+  "cast-on-melee-kill": {
+    "en": "Cast on Melee Kill",
+    "pt": ""
+  },
+  "cast-on-melee-stun": {
+    "en": "Cast on Melee Stun",
+    "pt": ""
+  },
+  "cast-on-minion-death": {
+    "en": "Cast on Minion Death",
+    "pt": "Conjurar na Morte do Lacaio"
+  },
+  "catalysing-elements": {
+    "en": "Catalysing Elements",
+    "pt": "Elementos Catalisadores"
+  },
+  "catha-s-brilliance": {
+    "en": "Catha's Brilliance",
+    "pt": "Genialidade de Catha"
+  },
+  "catharsis": {
+    "en": "Catharsis",
+    "pt": "Catarse"
+  },
+  "chain-i": {
+    "en": "Chain I",
+    "pt": "Propagação I"
+  },
+  "chain-ii": {
+    "en": "Chain II",
+    "pt": "Propagação II"
+  },
+  "chain-iii": {
+    "en": "Chain III",
+    "pt": "Propagação III"
+  },
+  "chaos-attunement": {
+    "en": "Chaos Attunement",
+    "pt": "Sintonia com o Caos"
+  },
+  "chaos-bolt": {
+    "en": "Chaos Bolt",
+    "pt": "Seta Caótica"
+  },
+  "chaos-mastery": {
+    "en": "Chaos Mastery",
+    "pt": "Domínio de Caos"
+  },
+  "chaotic-freeze": {
+    "en": "Chaotic Freeze",
+    "pt": "Congelamento Caótico"
+  },
+  "chaotic-surge": {
+    "en": "Chaotic Surge",
+    "pt": ""
+  },
+  "charge-regulation": {
+    "en": "Charge Regulation",
+    "pt": "Gerenciamento de Cargas"
+  },
+  "charged-mark": {
+    "en": "Charged Mark",
+    "pt": "Marca Carregada"
+  },
+  "charged-shots-i": {
+    "en": "Charged Shots I",
+    "pt": "Disparos Carregados I"
+  },
+  "charged-shots-ii": {
+    "en": "Charged Shots II",
+    "pt": "Disparos Carregados II"
+  },
+  "charged-staff": {
+    "en": "Charged Staff",
+    "pt": "Cajado Energizado"
+  },
+  "cirel-s-cultivation": {
+    "en": "Cirel's Cultivation",
+    "pt": "Cultivo de Cirel"
+  },
+  "clarity-i": {
+    "en": "Clarity I",
+    "pt": "Clareza I"
+  },
+  "clarity-ii": {
+    "en": "Clarity II",
+    "pt": "Clareza II"
+  },
+  "clash": {
+    "en": "Clash",
+    "pt": "Confronto"
+  },
+  "close-combat-i": {
+    "en": "Close Combat I",
+    "pt": "Combate Corpo a Corpo I"
+  },
+  "close-combat-ii": {
+    "en": "Close Combat II",
+    "pt": "Combate Corpo a Corpo II"
+  },
+  "cluster-grenade": {
+    "en": "Cluster Grenade",
+    "pt": "Salva de Granadas"
+  },
+  "coiling-bolts": {
+    "en": "Coiling Bolts",
+    "pt": "Setas Sinuosas"
+  },
+  "cold-attunement": {
+    "en": "Cold Attunement",
+    "pt": "Sintonia com o Frio"
+  },
+  "cold-exposure": {
+    "en": "Cold Exposure",
+    "pt": "Exposição ao Frio"
+  },
+  "cold-mastery": {
+    "en": "Cold Mastery",
+    "pt": "Domínio de Frio"
+  },
+  "cold-penetration": {
+    "en": "Cold Penetration",
+    "pt": "Penetração de Frio"
+  },
+  "combat-frenzy": {
+    "en": "Combat Frenzy",
+    "pt": "Frenesi de Combate"
+  },
+  "combo-finisher-i": {
+    "en": "Combo Finisher I",
+    "pt": "Finalizador de Combo I"
+  },
+  "combo-finisher-ii": {
+    "en": "Combo Finisher II",
+    "pt": "Finalizador de Combo II"
+  },
+  "comet": {
+    "en": "Comet",
+    "pt": "Cometa"
+  },
+  "commandment": {
+    "en": "Commandment",
+    "pt": "Mandamento"
+  },
+  "companion-0": {
+    "en": "Companion: {0}",
+    "pt": "Companheiro: {0}"
+  },
+  "compressed-duration-i": {
+    "en": "Compressed Duration I",
+    "pt": "Duração Comprimida I"
+  },
+  "compressed-duration-ii": {
+    "en": "Compressed Duration II",
+    "pt": "Duração Comprimida II"
+  },
+  "concentrated-area": {
+    "en": "Concentrated Area",
+    "pt": "Área Concentrada"
+  },
+  "concussive-runes": {
+    "en": "Concussive Runes",
+    "pt": "Runas Concussivas"
+  },
+  "concussive-spells": {
+    "en": "Concussive Spells",
+    "pt": "Magias Concussivas"
+  },
+  "conductive-runes": {
+    "en": "Conductive Runes",
+    "pt": "Runas Condutoras"
+  },
+  "consecrate": {
+    "en": "Consecrate",
+    "pt": "Consagrar"
+  },
+  "considered-casting": {
+    "en": "Considered Casting",
+    "pt": "Conjuração Calculada"
+  },
+  "contagion": {
+    "en": "Contagion",
+    "pt": "Contágio"
+  },
+  "controlled-destruction": {
+    "en": "Controlled Destruction",
+    "pt": "Destruição Controlada"
+  },
+  "controlled-hazard": {
+    "en": "Controlled Hazard",
+    "pt": "Ameaça Controlada"
+  },
+  "convalescence": {
+    "en": "Convalescence",
+    "pt": "Convalescença"
+  },
+  "cool-headed": {
+    "en": "Cool Headed",
+    "pt": "Mente Tranquila"
+  },
+  "corrosion": {
+    "en": "Corrosion",
+    "pt": "Corrosão"
+  },
+  "corrupting-cry-i": {
+    "en": "Corrupting Cry I",
+    "pt": "Clamor Corruptivo I"
+  },
+  "corrupting-cry-ii": {
+    "en": "Corrupting Cry II",
+    "pt": "Clamor Corruptivo II"
+  },
+  "coursing-current": {
+    "en": "Coursing Current",
+    "pt": "Corrente Viva"
+  },
+  "crackling-barrier": {
+    "en": "Crackling Barrier",
+    "pt": "Barreira Crepitante"
+  },
+  "crackling-palm": {
+    "en": "Crackling Palm",
+    "pt": ""
+  },
+  "crater": {
+    "en": "Crater",
+    "pt": "Cratera"
+  },
+  "crazed-minions": {
+    "en": "Crazed Minions",
+    "pt": "Lacaios Alucinados"
+  },
+  "creeping-chill": {
+    "en": "Creeping Chill",
+    "pt": "Arrefecimento Insidioso"
+  },
+  "crescendo-i": {
+    "en": "Crescendo I",
+    "pt": "Crescente I"
+  },
+  "crescendo-ii": {
+    "en": "Crescendo II",
+    "pt": "Crescente II"
+  },
+  "crescendo-iii": {
+    "en": "Crescendo III",
+    "pt": "Crescente III"
+  },
+  "cross-slash": {
+    "en": "Cross Slash",
+    "pt": "Talho Cruzado"
+  },
+  "crossbow-shot": {
+    "en": "Crossbow Shot",
+    "pt": "Disparo com Besta"
+  },
+  "crushing-fear": {
+    "en": "Crushing Fear",
+    "pt": ""
+  },
+  "cull-the-weak": {
+    "en": "Cull The Weak",
+    "pt": "Exterminar os Fracos"
+  },
+  "culling-strike-i": {
+    "en": "Culling Strike I",
+    "pt": "Golpe Aniquilador I"
+  },
+  "culling-strike-ii": {
+    "en": "Culling Strike II",
+    "pt": "Golpe Aniquilador II"
+  },
+  "culmination-i": {
+    "en": "Culmination I",
+    "pt": "Auge I"
+  },
+  "culmination-ii": {
+    "en": "Culmination II",
+    "pt": "Auge II"
+  },
+  "curse-on-block": {
+    "en": "Curse on Block",
+    "pt": ""
+  },
+  "cursed-ground": {
+    "en": "Cursed Ground",
+    "pt": "Chão Amaldiçoado"
+  },
+  "daresso-s-passion": {
+    "en": "Daresso's Passion",
+    "pt": "Paixão de Daresso"
+  },
+  "dark-effigy": {
+    "en": "Dark Effigy",
+    "pt": "Efígie Sombria"
+  },
+  "dauntless": {
+    "en": "Dauntless",
+    "pt": "Intrepidez"
+  },
+  "daze": {
+    "en": "Daze",
+    "pt": "Desorientar"
+  },
+  "deadly-herald": {
+    "en": "Deadly Herald",
+    "pt": "Arauto Mortal"
+  },
+  "deadly-poison-i": {
+    "en": "Deadly Poison I",
+    "pt": "Veneno Mortal I"
+  },
+  "deadly-poison-ii": {
+    "en": "Deadly Poison II",
+    "pt": "Veneno Mortal II"
+  },
+  "deadly-resolve": {
+    "en": "Deadly Resolve",
+    "pt": "Determinação Mortal"
+  },
+  "deathmarch": {
+    "en": "Deathmarch",
+    "pt": "Marcha Fúnebre"
+  },
+  "decaying-hex": {
+    "en": "Decaying Hex",
+    "pt": "Feitiço Decadente"
+  },
+  "decompose": {
+    "en": "Decompose",
+    "pt": "Decomposição"
+  },
+  "deep-cuts-i": {
+    "en": "Deep Cuts I",
+    "pt": "Cortes Profundos I"
+  },
+  "deep-cuts-ii": {
+    "en": "Deep Cuts II",
+    "pt": "Cortes Profundos II"
+  },
+  "deep-freeze": {
+    "en": "Deep Freeze",
+    "pt": "Congelamento Total"
+  },
+  "defiance-banner": {
+    "en": "Defiance Banner",
+    "pt": "Estandarte Desafiador"
+  },
+  "defy-i": {
+    "en": "Defy I",
+    "pt": "Oposição I"
+  },
+  "defy-ii": {
+    "en": "Defy II",
+    "pt": "Oposição II"
+  },
+  "delayed-reaction": {
+    "en": "Delayed Reaction",
+    "pt": "Reação Adiada"
+  },
+  "demon-form": {
+    "en": "Demon Form",
+    "pt": "Forma Demoníaca"
+  },
+  "despair": {
+    "en": "Despair",
+    "pt": "Desespero"
+  },
+  "detonate-dead": {
+    "en": "Detonate Dead",
+    "pt": "Detonar Morto"
+  },
+  "detonate-living": {
+    "en": "Detonate Living",
+    "pt": "Detonar os Vivos"
+  },
+  "detonate-minion": {
+    "en": "Detonate Minion",
+    "pt": ""
+  },
+  "detonating-arrow": {
+    "en": "Detonating Arrow",
+    "pt": "Flecha Detonadora"
+  },
+  "devour": {
+    "en": "Devour",
+    "pt": "Devorar"
+  },
+  "dialla-s-desire": {
+    "en": "Dialla's Desire",
+    "pt": "Desejo de Dialla"
+  },
+  "direstrike-i": {
+    "en": "Direstrike I",
+    "pt": "Golpe Cruel I"
+  },
+  "direstrike-ii": {
+    "en": "Direstrike II",
+    "pt": "Golpe Cruel II"
+  },
+  "discipline": {
+    "en": "Discipline",
+    "pt": "Disciplina"
+  },
+  "disengage": {
+    "en": "Disengage",
+    "pt": "Recuar"
+  },
+  "doedre-s-undoing": {
+    "en": "Doedre's Undoing",
+    "pt": "Destruição de Doedre"
+  },
+  "dominus-grasp": {
+    "en": "Dominus' Grasp",
+    "pt": "Domínio de Dominus"
+  },
+  "double-barrel-i": {
+    "en": "Double Barrel I",
+    "pt": "Cano Duplo I"
+  },
+  "double-barrel-ii": {
+    "en": "Double Barrel II",
+    "pt": "Cano Duplo II"
+  },
+  "double-barrel-iii": {
+    "en": "Double Barrel III",
+    "pt": "Cano Duplo III"
+  },
+  "drain-ailments": {
+    "en": "Drain Ailments",
+    "pt": "Drenar Afecções"
+  },
+  "dread-banner": {
+    "en": "Dread Banner",
+    "pt": "Estandarte Horrendo"
+  },
+  "earthquake": {
+    "en": "Earthquake",
+    "pt": "Terremoto"
+  },
+  "earthshatter": {
+    "en": "Earthshatter",
+    "pt": "Rachaterra"
+  },
+  "echoing-cry": {
+    "en": "Echoing Cry",
+    "pt": "Grito Ecoante"
+  },
+  "einhar-s-beastrite": {
+    "en": "Einhar's Beastrite",
+    "pt": "Rito da Fera de Einhar"
+  },
+  "electrocute": {
+    "en": "Electrocute",
+    "pt": "Eletrocussão"
+  },
+  "electrocuting-arrow": {
+    "en": "Electrocuting Arrow",
+    "pt": "Flecha Eletrocutante"
+  },
+  "electromagnetism": {
+    "en": "Electromagnetism",
+    "pt": "Eletromagnetismo"
+  },
+  "elemental-armament-i": {
+    "en": "Elemental Armament I",
+    "pt": "Armamento Elemental I"
+  },
+  "elemental-armament-ii": {
+    "en": "Elemental Armament II",
+    "pt": "Armamento Elemental II"
+  },
+  "elemental-armament-iii": {
+    "en": "Elemental Armament III",
+    "pt": "Armamento Elemental III"
+  },
+  "elemental-army": {
+    "en": "Elemental Army",
+    "pt": "Exército Elemental"
+  },
+  "elemental-conflux": {
+    "en": "Elemental Conflux",
+    "pt": "Confluência Elemental"
+  },
+  "elemental-discharge": {
+    "en": "Elemental Discharge",
+    "pt": "Descarga Elemental"
+  },
+  "elemental-expression": {
+    "en": "Elemental Expression",
+    "pt": "Manifestação Elemental"
+  },
+  "elemental-invocation": {
+    "en": "Elemental Invocation",
+    "pt": "Invocação Elemental"
+  },
+  "elemental-storm": {
+    "en": "Elemental Storm",
+    "pt": "Tormenta Elemental"
+  },
+  "elemental-sundering": {
+    "en": "Elemental Sundering",
+    "pt": "Devastação Elemental"
+  },
+  "elemental-surge": {
+    "en": "Elemental Surge",
+    "pt": "Fúria Elemental"
+  },
+  "elemental-weakness": {
+    "en": "Elemental Weakness",
+    "pt": "Fraqueza Elemental"
+  },
+  "ember-fusillade": {
+    "en": "Ember Fusillade",
+    "pt": "Fuzilamento Abrasador"
+  },
+  "embitter": {
+    "en": "Embitter",
+    "pt": "Amargura"
+  },
+  "emergency-reload": {
+    "en": "Emergency Reload",
+    "pt": "Recarregamento de Emergência"
+  },
+  "empowered-sparks-i": {
+    "en": "Empowered Sparks I",
+    "pt": "Centelhas Fortalecidas I"
+  },
+  "encase-in-jade": {
+    "en": "Encase in Jade",
+    "pt": "Envolver em Jade"
+  },
+  "encroaching-ground": {
+    "en": "Encroaching Ground",
+    "pt": "Chão Alastrante"
+  },
+  "energy-retention": {
+    "en": "Energy Retention",
+    "pt": "Retenção de Energia"
+  },
+  "enervating-nova": {
+    "en": "Enervating Nova",
+    "pt": "Nova Debilitante"
+  },
+  "enfeeble": {
+    "en": "Enfeeble",
+    "pt": "Enfraquecimento"
+  },
+  "enraged-warcry-i": {
+    "en": "Enraged Warcry I",
+    "pt": "Clamor Enfurecido I"
+  },
+  "enraged-warcry-ii": {
+    "en": "Enraged Warcry II",
+    "pt": "Clamor Enfurecido II"
+  },
+  "entangle": {
+    "en": "Entangle",
+    "pt": "Emaranhar"
+  },
+  "eonyr-s-thunder": {
+    "en": "Eonyr's Thunder",
+    "pt": "Trovão de Eonyr"
+  },
+  "escalating-poison": {
+    "en": "Escalating Poison",
+    "pt": "Veneno Ascendente"
+  },
+  "escape-shot": {
+    "en": "Escape Shot",
+    "pt": "Disparo de Fuga"
+  },
+  "esh-s-prowess": {
+    "en": "Esh's Prowess",
+    "pt": "Proeza de Esh"
+  },
+  "esh-s-radiance": {
+    "en": "Esh's Radiance",
+    "pt": "Esplendor de Esh"
+  },
+  "essence-drain": {
+    "en": "Essence Drain",
+    "pt": "Dreno de Essência"
+  },
+  "essence-harvest": {
+    "en": "Essence Harvest",
+    "pt": "Colheita de Essência"
+  },
+  "eternal-flame-i": {
+    "en": "Eternal Flame I",
+    "pt": "Chama Eterna I"
+  },
+  "eternal-flame-ii": {
+    "en": "Eternal Flame II",
+    "pt": "Chama Eterna II"
+  },
+  "eternal-flame-iii": {
+    "en": "Eternal Flame III",
+    "pt": "Chama Eterna III"
+  },
+  "eternal-march": {
+    "en": "Eternal March",
+    "pt": "Marcha Eterna"
+  },
+  "eternal-mark": {
+    "en": "Eternal Mark",
+    "pt": "Marca Eterna"
+  },
+  "eternal-rage": {
+    "en": "Eternal Rage",
+    "pt": "Fúria Eterna"
+  },
+  "expand": {
+    "en": "Expand",
+    "pt": "Expandir"
+  },
+  "expanse": {
+    "en": "Expanse",
+    "pt": "Expansão"
+  },
+  "exploit-weakness": {
+    "en": "Exploit Weakness",
+    "pt": "Explorar Fraqueza"
+  },
+  "explosive-concoction": {
+    "en": "Explosive Concoction",
+    "pt": "Composto Explosivo"
+  },
+  "explosive-grenade": {
+    "en": "Explosive Grenade",
+    "pt": "Granada Explosiva"
+  },
+  "explosive-shot": {
+    "en": "Explosive Shot",
+    "pt": "Disparo Explosivo"
+  },
+  "explosive-spear": {
+    "en": "Explosive Spear",
+    "pt": "Lança Explosiva"
+  },
+  "explosive-transmutation": {
+    "en": "Explosive Transmutation",
+    "pt": "Transmutação Explosiva"
+  },
+  "exposing-cry": {
+    "en": "Exposing Cry",
+    "pt": "Grito Revelador"
+  },
+  "exsanguinate": {
+    "en": "Exsanguinate",
+    "pt": "Dessangrar"
+  },
+  "extraction": {
+    "en": "Extraction",
+    "pt": "Extração"
+  },
+  "eye-of-winter": {
+    "en": "Eye of Winter",
+    "pt": "Olho Invernal"
+  },
+  "falling-thunder": {
+    "en": "Falling Thunder",
+    "pt": "Pancada Trovejante"
+  },
+  "fan-the-flames": {
+    "en": "Fan The Flames",
+    "pt": "Lenha na Fogueira"
+  },
+  "fan-the-flames-ii": {
+    "en": "Fan The Flames II",
+    "pt": "Lenha na Fogueira II"
+  },
+  "fangs-of-frost": {
+    "en": "Fangs of Frost",
+    "pt": "Presas Gélidas"
+  },
+  "feast-of-flesh": {
+    "en": "Feast of Flesh",
+    "pt": "Banquete de Carne"
+  },
+  "feeding-frenzy-i": {
+    "en": "Feeding Frenzy I",
+    "pt": "Frenesi Voraz I"
+  },
+  "feeding-frenzy-ii": {
+    "en": "Feeding Frenzy II",
+    "pt": "Frenesi Voraz II"
+  },
+  "feral-invocation": {
+    "en": "Feral Invocation",
+    "pt": "Invocação Feral"
+  },
+  "ferocious-roar": {
+    "en": "Ferocious Roar",
+    "pt": "Rugido Feroz"
+  },
+  "fiery-death": {
+    "en": "Fiery Death",
+    "pt": "Morte Ardente"
+  },
+  "fire-attunement": {
+    "en": "Fire Attunement",
+    "pt": "Sintonia com o Fogo"
+  },
+  "fire-exposure": {
+    "en": "Fire Exposure",
+    "pt": "Exposição ao Fogo"
+  },
+  "fire-mastery": {
+    "en": "Fire Mastery",
+    "pt": "Domínio de Fogo"
+  },
+  "fire-penetration-i": {
+    "en": "Fire Penetration I",
+    "pt": "Penetração de Fogo I"
+  },
+  "fire-penetration-ii": {
+    "en": "Fire Penetration II",
+    "pt": "Penetração de Fogo II"
+  },
+  "fire-spell-on-hit": {
+    "en": "Fire Spell on Hit",
+    "pt": "Magia de Fogo ao Atingir"
+  },
+  "fireball": {
+    "en": "Fireball",
+    "pt": "Bola de Fogo"
+  },
+  "firebolt": {
+    "en": "Firebolt",
+    "pt": "Seta Flamejante"
+  },
+  "firestorm": {
+    "en": "Firestorm",
+    "pt": "Tempestade de Fogo"
+  },
+  "fist-of-kalguur": {
+    "en": "Fist Of Kalguur",
+    "pt": "Punho de Kalguur"
+  },
+  "fist-of-war-i": {
+    "en": "Fist of War I",
+    "pt": "Punho da Guerra I"
+  },
+  "fist-of-war-ii": {
+    "en": "Fist of War II",
+    "pt": "Punho da Guerra II"
+  },
+  "fist-of-war-iii": {
+    "en": "Fist of War III",
+    "pt": "Punho da Guerra III"
+  },
+  "flame-breath": {
+    "en": "Flame Breath",
+    "pt": "Sopro de Chamas"
+  },
+  "flame-pillar": {
+    "en": "Flame Pillar",
+    "pt": "Pilar Flamejante"
+  },
+  "flame-wall": {
+    "en": "Flame Wall",
+    "pt": "Parede de Fogo"
+  },
+  "flameblast": {
+    "en": "Flameblast",
+    "pt": "Explosão Flamejante"
+  },
+  "flamepierce": {
+    "en": "Flamepierce",
+    "pt": "Furachama"
+  },
+  "flash-grenade": {
+    "en": "Flash Grenade",
+    "pt": "Granada Ofuscante"
+  },
+  "flicker-strike": {
+    "en": "Flicker Strike",
+    "pt": "Golpe Súbito"
+  },
+  "fluke": {
+    "en": "Fluke",
+    "pt": "Acaso"
+  },
+  "focused-curse": {
+    "en": "Focused Curse",
+    "pt": "Maldição Concentrada"
+  },
+  "font-of-blood": {
+    "en": "Font of Blood",
+    "pt": "Fonte de Sangue"
+  },
+  "font-of-mana": {
+    "en": "Font of Mana",
+    "pt": "Fonte de Mana"
+  },
+  "forge-hammer": {
+    "en": "Forge Hammer",
+    "pt": "Martelo de Forja"
+  },
+  "fork": {
+    "en": "Fork",
+    "pt": "Ramificação"
+  },
+  "fortifying-cry": {
+    "en": "Fortifying Cry",
+    "pt": "Clamor Fortificante"
+  },
+  "fragmentation-rounds": {
+    "en": "Fragmentation Rounds",
+    "pt": "Munições de Fragmentação"
+  },
+  "fragments-of-the-past": {
+    "en": "Fragments Of The Past",
+    "pt": ""
+  },
+  "freeze": {
+    "en": "Freeze",
+    "pt": "Congelar"
+  },
+  "freezefork": {
+    "en": "Freezefork",
+    "pt": "Bifurcagelo"
+  },
+  "freezing-mark": {
+    "en": "Freezing Mark",
+    "pt": "Marca Congelante"
+  },
+  "freezing-salvo": {
+    "en": "Freezing Salvo",
+    "pt": "Salva Congelante"
+  },
+  "freezing-shards": {
+    "en": "Freezing Shards",
+    "pt": "Estilhaços Congelantes"
+  },
+  "frenzied-riposte": {
+    "en": "Frenzied Riposte",
+    "pt": "Riposta Enlouquecida"
+  },
+  "frost-bomb": {
+    "en": "Frost Bomb",
+    "pt": "Bomba Congelante"
+  },
+  "frost-darts": {
+    "en": "Frost Darts",
+    "pt": "Dardos de Gelo"
+  },
+  "frost-nexus": {
+    "en": "Frost Nexus",
+    "pt": "Nexus Congelado"
+  },
+  "frost-wall": {
+    "en": "Frost Wall",
+    "pt": "Parede de Gelo"
+  },
+  "frostbolt": {
+    "en": "Frostbolt",
+    "pt": "Seta Gélida"
+  },
+  "frostfire": {
+    "en": "Frostfire",
+    "pt": "Fogofrio"
+  },
+  "frostflame-nova": {
+    "en": "Frostflame Nova",
+    "pt": "Nova de Chamas Gélidas"
+  },
+  "frozen-locus": {
+    "en": "Frozen Locus",
+    "pt": "Zona Congelante"
+  },
+  "frozen-spite": {
+    "en": "Frozen Spite",
+    "pt": "Rancor Congelado"
+  },
+  "fulminating-concoction": {
+    "en": "Fulminating Concoction",
+    "pt": "Composto Fulminante"
+  },
+  "fulmination": {
+    "en": "Fulmination",
+    "pt": "Fulminação"
+  },
+  "furious-slam": {
+    "en": "Furious Slam",
+    "pt": "Pancada Furiosa"
+  },
+  "fury-of-the-mountain": {
+    "en": "Fury of the Mountain",
+    "pt": "Furor da Montanha"
+  },
+  "future-past": {
+    "en": "Future-Past",
+    "pt": ""
+  },
+  "galvanic-field": {
+    "en": "Galvanic Field",
+    "pt": "Campo Galvânico"
+  },
+  "galvanic-shards": {
+    "en": "Galvanic Shards",
+    "pt": "Fragmentos Galvânicos"
+  },
+  "gambleshot": {
+    "en": "Gambleshot",
+    "pt": "Disparo Arriscado"
+  },
+  "garukhan-s-resolve": {
+    "en": "Garukhan's Resolve",
+    "pt": "Determinação de Garukhan"
+  },
+  "gas-arrow": {
+    "en": "Gas Arrow",
+    "pt": "Flecha Gasosa"
+  },
+  "gas-grenade": {
+    "en": "Gas Grenade",
+    "pt": "Granada Gasosa"
+  },
+  "gathering-storm": {
+    "en": "Gathering Storm",
+    "pt": "Tempestade Iminente"
+  },
+  "gelid-palm": {
+    "en": "Gelid Palm",
+    "pt": ""
+  },
+  "gemini-surge": {
+    "en": "Gemini Surge",
+    "pt": ""
+  },
+  "ghost-dance": {
+    "en": "Ghost Dance",
+    "pt": "Dança Fantasma"
+  },
+  "glacial-bolt": {
+    "en": "Glacial Bolt",
+    "pt": "Seta Glacial"
+  },
+  "glacial-cascade": {
+    "en": "Glacial Cascade",
+    "pt": "Cascata Glacial"
+  },
+  "glacial-lance": {
+    "en": "Glacial Lance",
+    "pt": "Lança Glacial"
+  },
+  "grenade": {
+    "en": "Grenade",
+    "pt": ""
+  },
+  "grim-feast": {
+    "en": "Grim Feast",
+    "pt": "Banquete Funesto"
+  },
+  "grim-pillars": {
+    "en": "Grim Pillars",
+    "pt": "Pilares Funestos"
+  },
+  "guatelitzi-s-ablation": {
+    "en": "Guatelitzi's Ablation",
+    "pt": "Ablação de Guatelitzi"
+  },
+  "haemocrystals": {
+    "en": "Haemocrystals",
+    "pt": "Hemocristais"
+  },
+  "hailstorm-rounds": {
+    "en": "Hailstorm Rounds",
+    "pt": "Munições de Saraivada de Granizo"
+  },
+  "hammer-of-the-gods": {
+    "en": "Hammer of the Gods",
+    "pt": "Martelo dos Deuses"
+  },
+  "hand-of-chayula": {
+    "en": "Hand of Chayula",
+    "pt": "Mão de Chayula"
+  },
+  "harbinger-of-madness": {
+    "en": "Harbinger of Madness",
+    "pt": ""
+  },
+  "hardy-totems-i": {
+    "en": "Hardy Totems I",
+    "pt": "Totens Robustos I"
+  },
+  "hardy-totems-ii": {
+    "en": "Hardy Totems II",
+    "pt": "Totens Robustos II"
+  },
+  "harmonic-remnants-i": {
+    "en": "Harmonic Remnants I",
+    "pt": "Vestígios Harmônicos I"
+  },
+  "harmonic-remnants-ii": {
+    "en": "Harmonic Remnants II",
+    "pt": "Vestígios Harmônicos II"
+  },
+  "hayoxi-s-fulmination": {
+    "en": "Hayoxi's Fulmination",
+    "pt": "Fulminação de Hayoxi"
+  },
+  "healing-runes": {
+    "en": "Healing Runes",
+    "pt": "Runas Curativas"
+  },
+  "heart-of-ice": {
+    "en": "Heart of Ice",
+    "pt": "Coração de Gelo"
+  },
+  "heavy-swing": {
+    "en": "Heavy Swing",
+    "pt": "Golpe Poderoso"
+  },
+  "heft": {
+    "en": "Heft",
+    "pt": "Robustez"
+  },
+  "heightened-accuracy-i": {
+    "en": "Heightened Accuracy I",
+    "pt": "Precisão Elevada I"
+  },
+  "heightened-accuracy-ii": {
+    "en": "Heightened Accuracy II",
+    "pt": "Precisão Elevada II"
+  },
+  "heightened-curse": {
+    "en": "Heightened Curse",
+    "pt": "Maldição Intensificada"
+  },
+  "helbrym-s-hide": {
+    "en": "Helbrym's Hide",
+    "pt": "Couro de Helbrym"
+  },
+  "her-declaration": {
+    "en": "Her Declaration",
+    "pt": "Sua Declaração"
+  },
+  "herald-of-ash": {
+    "en": "Herald of Ash",
+    "pt": "Arauto Vulcânico"
+  },
+  "herald-of-blood": {
+    "en": "Herald of Blood",
+    "pt": "Arauto Sangrento"
+  },
+  "herald-of-ice": {
+    "en": "Herald of Ice",
+    "pt": "Arauto Glacial"
+  },
+  "herald-of-plague": {
+    "en": "Herald of Plague",
+    "pt": "Arauto Pestilento"
+  },
+  "herald-of-the-royal-queen": {
+    "en": "Herald of the Royal Queen",
+    "pt": ""
+  },
+  "herald-of-thunder": {
+    "en": "Herald of Thunder",
+    "pt": "Arauto Trovejante"
+  },
+  "herbalism-i": {
+    "en": "Herbalism I",
+    "pt": "Herbalismo I"
+  },
+  "herbalism-ii": {
+    "en": "Herbalism II",
+    "pt": "Herbalismo II"
+  },
+  "hex-bloom": {
+    "en": "Hex Bloom",
+    "pt": "Exuberância Mágica"
+  },
+  "hexblast": {
+    "en": "Hexblast",
+    "pt": "Feitiço Explosivo"
+  },
+  "high-velocity-rounds": {
+    "en": "High Velocity Rounds",
+    "pt": "Munições de Alta Velocidade"
+  },
+  "his-foul-emergence": {
+    "en": "His Foul Emergence",
+    "pt": ""
+  },
+  "his-scattering-calamity": {
+    "en": "His Scattering Calamity",
+    "pt": ""
+  },
+  "his-vile-intrusion": {
+    "en": "His Vile Intrusion",
+    "pt": ""
+  },
+  "his-winnowing-flame": {
+    "en": "His Winnowing Flame",
+    "pt": ""
+  },
+  "hit-and-run": {
+    "en": "Hit and Run",
+    "pt": "Bater e Correr"
+  },
+  "hollow-focus": {
+    "en": "Hollow Focus",
+    "pt": "Concentração Oca"
+  },
+  "hollow-form": {
+    "en": "Hollow Form",
+    "pt": "Forma Oca"
+  },
+  "hollow-resonance": {
+    "en": "Hollow Resonance",
+    "pt": "Ressonância Oca"
+  },
+  "hollow-shell": {
+    "en": "Hollow Shell",
+    "pt": "Concha Oca"
+  },
+  "holy-descent": {
+    "en": "Holy Descent",
+    "pt": "Descida Sagrada"
+  },
+  "hulking-minions": {
+    "en": "Hulking Minions",
+    "pt": "Lacaios Corpulentos"
+  },
+  "ice-bite-i": {
+    "en": "Ice Bite I",
+    "pt": "Mordida Congelante I"
+  },
+  "ice-bite-ii": {
+    "en": "Ice Bite II",
+    "pt": "Mordida Congelante II"
+  },
+  "ice-fragments": {
+    "en": "Ice Fragments",
+    "pt": ""
+  },
+  "ice-nova": {
+    "en": "Ice Nova",
+    "pt": "Nova Glacial"
+  },
+  "ice-shards": {
+    "en": "Ice Shards",
+    "pt": "Estacas de Gelo"
+  },
+  "ice-shot": {
+    "en": "Ice Shot",
+    "pt": "Disparo de Gelo"
+  },
+  "ice-strike": {
+    "en": "Ice Strike",
+    "pt": "Golpe de Gelo"
+  },
+  "ice-tipped-arrows": {
+    "en": "Ice-Tipped Arrows",
+    "pt": "Flechas de Ponta de Gelo"
+  },
+  "icestorm": {
+    "en": "Icestorm",
+    "pt": ""
+  },
+  "ignite-i": {
+    "en": "Ignite I",
+    "pt": "Incêndio I"
+  },
+  "ignite-ii": {
+    "en": "Ignite II",
+    "pt": "Incêndio II"
+  },
+  "ignite-iii": {
+    "en": "Ignite III",
+    "pt": "Incêndio III"
+  },
+  "immolate": {
+    "en": "Immolate",
+    "pt": "Imolação"
+  },
+  "impact-shockwave": {
+    "en": "Impact Shockwave",
+    "pt": "Onda de Choque de Impacto"
+  },
+  "impale": {
+    "en": "Impale",
+    "pt": "Empalamento"
+  },
+  "impending-doom": {
+    "en": "Impending Doom",
+    "pt": "Destruição Iminente"
+  },
+  "impurity": {
+    "en": "Impurity",
+    "pt": "Impureza"
+  },
+  "incendiary-shot": {
+    "en": "Incendiary Shot",
+    "pt": "Disparo Incendiário"
+  },
+  "incinerate": {
+    "en": "Incinerate",
+    "pt": "Incineração"
+  },
+  "incision": {
+    "en": "Incision",
+    "pt": "Incisão"
+  },
+  "inevitable-agony": {
+    "en": "Inevitable Agony",
+    "pt": "Agonia Inevitável"
+  },
+  "infernal-cry": {
+    "en": "Infernal Cry",
+    "pt": "Clamor Infernal"
+  },
+  "infernal-legion-i": {
+    "en": "Infernal Legion I",
+    "pt": "Legião Infernal I"
+  },
+  "infernal-legion-ii": {
+    "en": "Infernal Legion II",
+    "pt": "Legião Infernal II"
+  },
+  "infernal-legion-iii": {
+    "en": "Infernal Legion III",
+    "pt": "Legião Infernal III"
+  },
+  "inhibitor": {
+    "en": "Inhibitor",
+    "pt": "Inibidor"
+  },
+  "innervate": {
+    "en": "Innervate",
+    "pt": "Avivamento"
+  },
+  "intense-agony": {
+    "en": "Intense Agony",
+    "pt": "Agonia Intensa"
+  },
+  "into-the-breach": {
+    "en": "Into the Breach",
+    "pt": "Na Fenda"
+  },
+  "iron-ward": {
+    "en": "Iron Ward",
+    "pt": "Salvaguarda de Ferro"
+  },
+  "ixchel-s-torment": {
+    "en": "Ixchel's Torment",
+    "pt": "Tormento de Ixchel"
+  },
+  "jagged-ground-i": {
+    "en": "Jagged Ground I",
+    "pt": "Chão de Estacas I"
+  },
+  "jagged-ground-ii": {
+    "en": "Jagged Ground II",
+    "pt": "Chão de Estacas II"
+  },
+  "kalisa-s-crescendo": {
+    "en": "Kalisa's Crescendo",
+    "pt": "Crescente de Kalisa"
+  },
+  "kaom-s-madness": {
+    "en": "Kaom's Madness",
+    "pt": "Loucura de Kaom"
+  },
+  "kelari-s-malediction": {
+    "en": "Kelari's Malediction",
+    "pt": "Esconjurar de Kelari"
+  },
+  "kelari-the-tainted-sands": {
+    "en": "Kelari, the Tainted Sands",
+    "pt": "Kelari, as Areias Maculadas"
+  },
+  "khatal-s-rejuvenation": {
+    "en": "Khatal's Rejuvenation",
+    "pt": "Rejuvenescimento de Khatal"
+  },
+  "killing-palm": {
+    "en": "Killing Palm",
+    "pt": "Palma Mortal"
+  },
+  "kulemak-s-dominion": {
+    "en": "Kulemak's Dominion",
+    "pt": "Domínio de Kulemak"
+  },
+  "kurgal-s-leash": {
+    "en": "Kurgal's Leash",
+    "pt": "Coleira de Kurgal"
+  },
+  "last-gasp": {
+    "en": "Last Gasp",
+    "pt": "Último Suspiro"
+  },
+  "lasting-shock": {
+    "en": "Lasting Shock",
+    "pt": "Eletrificação Duradoura"
+  },
+  "leap-slam": {
+    "en": "Leap Slam",
+    "pt": "Salto Impactante"
+  },
+  "leylines": {
+    "en": "Leylines",
+    "pt": "Fluxos Energéticos"
+  },
+  "life-leech-i": {
+    "en": "Life Leech I",
+    "pt": "Roubo de Vida I"
+  },
+  "life-leech-ii": {
+    "en": "Life Leech II",
+    "pt": "Roubo de Vida II"
+  },
+  "life-leech-iii": {
+    "en": "Life Leech III",
+    "pt": "Roubo de Vida III"
+  },
+  "life-remnants": {
+    "en": "Life Remnants",
+    "pt": "Vestígios de Vida"
+  },
+  "lightning-arrow": {
+    "en": "Lightning Arrow",
+    "pt": "Flecha Relampejante"
+  },
+  "lightning-attunement": {
+    "en": "Lightning Attunement",
+    "pt": "Sintonia com a Eletricidade"
+  },
+  "lightning-bolt": {
+    "en": "Lightning Bolt",
+    "pt": "Relâmpago"
+  },
+  "lightning-conduit": {
+    "en": "Lightning Conduit",
+    "pt": "Conduíte de Raios"
+  },
+  "lightning-exposure": {
+    "en": "Lightning Exposure",
+    "pt": "Exposição à Eletricidade"
+  },
+  "lightning-mastery": {
+    "en": "Lightning Mastery",
+    "pt": "Domínio Elétrico"
+  },
+  "lightning-penetration": {
+    "en": "Lightning Penetration",
+    "pt": "Penetração Elétrica"
+  },
+  "lightning-rod": {
+    "en": "Lightning Rod",
+    "pt": "Para-raios"
+  },
+  "lightning-spear": {
+    "en": "Lightning Spear",
+    "pt": "Lança Relampejante"
+  },
+  "lightning-warp": {
+    "en": "Lightning Warp",
+    "pt": "Teletransporte Relampejante"
+  },
+  "lingering-illusion": {
+    "en": "Lingering Illusion",
+    "pt": "Ilusão Persistente"
+  },
+  "living-bomb": {
+    "en": "Living Bomb",
+    "pt": "Bomba Viva"
+  },
+  "living-lightning": {
+    "en": "Living Lightning",
+    "pt": "Relâmpago Vivo"
+  },
+  "living-lightning-ii": {
+    "en": "Living Lightning II",
+    "pt": "Relâmpago Vivo II"
+  },
+  "longshot-i": {
+    "en": "Longshot I",
+    "pt": "Disparo Longo I"
+  },
+  "longshot-ii": {
+    "en": "Longshot II",
+    "pt": "Disparo Longo II"
+  },
+  "loyalty": {
+    "en": "Loyalty",
+    "pt": "Lealdade"
+  },
+  "lunar-assault": {
+    "en": "Lunar Assault",
+    "pt": "Ataque Lunar"
+  },
+  "lunar-blessing": {
+    "en": "Lunar Blessing",
+    "pt": "Bênção Lunar"
+  },
+  "mace-strike": {
+    "en": "Mace Strike",
+    "pt": "Golpe com Maça"
+  },
+  "magma-barrier": {
+    "en": "Magma Barrier",
+    "pt": "Barreira de Magma"
+  },
+  "magnetic-salvo": {
+    "en": "Magnetic Salvo",
+    "pt": "Salva Magnética"
+  },
+  "magnified-area-i": {
+    "en": "Magnified Area I",
+    "pt": "Área Amplificada I"
+  },
+  "magnified-area-ii": {
+    "en": "Magnified Area II",
+    "pt": "Área Amplificada II"
+  },
+  "maim": {
+    "en": "Maim",
+    "pt": "Mutilação"
+  },
+  "malice": {
+    "en": "Malice",
+    "pt": "Malícia"
+  },
+  "mana-drain": {
+    "en": "Mana Drain",
+    "pt": "Drenar Mana"
+  },
+  "mana-flare": {
+    "en": "Mana Flare",
+    "pt": "Sinalizador de Mana"
+  },
+  "mana-leech": {
+    "en": "Mana Leech",
+    "pt": "Roubar Mana"
+  },
+  "mana-remnants": {
+    "en": "Mana Remnants",
+    "pt": "Vestígios de Mana"
+  },
+  "mana-tempest": {
+    "en": "Mana Tempest",
+    "pt": "Tormenta de Mana"
+  },
+  "manifest-weapon": {
+    "en": "Manifest Weapon",
+    "pt": "Manifestar Arma"
+  },
+  "mantra-of-destruction": {
+    "en": "Mantra of Destruction",
+    "pt": "Mantra de Destruição"
+  },
+  "mark-for-death": {
+    "en": "Mark for Death",
+    "pt": "Marcar para Morrer"
+  },
+  "mark-for-death-ii": {
+    "en": "Mark for Death II",
+    "pt": "Marcar para Morrer II"
+  },
+  "mark-of-siphoning": {
+    "en": "Mark of Siphoning",
+    "pt": "Marca do Sifão"
+  },
+  "mark-of-siphoning-ii": {
+    "en": "Mark of Siphoning II",
+    "pt": "Marca do Sifão II"
+  },
+  "maul": {
+    "en": "Maul",
+    "pt": "Dilacerar"
+  },
+  "meat-shield-i": {
+    "en": "Meat Shield I",
+    "pt": "Bucha de Canhão I"
+  },
+  "meat-shield-ii": {
+    "en": "Meat Shield II",
+    "pt": "Bucha de Canhão II"
+  },
+  "meditate": {
+    "en": "Meditate",
+    "pt": "Meditar"
+  },
+  "medved-s-felling": {
+    "en": "Medved's Felling",
+    "pt": "Sentimento de Medved"
+  },
+  "midnight-zenith": {
+    "en": "Midnight Zenith",
+    "pt": ""
+  },
+  "minion-instability": {
+    "en": "Minion Instability",
+    "pt": "Instabilidade de Lacaio"
+  },
+  "minion-mastery": {
+    "en": "Minion Mastery",
+    "pt": "Domínio de Lacaios"
+  },
+  "minion-pact-i": {
+    "en": "Minion Pact I",
+    "pt": "Pacto do Lacaio I"
+  },
+  "minion-pact-ii": {
+    "en": "Minion Pact II",
+    "pt": "Pacto do Lacaio II"
+  },
+  "minion-splash-i": {
+    "en": "Minion Splash I",
+    "pt": "Propagar Dano de Lacaio I"
+  },
+  "minion-splash-ii": {
+    "en": "Minion Splash II",
+    "pt": "Propagar Dano de Lacaio II"
+  },
+  "mirage-archer": {
+    "en": "Mirage Archer",
+    "pt": "Arqueiro Miragem"
+  },
+  "mirage-deadeye": {
+    "en": "Mirage Deadeye",
+    "pt": "Atiradora Miragem"
+  },
+  "mirror-of-refraction": {
+    "en": "Mirror of Refraction",
+    "pt": "Espelho de Refração"
+  },
+  "mist-raven": {
+    "en": "Mist Raven",
+    "pt": ""
+  },
+  "molten-blast": {
+    "en": "Molten Blast",
+    "pt": "Explosão Vulcânica"
+  },
+  "molten-crash": {
+    "en": "Molten Crash",
+    "pt": ""
+  },
+  "molten-shower": {
+    "en": "Molten Shower",
+    "pt": ""
+  },
+  "moment-of-vulnerability": {
+    "en": "Moment of Vulnerability",
+    "pt": "Momento de Vulnerabilidade"
+  },
+  "morgana-s-tempest": {
+    "en": "Morgana's Tempest",
+    "pt": "Tormenta de Morgana"
+  },
+  "morrigan-s-insight": {
+    "en": "Morrigan's Insight",
+    "pt": ""
+  },
+  "mortar-cannon": {
+    "en": "Mortar Cannon",
+    "pt": "Canhão Morteiro"
+  },
+  "multishot-i": {
+    "en": "Multishot I",
+    "pt": "Tiro Múltiplo I"
+  },
+  "multishot-ii": {
+    "en": "Multishot II",
+    "pt": "Tiro Múltiplo II"
+  },
+  "muster": {
+    "en": "Muster",
+    "pt": "Reunião"
+  },
+  "mysticism-i": {
+    "en": "Mysticism I",
+    "pt": "Misticismo I"
+  },
+  "mysticism-ii": {
+    "en": "Mysticism II",
+    "pt": "Misticismo II"
+  },
+  "navira-the-last-mirage": {
+    "en": "Navira, the Last Mirage",
+    "pt": "Navira, a Última Miragem"
+  },
+  "neural-overload": {
+    "en": "Neural Overload",
+    "pt": "Sobrecarga Neural"
+  },
+  "nimble-reload": {
+    "en": "Nimble Reload",
+    "pt": "Recarregamento Ágil"
+  },
+  "nova-projectiles-i": {
+    "en": "Nova Projectiles I",
+    "pt": "Projéteis de Nova I"
+  },
+  "nova-projectiles-ii": {
+    "en": "Nova Projectiles II",
+    "pt": "Projéteis de Nova II"
+  },
+  "oil-barrage": {
+    "en": "Oil Barrage",
+    "pt": "Rajada de Óleo"
+  },
+  "oil-grenade": {
+    "en": "Oil Grenade",
+    "pt": "Granada de Óleo"
+  },
+  "oisin-s-oath": {
+    "en": "Oisin's Oath",
+    "pt": ""
+  },
+  "olroth-s-conviction": {
+    "en": "Olroth's Conviction",
+    "pt": "Convicção de Olroth"
+  },
+  "olroth-s-hubris": {
+    "en": "Olroth's Hubris",
+    "pt": "Arrogância de Olroth"
+  },
+  "orb-of-storms": {
+    "en": "Orb of Storms",
+    "pt": "Orbe Trovejante"
+  },
+  "overcharge": {
+    "en": "Overcharge",
+    "pt": "Sobrecarga"
+  },
+  "overextend": {
+    "en": "Overextend",
+    "pt": "Superextensão"
+  },
+  "overreach": {
+    "en": "Overreach",
+    "pt": "Extrapolar"
+  },
+  "overwhelming-presence": {
+    "en": "Overwhelming Presence",
+    "pt": "Presença Sobrepujante"
+  },
+  "pain-offering": {
+    "en": "Pain Offering",
+    "pt": "Oferenda Dolorosa"
+  },
+  "paquate-s-pact": {
+    "en": "Paquate's Pact",
+    "pt": "Pacto de Paquate"
+  },
+  "parry": {
+    "en": "Parry",
+    "pt": "Aparar"
+  },
+  "payload": {
+    "en": "Payload",
+    "pt": "Ogiva"
+  },
+  "perfect-strike": {
+    "en": "Perfect Strike",
+    "pt": "Golpe Perfeito"
+  },
+  "perfected-endurance": {
+    "en": "Perfected Endurance",
+    "pt": "Tolerância Aperfeiçoada"
+  },
+  "permafrost-bolts": {
+    "en": "Permafrost Bolts",
+    "pt": "Setas de Gelo Perpétuo"
+  },
+  "phantasmal-arrow": {
+    "en": "Phantasmal Arrow",
+    "pt": ""
+  },
+  "physical-mastery": {
+    "en": "Physical Mastery",
+    "pt": "Domínio Físico"
+  },
+  "pierce-i": {
+    "en": "Pierce I",
+    "pt": "Perfuração I"
+  },
+  "pierce-ii": {
+    "en": "Pierce II",
+    "pt": "Perfuração II"
+  },
+  "pierce-iii": {
+    "en": "Pierce III",
+    "pt": "Perfuração III"
+  },
+  "pin-i": {
+    "en": "Pin I",
+    "pt": "Aprisionamento I"
+  },
+  "pin-ii": {
+    "en": "Pin II",
+    "pt": "Aprisionamento II"
+  },
+  "pin-iii": {
+    "en": "Pin III",
+    "pt": "Aprisionamento III"
+  },
+  "pinnacle-of-power": {
+    "en": "Pinnacle of Power",
+    "pt": ""
+  },
+  "plague-bearer": {
+    "en": "Plague Bearer",
+    "pt": "Porta-pestes"
+  },
+  "plasma-blast": {
+    "en": "Plasma Blast",
+    "pt": "Explosão de Plasma"
+  },
+  "poison-i": {
+    "en": "Poison I",
+    "pt": "Envenenamento I"
+  },
+  "poison-ii": {
+    "en": "Poison II",
+    "pt": "Envenenamento II"
+  },
+  "poison-iii": {
+    "en": "Poison III",
+    "pt": "Envenenamento III"
+  },
+  "poison-spores": {
+    "en": "Poison Spores",
+    "pt": "Esporos Venenosos"
+  },
+  "poisonburst-arrow": {
+    "en": "Poisonburst Arrow",
+    "pt": "Flecha de Explosão Venenosa"
+  },
+  "potent-exposure": {
+    "en": "Potent Exposure",
+    "pt": "Exposição Poderosa"
+  },
+  "pounce": {
+    "en": "Pounce",
+    "pt": "Bote"
+  },
+  "power-siphon": {
+    "en": "Power Siphon",
+    "pt": "Sifão de Poder"
+  },
+  "powered-by-verisium": {
+    "en": "Powered by Verisium",
+    "pt": "Potencialização por Verísio"
+  },
+  "practical-magic-i": {
+    "en": "Practical Magic I",
+    "pt": "Magia Realista I"
+  },
+  "practical-magic-ii": {
+    "en": "Practical Magic II",
+    "pt": "Magia Realista II"
+  },
+  "practiced-combo": {
+    "en": "Practiced Combo",
+    "pt": "Combo Ensaiado"
+  },
+  "precision-i": {
+    "en": "Precision I",
+    "pt": "Precisão I"
+  },
+  "precision-ii": {
+    "en": "Precision II",
+    "pt": "Precisão II"
+  },
+  "primal-bounty": {
+    "en": "Primal Bounty",
+    "pt": "Recompensa Primal"
+  },
+  "primal-strikes": {
+    "en": "Primal Strikes",
+    "pt": "Golpes Primais"
+  },
+  "profane-ritual": {
+    "en": "Profane Ritual",
+    "pt": "Ritual Profano"
+  },
+  "profanity-i": {
+    "en": "Profanity I",
+    "pt": "Profanação I"
+  },
+  "profanity-ii": {
+    "en": "Profanity II",
+    "pt": "Profanação II"
+  },
+  "projectile-acceleration-i": {
+    "en": "Projectile Acceleration I",
+    "pt": "Aceleração de Projétil I"
+  },
+  "projectile-acceleration-ii": {
+    "en": "Projectile Acceleration II",
+    "pt": "Aceleração de Projétil II"
+  },
+  "projectile-acceleration-iii": {
+    "en": "Projectile Acceleration III",
+    "pt": "Aceleração de Projétil III"
+  },
+  "projectile-deceleration-i": {
+    "en": "Projectile Deceleration I",
+    "pt": "Desaceleração de Projétil I"
+  },
+  "projectile-deceleration-ii": {
+    "en": "Projectile Deceleration II",
+    "pt": "Desaceleração de Projétil II"
+  },
+  "prolonged-duration-i": {
+    "en": "Prolonged Duration I",
+    "pt": "Duração Prolongada I"
+  },
+  "prolonged-duration-ii": {
+    "en": "Prolonged Duration II",
+    "pt": "Duração Prolongada II"
+  },
+  "prototype-seventeen": {
+    "en": "Prototype Seventeen",
+    "pt": "Protótipo Dezessete"
+  },
+  "punch-through": {
+    "en": "Punch Through",
+    "pt": "Golpe Perfurante"
+  },
+  "purity-of-fire": {
+    "en": "Purity of Fire",
+    "pt": "Pureza de Fogo"
+  },
+  "purity-of-ice": {
+    "en": "Purity of Ice",
+    "pt": "Pureza de Gelo"
+  },
+  "purity-of-lightning": {
+    "en": "Purity of Lightning",
+    "pt": "Pureza Elétrica"
+  },
+  "pursuit-i": {
+    "en": "Pursuit I",
+    "pt": "Busca I"
+  },
+  "pursuit-ii": {
+    "en": "Pursuit II",
+    "pt": "Busca II"
+  },
+  "pursuit-iii": {
+    "en": "Pursuit III",
+    "pt": "Busca III"
+  },
+  "quarterstaff-strike": {
+    "en": "Quarterstaff Strike",
+    "pt": "Golpe com Bastão"
+  },
+  "quill-burst": {
+    "en": "Quill Burst",
+    "pt": "Rajada de Cálamos"
+  },
+  "rage-i": {
+    "en": "Rage I",
+    "pt": "Fúria I"
+  },
+  "rage-ii": {
+    "en": "Rage II",
+    "pt": "Fúria II"
+  },
+  "rage-iii": {
+    "en": "Rage III",
+    "pt": "Fúria III"
+  },
+  "raging-cry": {
+    "en": "Raging Cry",
+    "pt": "Clamor Furioso"
+  },
+  "raging-spirits": {
+    "en": "Raging Spirits",
+    "pt": "Espíritos Furiosos"
+  },
+  "rain-of-arrows": {
+    "en": "Rain of Arrows",
+    "pt": "Chuva de Flechas"
+  },
+  "rain-of-blades": {
+    "en": "Rain of Blades",
+    "pt": "Chuva de Lâminas"
+  },
+  "raise-shield": {
+    "en": "Raise Shield",
+    "pt": "Erguer Escudo"
+  },
+  "raise-zombie": {
+    "en": "Raise Zombie",
+    "pt": "Criar Zumbi"
+  },
+  "rake": {
+    "en": "Rake",
+    "pt": "Estraçalhar"
+  },
+  "rakiata-s-flow": {
+    "en": "Rakiata's Flow",
+    "pt": "Fluxo de Rakiata"
+  },
+  "rampage": {
+    "en": "Rampage",
+    "pt": "Furor"
+  },
+  "rapid-assault": {
+    "en": "Rapid Assault",
+    "pt": "Ataque Rápido"
+  },
+  "rapid-attacks-i": {
+    "en": "Rapid Attacks I",
+    "pt": "Ataques Rápidos I"
+  },
+  "rapid-attacks-ii": {
+    "en": "Rapid Attacks II",
+    "pt": "Ataques Rápidos II"
+  },
+  "rapid-attacks-iii": {
+    "en": "Rapid Attacks III",
+    "pt": "Ataques Rápidos III"
+  },
+  "rapid-casting-i": {
+    "en": "Rapid Casting I",
+    "pt": "Conjuração Rápida I"
+  },
+  "rapid-casting-ii": {
+    "en": "Rapid Casting II",
+    "pt": "Conjuração Rápida II"
+  },
+  "rapid-casting-iii": {
+    "en": "Rapid Casting III",
+    "pt": "Conjuração Rápida III"
+  },
+  "rapid-shot": {
+    "en": "Rapid Shot",
+    "pt": "Disparo Rápido"
+  },
+  "ratha-s-assault": {
+    "en": "Ratha's Assault",
+    "pt": "Ataque de Ratha"
+  },
+  "ravenous-swarm": {
+    "en": "Ravenous Swarm",
+    "pt": "Enxame Voraz"
+  },
+  "reap": {
+    "en": "Reap",
+    "pt": "Ceifar"
+  },
+  "reaper-s-invocation": {
+    "en": "Reaper's Invocation",
+    "pt": "Invocação do Ceifador"
+  },
+  "rearm-i": {
+    "en": "Rearm I",
+    "pt": "Rearmamento I"
+  },
+  "rearm-ii": {
+    "en": "Rearm II",
+    "pt": "Rearmamento II"
+  },
+  "refraction-i": {
+    "en": "Refraction I",
+    "pt": "Refração I"
+  },
+  "refraction-ii": {
+    "en": "Refraction II",
+    "pt": "Refração II"
+  },
+  "refraction-iii": {
+    "en": "Refraction III",
+    "pt": "Refração III"
+  },
+  "refutation": {
+    "en": "Refutation",
+    "pt": "Refutação"
+  },
+  "reinforced-totems-i": {
+    "en": "Reinforced Totems I",
+    "pt": "Totens Reforçados I"
+  },
+  "reinforced-totems-ii": {
+    "en": "Reinforced Totems II",
+    "pt": "Totens Reforçados II"
+  },
+  "remnant-potency-i": {
+    "en": "Remnant Potency I",
+    "pt": "Potência dos Vestígios I"
+  },
+  "remnant-potency-ii": {
+    "en": "Remnant Potency II",
+    "pt": "Potência dos Vestígios II"
+  },
+  "remnant-potency-iii": {
+    "en": "Remnant Potency III",
+    "pt": "Potência dos Vestígios III"
+  },
+  "remnants-of-kalguur": {
+    "en": "Remnants of Kalguur",
+    "pt": "Vestígios de Kalguur"
+  },
+  "rend": {
+    "en": "Rend",
+    "pt": "Rasgar"
+  },
+  "rending-apex": {
+    "en": "Rending Apex",
+    "pt": "Ápice Dilacerante"
+  },
+  "repulsion": {
+    "en": "Repulsion",
+    "pt": "Repulsão"
+  },
+  "requiem": {
+    "en": "Requiem",
+    "pt": ""
+  },
+  "resonating-shield": {
+    "en": "Resonating Shield",
+    "pt": "Escudo Ressonante"
+  },
+  "retaliate-i": {
+    "en": "Retaliate I",
+    "pt": "Retaliação I"
+  },
+  "retaliate-ii": {
+    "en": "Retaliate II",
+    "pt": "Retaliação II"
+  },
+  "retreat-i": {
+    "en": "Retreat I",
+    "pt": "Recuo I"
+  },
+  "retreat-ii": {
+    "en": "Retreat II",
+    "pt": "Recuo II"
+  },
+  "retreat-iii": {
+    "en": "Retreat III",
+    "pt": "Recuo III"
+  },
+  "reverberate": {
+    "en": "Reverberate",
+    "pt": "Reverberação"
+  },
+  "rhoa-mount": {
+    "en": "Rhoa Mount",
+    "pt": "Montaria Rhoa"
+  },
+  "ricochet-i": {
+    "en": "Ricochet I",
+    "pt": "Ricochete I"
+  },
+  "ricochet-ii": {
+    "en": "Ricochet II",
+    "pt": "Ricochete II"
+  },
+  "righteous-descent": {
+    "en": "Righteous Descent",
+    "pt": ""
+  },
+  "rigwald-s-ferocity": {
+    "en": "Rigwald's Ferocity",
+    "pt": "Ferocidade de Rigwald"
+  },
+  "rip": {
+    "en": "Rip",
+    "pt": "Talho"
+  },
+  "rite-of-restoration": {
+    "en": "Rite of Restoration",
+    "pt": ""
+  },
+  "ritual-sacrifice": {
+    "en": "Ritual Sacrifice",
+    "pt": "Ritual de Sacrifício"
+  },
+  "ritualistic-curse": {
+    "en": "Ritualistic Curse",
+    "pt": "Maldição Ritualística"
+  },
+  "rolling-magma": {
+    "en": "Rolling Magma",
+    "pt": "Esfera Magmática"
+  },
+  "rolling-slam": {
+    "en": "Rolling Slam",
+    "pt": "Pancada Giratória"
+  },
+  "romira-s-requital": {
+    "en": "Romira's Requital",
+    "pt": "Retribuição de Romira"
+  },
+  "runeforged-blades": {
+    "en": "Runeforged Blades",
+    "pt": "Lâminas Runiforjadas"
+  },
+  "runic-extraction": {
+    "en": "Runic Extraction",
+    "pt": "Extração Rúnica"
+  },
+  "runic-infusion": {
+    "en": "Runic Infusion",
+    "pt": "Infusão Rúnica"
+  },
+  "runic-reprieve": {
+    "en": "Runic Reprieve",
+    "pt": "Alívio Rúnico"
+  },
+  "runic-tempering": {
+    "en": "Runic Tempering",
+    "pt": ""
+  },
+  "rupture": {
+    "en": "Rupture",
+    "pt": "Ruptura"
+  },
+  "ruzhan-the-blazing-sword": {
+    "en": "Ruzhan, the Blazing Sword",
+    "pt": "Ruzhan, a Espada Fulgurante"
+  },
+  "sacrifice": {
+    "en": "Sacrifice",
+    "pt": "Sacrifício"
+  },
+  "sacrificial-lamb-i": {
+    "en": "Sacrificial Lamb I",
+    "pt": "Cordeiro Sacrificial I"
+  },
+  "sacrificial-lamb-ii": {
+    "en": "Sacrificial Lamb II",
+    "pt": "Cordeiro Sacrificial II"
+  },
+  "salvo": {
+    "en": "Salvo",
+    "pt": "Salva"
+  },
+  "sanguine-revelry": {
+    "en": "Sanguine Revelry",
+    "pt": ""
+  },
+  "savage-fury": {
+    "en": "Savage Fury",
+    "pt": "Furor Selvagem"
+  },
+  "scavenged-plating": {
+    "en": "Scavenged Plating",
+    "pt": "Blindagem Reciclada"
+  },
+  "scouring-flame": {
+    "en": "Scouring Flame",
+    "pt": "Chama do Expurgo"
+  },
+  "searing-flame-i": {
+    "en": "Searing Flame I",
+    "pt": "Chama Calcinante I"
+  },
+  "searing-flame-ii": {
+    "en": "Searing Flame II",
+    "pt": "Chama Calcinante II"
+  },
+  "seismic-cry": {
+    "en": "Seismic Cry",
+    "pt": "Clamor Sísmico"
+  },
+  "selfless-remnants": {
+    "en": "Selfless Remnants",
+    "pt": "Vestígios Generosos"
+  },
+  "seraph-s-heart": {
+    "en": "Seraph's Heart",
+    "pt": "Coração do Serafim"
+  },
+  "shard-scavenger": {
+    "en": "Shard Scavenger",
+    "pt": "Reciclagem de Fragmentos"
+  },
+  "shattering-concoction": {
+    "en": "Shattering Concoction",
+    "pt": "Composto Devastador"
+  },
+  "shattering-palm": {
+    "en": "Shattering Palm",
+    "pt": "Palma Estilhaçante"
+  },
+  "shattering-spite": {
+    "en": "Shattering Spite",
+    "pt": ""
+  },
+  "shield-charge": {
+    "en": "Shield Charge",
+    "pt": "Investida com Escudo"
+  },
+  "shield-wall": {
+    "en": "Shield Wall",
+    "pt": "Parede de Escudos"
+  },
+  "shock": {
+    "en": "Shock",
+    "pt": "Eletrificar"
+  },
+  "shock-conduction": {
+    "en": "Shock Conduction",
+    "pt": "Condutividade Elétrica"
+  },
+  "shock-conduction-ii": {
+    "en": "Shock Conduction II",
+    "pt": "Condutividade Elétrica II"
+  },
+  "shock-siphon": {
+    "en": "Shock Siphon",
+    "pt": "Sifão Elétrico"
+  },
+  "shockburst-rounds": {
+    "en": "Shockburst Rounds",
+    "pt": "Munições Eletrosivas"
+  },
+  "shockchain-arrow": {
+    "en": "Shockchain Arrow",
+    "pt": "Flecha de Corrente Elétrica"
+  },
+  "shocking-leap": {
+    "en": "Shocking Leap",
+    "pt": "Salto Eletrificante"
+  },
+  "shockwave-totem": {
+    "en": "Shockwave Totem",
+    "pt": "Totem Sísmico"
+  },
+  "shred": {
+    "en": "Shred",
+    "pt": "Retalhar"
+  },
+  "siege-ballista": {
+    "en": "Siege Ballista",
+    "pt": "Balista de Cerco"
+  },
+  "siege-cascade": {
+    "en": "Siege Cascade",
+    "pt": "Saraivada de Cerco"
+  },
+  "sigil-of-power": {
+    "en": "Sigil of Power",
+    "pt": "Signo do Poder"
+  },
+  "sione-s-temper": {
+    "en": "Sione's Temper",
+    "pt": "Temperamento de Sione"
+  },
+  "siphon-elements": {
+    "en": "Siphon Elements",
+    "pt": "Sifão de Elementos"
+  },
+  "siphoning-strike": {
+    "en": "Siphoning Strike",
+    "pt": "Golpe Ionizante"
+  },
+  "skeletal-arsonist": {
+    "en": "Skeletal Arsonist",
+    "pt": "Incendiário Descarnado"
+  },
+  "skeletal-brute": {
+    "en": "Skeletal Brute",
+    "pt": "Brutamontes Descarnado"
+  },
+  "skeletal-cleric": {
+    "en": "Skeletal Cleric",
+    "pt": "Clérigo Descarnado"
+  },
+  "skeletal-frost-mage": {
+    "en": "Skeletal Frost Mage",
+    "pt": "Mago da Geada Descarnado"
+  },
+  "skeletal-reaver": {
+    "en": "Skeletal Reaver",
+    "pt": "Aniquilador Descarnado"
+  },
+  "skeletal-sniper": {
+    "en": "Skeletal Sniper",
+    "pt": "Franco-atirador Descarnado"
+  },
+  "skeletal-storm-mage": {
+    "en": "Skeletal Storm Mage",
+    "pt": "Mago da Tempestade Descarnado"
+  },
+  "skeletal-warrior": {
+    "en": "Skeletal Warrior",
+    "pt": "Guerreiro Descarnado"
+  },
+  "skittering-stone-i": {
+    "en": "Skittering Stone I",
+    "pt": "Pedra Rastejante I"
+  },
+  "skittering-stone-ii": {
+    "en": "Skittering Stone II",
+    "pt": "Pedra Rastejante II"
+  },
+  "skyfall": {
+    "en": "Skyfall",
+    "pt": "Céu em Queda"
+  },
+  "slow-potency": {
+    "en": "Slow Potency",
+    "pt": "Potência Lenta"
+  },
+  "smash-to-smithereens": {
+    "en": "Smash to Smithereens",
+    "pt": ""
+  },
+  "snap": {
+    "en": "Snap",
+    "pt": "Rompimento"
+  },
+  "snipe": {
+    "en": "Snipe",
+    "pt": "Tiro de Precisão"
+  },
+  "sniper-s-mark": {
+    "en": "Sniper's Mark",
+    "pt": "Marca do Atirador de Elite"
+  },
+  "soaring-midnight": {
+    "en": "Soaring Midnight",
+    "pt": ""
+  },
+  "solar-orb": {
+    "en": "Solar Orb",
+    "pt": "Orbe Solar"
+  },
+  "sorcery-ward": {
+    "en": "Sorcery Ward",
+    "pt": "Salvaguarda Mágica"
+  },
+  "soul-offering": {
+    "en": "Soul Offering",
+    "pt": "Oferenda Anímica"
+  },
+  "soulrend": {
+    "en": "Soulrend",
+    "pt": "Rasgar Alma"
+  },
+  "spar": {
+    "en": "Spar",
+    "pt": "Duelo"
+  },
+  "spark": {
+    "en": "Spark",
+    "pt": "Centelha"
+  },
+  "spear-of-solaris": {
+    "en": "Spear of Solaris",
+    "pt": "Lança de Solaris"
+  },
+  "spear-stab": {
+    "en": "Spear Stab",
+    "pt": "Golpe com Lança"
+  },
+  "spear-throw": {
+    "en": "Spear Throw",
+    "pt": "Arremessar Lança"
+  },
+  "spearfield": {
+    "en": "Spearfield",
+    "pt": "Mar de Lanças"
+  },
+  "spectral-volley": {
+    "en": "Spectral Volley",
+    "pt": "Saraivada Espectral"
+  },
+  "spectre-0": {
+    "en": "Spectre: {0}",
+    "pt": ""
+  },
+  "spell-cascade": {
+    "en": "Spell Cascade",
+    "pt": "Sequência Mágica"
+  },
+  "spell-echo": {
+    "en": "Spell Echo",
+    "pt": "Eco Mágico"
+  },
+  "spell-totem": {
+    "en": "Spell Totem",
+    "pt": "Totem Mágico"
+  },
+  "spellslinger": {
+    "en": "Spellslinger",
+    "pt": "Lança-magias"
+  },
+  "spiral-volley": {
+    "en": "Spiral Volley",
+    "pt": "Saraivada Espiral"
+  },
+  "spiraling-conspiracy": {
+    "en": "Spiraling Conspiracy",
+    "pt": "Conspiração em Redemoinho"
+  },
+  "spirit-vessel": {
+    "en": "Spirit Vessel",
+    "pt": ""
+  },
+  "splinter-totem-i": {
+    "en": "Splinter Totem I",
+    "pt": "Totem de Fragmentação I"
+  },
+  "splinter-totem-ii": {
+    "en": "Splinter Totem II",
+    "pt": "Totem de Fragmentação II"
+  },
+  "staggering-palm": {
+    "en": "Staggering Palm",
+    "pt": "Palma Atordoante"
+  },
+  "stampede": {
+    "en": "Stampede",
+    "pt": "Debandada"
+  },
+  "starborn-onslaught": {
+    "en": "Starborn Onslaught",
+    "pt": ""
+  },
+  "static-shocks": {
+    "en": "Static Shocks",
+    "pt": "Choques Estáticos"
+  },
+  "steadfast-i": {
+    "en": "Steadfast I",
+    "pt": "Firmeza I"
+  },
+  "steadfast-ii": {
+    "en": "Steadfast II",
+    "pt": "Firmeza II"
+  },
+  "stomping-ground": {
+    "en": "Stomping Ground",
+    "pt": "Chão Batido"
+  },
+  "storm-lance": {
+    "en": "Storm Lance",
+    "pt": "Lança da Tempestade"
+  },
+  "storm-wave": {
+    "en": "Storm Wave",
+    "pt": "Onda Tempestuosa"
+  },
+  "stormblast-bolts": {
+    "en": "Stormblast Bolts",
+    "pt": "Setas de Explosão Tormentosa"
+  },
+  "stormcaller-arrow": {
+    "en": "Stormcaller Arrow",
+    "pt": "Flecha de Invocar Tormenta"
+  },
+  "stormchain": {
+    "en": "Stormchain",
+    "pt": "Propagatormenta"
+  },
+  "stormfire": {
+    "en": "Stormfire",
+    "pt": "Tempestade de Fogo"
+  },
+  "streamlined-rounds": {
+    "en": "Streamlined Rounds",
+    "pt": "Munições Aerodinâmicos"
+  },
+  "strong-hearted": {
+    "en": "Strong Hearted",
+    "pt": "Coragem Aflorada"
+  },
+  "styrn-s-ferocity": {
+    "en": "Styrn's Ferocity",
+    "pt": "Ferocidade de Styrn"
+  },
+  "styrn-s-mountain": {
+    "en": "Styrn's Mountain",
+    "pt": "Montanha de Styrn"
+  },
+  "summon-infernal-hound": {
+    "en": "Summon Infernal Hound",
+    "pt": "Invocar Cão Infernal"
+  },
+  "sunder": {
+    "en": "Sunder",
+    "pt": "Partimento"
+  },
+  "supercharged-slam": {
+    "en": "Supercharged Slam",
+    "pt": "Pancada Supercarregada"
+  },
+  "supporting-fire": {
+    "en": "Supporting Fire",
+    "pt": "Fogo de Apoio"
+  },
+  "swift-affliction-i": {
+    "en": "Swift Affliction I",
+    "pt": "Aflição Rápida I"
+  },
+  "swift-affliction-ii": {
+    "en": "Swift Affliction II",
+    "pt": "Aflição Rápida II"
+  },
+  "swift-affliction-iii": {
+    "en": "Swift Affliction III",
+    "pt": "Aflição Rápida III"
+  },
+  "syzygy": {
+    "en": "Syzygy",
+    "pt": "Sizígia"
+  },
+  "tacati-s-ire": {
+    "en": "Tacati's Ire",
+    "pt": "Ira de Tacati"
+  },
+  "tame-beast": {
+    "en": "Tame Beast",
+    "pt": "Domar a Fera"
+  },
+  "tangmazu-s-thurible": {
+    "en": "Tangmazu's Thurible",
+    "pt": "Turíbulo de Tangmazu"
+  },
+  "tasalio-s-rhythm": {
+    "en": "Tasalio's Rhythm",
+    "pt": "Cadência de Tasalio"
+  },
+  "tawhoa-s-tending": {
+    "en": "Tawhoa's Tending",
+    "pt": "Trato de Tawhoa"
+  },
+  "tear": {
+    "en": "Tear",
+    "pt": "Romper"
+  },
+  "tecrod-s-revenge": {
+    "en": "Tecrod's Revenge",
+    "pt": "Vingança de Tecrod"
+  },
+  "tectonic-slams": {
+    "en": "Tectonic Slams",
+    "pt": "Pancadas Tectônicas"
+  },
+  "temper-weapon": {
+    "en": "Temper Weapon",
+    "pt": "Temperar Arma"
+  },
+  "tempest-bell": {
+    "en": "Tempest Bell",
+    "pt": "Sino Tempestuoso"
+  },
+  "tempest-flurry": {
+    "en": "Tempest Flurry",
+    "pt": "Ímpeto Tempestuoso"
+  },
+  "temporal-chains": {
+    "en": "Temporal Chains",
+    "pt": "Grilhões Temporais"
+  },
+  "temporal-rift": {
+    "en": "Temporal Rift",
+    "pt": "Fenda Temporal"
+  },
+  "the-stars-answer": {
+    "en": "The Stars Answer",
+    "pt": ""
+  },
+  "thornskin-i": {
+    "en": "Thornskin I",
+    "pt": "Pelespinho I"
+  },
+  "thornskin-ii": {
+    "en": "Thornskin II",
+    "pt": "Pelespinho II"
+  },
+  "thrashing-vines": {
+    "en": "Thrashing Vines",
+    "pt": "Vinhas Surradoras"
+  },
+  "thrill-of-the-kill": {
+    "en": "Thrill of the Kill",
+    "pt": "Emoção da Matança"
+  },
+  "thrill-of-the-kill-ii": {
+    "en": "Thrill of the Kill II",
+    "pt": "Emoção da Matança II"
+  },
+  "thundergod-s-wrath": {
+    "en": "Thundergod's Wrath",
+    "pt": ""
+  },
+  "thunderous-leap": {
+    "en": "Thunderous Leap",
+    "pt": "Salto Trovejante"
+  },
+  "thunderstorm": {
+    "en": "Thunderstorm",
+    "pt": "Tempestade Relampejante"
+  },
+  "time-freeze": {
+    "en": "Time Freeze",
+    "pt": "Congelamento Temporal"
+  },
+  "time-of-need": {
+    "en": "Time of Need",
+    "pt": "Momento de Necessidade"
+  },
+  "time-snap": {
+    "en": "Time Snap",
+    "pt": "Ruptura Temporal"
+  },
+  "tireless": {
+    "en": "Tireless",
+    "pt": "Incansável"
+  },
+  "tornado": {
+    "en": "Tornado",
+    "pt": ""
+  },
+  "tornado-shot": {
+    "en": "Tornado Shot",
+    "pt": "Disparo Tornado"
+  },
+  "toxic-domain": {
+    "en": "Toxic Domain",
+    "pt": "Domínio Tóxico"
+  },
+  "toxic-growth": {
+    "en": "Toxic Growth",
+    "pt": "Crescimento Tóxico"
+  },
+  "trail-of-caltrops": {
+    "en": "Trail of Caltrops",
+    "pt": "Rastro de Estrepes"
+  },
+  "trickster-s-shard": {
+    "en": "Trickster's Shard",
+    "pt": "Fragmento do Trapaceiro"
+  },
+  "trinity": {
+    "en": "Trinity",
+    "pt": "Tríade"
+  },
+  "triskelion-cascade": {
+    "en": "Triskelion Cascade",
+    "pt": "Cascata Triskelion"
+  },
+  "tul-s-avalanche": {
+    "en": "Tul's Avalanche",
+    "pt": "Avalanche de Tul"
+  },
+  "tul-s-stillness": {
+    "en": "Tul's Stillness",
+    "pt": "Quietude de Tul"
+  },
+  "twister": {
+    "en": "Twister",
+    "pt": "Tufão"
+  },
+  "uhtred-s-augury": {
+    "en": "Uhtred's Augury",
+    "pt": "Augúrio de Uhtred"
+  },
+  "uhtred-s-constellation": {
+    "en": "Uhtred's Constellation",
+    "pt": "Constelação de Uhtred"
+  },
+  "uhtred-s-exodus": {
+    "en": "Uhtred's Exodus",
+    "pt": "Êxodo de Uhtred"
+  },
+  "uhtred-s-omen": {
+    "en": "Uhtred's Omen",
+    "pt": "Presságio de Uhtred"
+  },
+  "uhtred-s-rite": {
+    "en": "Uhtred's Rite",
+    "pt": "Rito de Uhtred"
+  },
+  "unbound-avatar": {
+    "en": "Unbound Avatar",
+    "pt": "Avatar Liberto"
+  },
+  "undermine": {
+    "en": "Undermine",
+    "pt": "Prejuízo"
+  },
+  "unearth": {
+    "en": "Unearth",
+    "pt": "Desenterrar"
+  },
+  "unerring-power": {
+    "en": "Unerring Power",
+    "pt": "Poder Infalível"
+  },
+  "unleash": {
+    "en": "Unleash",
+    "pt": "Desencadeamento"
+  },
+  "untouchable": {
+    "en": "Untouchable",
+    "pt": "Intocável"
+  },
+  "upwelling-i": {
+    "en": "Upwelling I",
+    "pt": "Ressurgência I"
+  },
+  "upwelling-ii": {
+    "en": "Upwelling II",
+    "pt": "Ressurgência II"
+  },
+  "urgent-totems-i": {
+    "en": "Urgent Totems I",
+    "pt": "Totens Emergenciais I"
+  },
+  "urgent-totems-ii": {
+    "en": "Urgent Totems II",
+    "pt": "Totens Emergenciais II"
+  },
+  "urgent-totems-iii": {
+    "en": "Urgent Totems III",
+    "pt": "Totens Emergenciais III"
+  },
+  "uruk-s-smelting": {
+    "en": "Uruk's Smelting",
+    "pt": "Fundição de Uruk"
+  },
+  "uul-netol-s-embrace": {
+    "en": "Uul-Netol's Embrace",
+    "pt": "Abraço de Uul-Netol"
+  },
+  "valako-s-charge": {
+    "en": "Valako's Charge",
+    "pt": ""
+  },
+  "varashta-s-blessing": {
+    "en": "Varashta's Blessing",
+    "pt": "Bênção de Varashta"
+  },
+  "vaulting-impact": {
+    "en": "Vaulting Impact",
+    "pt": "Impacto Ornamental"
+  },
+  "verglas": {
+    "en": "Verglas",
+    "pt": "Gelo Vítreo"
+  },
+  "verisium-manifestations": {
+    "en": "Verisium Manifestations",
+    "pt": "Manifestações de Verísio"
+  },
+  "vilenta-s-propulsion": {
+    "en": "Vilenta's Propulsion",
+    "pt": "Propulsão de Vilenta"
+  },
+  "vine-arrow": {
+    "en": "Vine Arrow",
+    "pt": "Flecha de Vinhas"
+  },
+  "virtuous-barrier": {
+    "en": "Virtuous Barrier",
+    "pt": "Barreira Virtuosa"
+  },
+  "vitality-i": {
+    "en": "Vitality I",
+    "pt": "Vitalidade I"
+  },
+  "vitality-ii": {
+    "en": "Vitality II",
+    "pt": "Vitalidade II"
+  },
+  "vivid-stampede": {
+    "en": "Vivid Stampede",
+    "pt": "Debandada Vivaz"
+  },
+  "void-illusion": {
+    "en": "Void Illusion",
+    "pt": "Ilusão Vazia"
+  },
+  "volatile-dead": {
+    "en": "Volatile Dead",
+    "pt": "Cadáver Volátil"
+  },
+  "volatility": {
+    "en": "Volatility",
+    "pt": "Volatilidade"
+  },
+  "volcanic-eruption": {
+    "en": "Volcanic Eruption",
+    "pt": "Erupção Vulcânica"
+  },
+  "volcanic-fissure": {
+    "en": "Volcanic Fissure",
+    "pt": "Fenda Vulcânica"
+  },
+  "volcano": {
+    "en": "Volcano",
+    "pt": "Vulcão"
+  },
+  "volt": {
+    "en": "Volt",
+    "pt": "Voltagem"
+  },
+  "voltaic-barrier": {
+    "en": "Voltaic Barrier",
+    "pt": "Barreira Voltaica"
+  },
+  "voltaic-grenade": {
+    "en": "Voltaic Grenade",
+    "pt": "Granada Voltaica"
+  },
+  "voltaic-mark": {
+    "en": "Voltaic Mark",
+    "pt": "Marca Voltaica"
+  },
+  "vorana-s-siege": {
+    "en": "Vorana's Siege",
+    "pt": "Cerco de Vorana"
+  },
+  "vruun-s-aftermath": {
+    "en": "Vruun's Aftermath",
+    "pt": "Sequelas de Vruun"
+  },
+  "vruun-s-inevitability": {
+    "en": "Vruun's Inevitability",
+    "pt": "Inevitabilidade de Vruun"
+  },
+  "vulnerability": {
+    "en": "Vulnerability",
+    "pt": "Vulnerabilidade"
+  },
+  "walking-calamity": {
+    "en": "Walking Calamity",
+    "pt": "Calamidade Ambulante"
+  },
+  "war-banner": {
+    "en": "War Banner",
+    "pt": "Estandarte de Guerra"
+  },
+  "wardbound-minions": {
+    "en": "Wardbound Minions",
+    "pt": "Lacaios Vinculados à Salvaguarda"
+  },
+  "warm-blooded": {
+    "en": "Warm Blooded",
+    "pt": "Sangue Quente"
+  },
+  "wave-of-frost": {
+    "en": "Wave of Frost",
+    "pt": "Onda de Gelo"
+  },
+  "whirling-assault": {
+    "en": "Whirling Assault",
+    "pt": "Ataque Giratório"
+  },
+  "whirling-slash": {
+    "en": "Whirling Slash",
+    "pt": "Corte Giratório"
+  },
+  "whirlwind-lance": {
+    "en": "Whirlwind Lance",
+    "pt": "Lanceta Redemoinho"
+  },
+  "wild-protector": {
+    "en": "Wild Protector",
+    "pt": "Protetor Selvagem"
+  },
+  "wildfire": {
+    "en": "Wildfire",
+    "pt": "Fogo Incontrolável"
+  },
+  "wildshards-i": {
+    "en": "Wildshards I",
+    "pt": "Estilhaços Incontroláveis I"
+  },
+  "wildshards-ii": {
+    "en": "Wildshards II",
+    "pt": "Estilhaços Incontroláveis II"
+  },
+  "wildwood-s-gifts": {
+    "en": "Wildwood's Gifts",
+    "pt": ""
+  },
+  "wind-blast": {
+    "en": "Wind Blast",
+    "pt": "Rajada de Vento"
+  },
+  "wind-dancer": {
+    "en": "Wind Dancer",
+    "pt": "Dançarino dos Ventos"
+  },
+  "wind-serpent-s-fury": {
+    "en": "Wind Serpent's Fury",
+    "pt": "Furor da Serpente dos Ventos"
+  },
+  "wind-wave": {
+    "en": "Wind Wave",
+    "pt": "Onda de Vento"
+  },
+  "window-of-opportunity-i": {
+    "en": "Window of Opportunity I",
+    "pt": "Janela de Oportunidade I"
+  },
+  "window-of-opportunity-ii": {
+    "en": "Window of Opportunity II",
+    "pt": "Janela de Oportunidade II"
+  },
+  "wing-blast": {
+    "en": "Wing Blast",
+    "pt": "Lufada de Asas"
+  },
+  "wither": {
+    "en": "Wither",
+    "pt": "Definhar"
+  },
+  "withering-presence": {
+    "en": "Withering Presence",
+    "pt": "Presença Atrofiante"
+  },
+  "withering-touch": {
+    "en": "Withering Touch",
+    "pt": "Toque Atrofiante"
+  },
+  "wolf-pack": {
+    "en": "Wolf Pack",
+    "pt": "Matilha de Lobos"
+  },
+  "xibaqua-s-rending": {
+    "en": "Xibaqua's Rending",
+    "pt": "Ruptura de Xibaqua"
+  },
+  "xoph-s-pyre": {
+    "en": "Xoph's Pyre",
+    "pt": "Pira de Xoph"
+  },
+  "zarokh-s-refrain": {
+    "en": "Zarokh's Refrain",
+    "pt": "Lamento de Zarokh"
+  },
+  "zarokh-s-revolt": {
+    "en": "Zarokh's Revolt",
+    "pt": "Revolta de Zarokh"
+  },
+  "zenith-i": {
+    "en": "Zenith I",
+    "pt": "Zênite I"
+  },
+  "zenith-ii": {
+    "en": "Zenith II",
+    "pt": "Zênite II"
+  },
+  "zerphi-s-infamy": {
+    "en": "Zerphi's Infamy",
+    "pt": "Infâmia de Zerphi"
+  }
+}

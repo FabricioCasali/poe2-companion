@@ -1,4 +1,5 @@
 using System.Text;
+using PoeCompanion.Service.Gems;
 
 namespace PoeCompanion.Service.Assist;
 
@@ -21,10 +22,32 @@ public sealed class AssistGate
         "sustentam cada sugestão. Não invente dados.";
 
     private readonly string _system;
+    private readonly string _idCatalog;
 
-    public AssistGate(string? systemPromptOverride = null)
+    public AssistGate(string? systemPromptOverride = null, GemCatalog? catalog = null)
     {
         _system = string.IsNullOrWhiteSpace(systemPromptOverride) ? DefaultSystem : systemPromptOverride;
+        _idCatalog = catalog is null ? "" : BuildIdCatalog(catalog);
+    }
+
+    /// <summary>
+    /// Lista compacta id→nome de TODAS as gemas do jogo, injetada no contexto para o modelo
+    /// referenciar entidades só por id válido (tokens <c>{{id}}</c> / from / to / ref do contrato de
+    /// blocos). Os ids são os mesmos slugs do <see cref="GemCatalog.Slug"/> usados no front.
+    /// </summary>
+    private static string BuildIdCatalog(GemCatalog catalog)
+    {
+        var skills = catalog.Gems.Where(g => g.Kind != "support")
+            .Select(g => $"{GemCatalog.Slug(g.Name)}={g.Name}");
+        var supports = catalog.Gems.Where(g => g.Kind == "support")
+            .Select(g => $"{GemCatalog.Slug(g.Name)}={g.Name}");
+        var sb = new StringBuilder();
+        sb.Append("CATÁLOGO DE IDS VÁLIDOS — ao usar os tokens de entidade do contrato de blocos ");
+        sb.Append("({{id}}, ou os campos from/to/ref), use SOMENTE um id desta lista. NUNCA invente um id: ");
+        sb.Append("se a gema não estiver aqui, escreva em texto puro (sem {{}}).\n");
+        sb.Append("SKILLS: ").Append(string.Join(" · ", skills)).Append('\n');
+        sb.Append("SUPORTES: ").Append(string.Join(" · ", supports));
+        return sb.ToString();
     }
 
     /// <summary>
@@ -68,6 +91,10 @@ public sealed class AssistGate
         // Árvore de talentos atual (pedras-chave + notáveis) — fundamenta conselhos sobre passivas.
         if (!string.IsNullOrWhiteSpace(passiveSummary))
             sb.Append('\n').Append(passiveSummary);
+
+        // Catálogo de ids válidos p/ os tokens de entidade do contrato de blocos (só em run fresco).
+        if (_idCatalog.Length > 0)
+            sb.Append("\n\n").Append(_idCatalog);
 
         return new AssistPrompt(_system, sb.ToString(), question, label);
     }

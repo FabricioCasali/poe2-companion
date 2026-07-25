@@ -9,6 +9,11 @@ public sealed class CompanionOptions
     /// <summary>Full path to Path of Exile 2's Client.txt. Required for the log watcher.</summary>
     public string ClientTxtPath { get; set; } = "";
 
+    /// <summary>Idioma DO JOGO (BCP-47: "pt-BR", "en", …). Dirige o parser do Client.txt (frases
+    /// localizadas de level-up/morte/sussurro) e, quando OcrLanguage está vazio, o idioma do OCR.
+    /// Vazio → "pt-BR". O inglês é sempre reconhecido como fallback do engine.</summary>
+    public string GameLanguage { get; set; } = "";
+
     /// <summary>Model alias passed to the CLI (sonnet | haiku | opus | fable).</summary>
     public string Model { get; set; } = "sonnet";
 
@@ -78,4 +83,33 @@ public sealed class CompanionOptions
 
     /// <summary>Nome do filtro gerado (o jogador seleciona no jogo). O arquivo é &lt;nome&gt;.filter.</summary>
     public string LootFilterName { get; set; } = "Companion";
+
+    // ===== Map OCR (leitura sob demanda do painel do mapa ao apertar Tab) =====
+
+    /// <summary>Liga/desliga a captura+OCR do painel do mapa.</summary>
+    public bool OcrEnabled { get; set; } = true;
+
+    /// <summary>Idioma do OCR (ex: "en", "pt"). Vazio → usa os idiomas do perfil do Windows.</summary>
+    public string OcrLanguage { get; set; } = "";
+
+    /// <summary>Região do painel a capturar, como frações (0..1) da área-cliente da janela do jogo.
+    /// Padrão: coluna do canto direito ABAIXO do minimapa — onde o PoE2 lista as missões/objetivos
+    /// (na campanha) e os mods do mapa (no endgame). Evita de propósito o minimapa (rótulos minúsculos
+    /// sobre fundo ruidoso, que o OCR destroça) e os rótulos de cena/NPC.</summary>
+    public double OcrRegionLeft { get; set; } = 0.87;
+    public double OcrRegionTop { get; set; } = 0.27;
+    public double OcrRegionRight { get; set; } = 1.0;
+    public double OcrRegionBottom { get; set; } = 0.60;
+
+    /// <summary>Fator de ampliação do recorte antes do OCR (texto pequeno de UI lê melhor em 2x).</summary>
+    public int OcrScale { get; set; } = 2;
+
+    /// <summary>Espera (ms) após o Tab para o painel renderizar antes de capturar o frame.</summary>
+    public int OcrTabDelayMs { get; set; } = 200;
+
+    /// <summary>Intervalo mínimo (ms) entre capturas — evita que Tab segurado/repetido enlouqueça o OCR.</summary>
+    public int OcrDebounceMs { get; set; } = 1500;
+
+    /// <summary>Período (ms) do poll passivo da tecla Tab (só roda com o jogo em foco).</summary>
+    public int OcrPollMs { get; set; } = 60;
 }

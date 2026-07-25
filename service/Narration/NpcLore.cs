@@ -12,20 +12,36 @@ namespace PoeCompanion.Service.Narration;
 /// </summary>
 public sealed class NpcLore
 {
-    private readonly Dictionary<string, string> _facts; // canonical name -> fact line
+    private readonly Dictionary<string, string> _facts;    // canonical name -> fact line
+    private readonly Dictionary<string, string> _aliases;  // localized alias -> canonical name
 
     public NpcLore(string? path = null)
     {
-        _facts = Load(path);
+        (_facts, _aliases) = Load(path);
     }
 
     /// <summary>An in-world fact line for a speaker, or null if we have nothing curated.</summary>
     public string? Fact(string speaker)
     {
+        var canon = Canonical(speaker);
+        return canon is not null && _facts.TryGetValue(canon, out var f) ? f : null;
+    }
+
+    /// <summary>Nome canônico (inglês) do locutor: direto, via alias localizado, ou pelo prefixo antes
+    /// da vírgula ("Una, a menestrel" → "Una"). Null se não for um NPC conhecido.</summary>
+    private string? Canonical(string? speaker)
+    {
         if (string.IsNullOrWhiteSpace(speaker)) return null;
-        if (_facts.TryGetValue(speaker.Trim(), out var f)) return f;
-        var comma = speaker.IndexOf(',');
-        if (comma > 0 && _facts.TryGetValue(speaker[..comma].Trim(), out var f2)) return f2;
+        var t = speaker.Trim();
+        if (_facts.ContainsKey(t)) return t;
+        if (_aliases.TryGetValue(t, out var c)) return c;
+        var comma = t.IndexOf(',');
+        if (comma > 0)
+        {
+            var head = t[..comma].Trim();
+            if (_facts.ContainsKey(head)) return head;
+            if (_aliases.TryGetValue(head, out var c2)) return c2;
+        }
         return null;
     }
 
@@ -42,11 +58,12 @@ public sealed class NpcLore
         return result;
     }
 
-    private static Dictionary<string, string> Load(string? path)
+    private static (Dictionary<string, string> Facts, Dictionary<string, string> Aliases) Load(string? path)
     {
-        var file = Resolve(path);
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (file is null) return map;
+        var aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var file = Resolve(path);
+        if (file is null) return (map, aliases);
         try
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(file));
@@ -61,10 +78,23 @@ public sealed class NpcLore
                 if (!string.IsNullOrWhiteSpace(gender)) parts.Add($"é {gender}");
                 if (!string.IsNullOrWhiteSpace(role)) parts.Add(role!);
                 map[prop.Name] = $"{prop.Name} {string.Join(", ", parts)}";
+                LoadAliases(prop.Value, prop.Name, aliases);
             }
         }
         catch { /* missing/corrupt → no facts */ }
-        return map;
+        return (map, aliases);
+    }
+
+    /// <summary>Registra os nomes localizados ("aliases": [...]) de uma entrada → seu nome canônico,
+    /// para que um nome traduzido no log case a lore chaveada em inglês. Suporte a outros idiomas.</summary>
+    internal static void LoadAliases(JsonElement entry, string canonical, Dictionary<string, string> aliases)
+    {
+        if (!entry.TryGetProperty("aliases", out var arr) || arr.ValueKind != JsonValueKind.Array) return;
+        foreach (var a in arr.EnumerateArray())
+        {
+            var alias = a.GetString();
+            if (!string.IsNullOrWhiteSpace(alias)) aliases[alias.Trim()] = canonical;
+        }
     }
 
     // Try the configured path (cwd-relative), then next to the binary.

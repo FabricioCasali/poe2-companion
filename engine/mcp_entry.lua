@@ -231,6 +231,64 @@ function handlers.import_build(req)
 	return summary()
 end
 
+-- A API de personagens da GGG (observado em jul/2026) mudou o formato dos mods: os arrays
+-- (explicitMods, implicitMods, ...) que eram listas de STRINGS agora vêm como listas de OBJETOS
+-- { description = "...", flags = { crafted|desecrated|fractured|mutated = true } } — e os mods
+-- crafted/desecrated deixaram de vir nos arrays legados separados, vindo embutidos no explicitMods
+-- via flags. O importer do PoB (ImportTab:ImportItem) espera o formato legado (strings + arrays
+-- separados) e explode com "attempt to call method 'gmatch'" ao receber uma tabela. Normaliza aqui,
+-- aceitando os DOIS formatos (se a GGG reverter, nada quebra).
+local MOD_ARRAY_KEYS = { "explicitMods", "implicitMods", "runeMods", "enchantMods",
+	"fracturedMods", "desecratedMods", "mutatedMods", "craftedMods" }
+local FLAG_TARGET = { crafted = "craftedMods", desecrated = "desecratedMods",
+	fractured = "fracturedMods", mutated = "mutatedMods" }
+
+local function normalizeItemMods(item)
+	if type(item) ~= "table" then return end
+	for _, key in ipairs(MOD_ARRAY_KEYS) do
+		local arr = item[key]
+		if type(arr) == "table" then
+			local kept = {}
+			for _, entry in ipairs(arr) do
+				if type(entry) == "string" then
+					table.insert(kept, entry)
+				elseif type(entry) == "table" and type(entry.description) == "string" then
+					-- No explicitMods, um flag redireciona o mod pro array legado equivalente
+					-- (processados DEPOIS na ordem de MOD_ARRAY_KEYS, então serão mantidos).
+					local target = key
+					if key == "explicitMods" and type(entry.flags) == "table" then
+						for flag, tgt in pairs(FLAG_TARGET) do
+							if entry.flags[flag] then target = tgt break end
+						end
+					end
+					if target == key then
+						table.insert(kept, entry.description)
+					else
+						item[target] = item[target] or {}
+						table.insert(item[target], entry.description)
+					end
+				end
+				-- qualquer outro tipo (null/number) é descartado em silêncio: melhor perder um
+				-- mod exótico do que abortar o import inteiro.
+			end
+			item[key] = kept
+		end
+	end
+end
+
+local function normalizeCharItems(charData)
+	local function walk(items)
+		if type(items) ~= "table" then return end
+		for _, it in ipairs(items) do
+			normalizeItemMods(it)
+			if type(it) == "table" then walk(it.socketedItems) end
+		end
+	end
+	walk(charData.equipment)
+	walk(charData.jewels)
+	walk(charData.items)
+end
+
 -- {cmd="import_character", json="<raw body of the PoE character API>"}
 -- Build from a live character fetched off pathofexile.com. The Python server
 -- does the (authenticated) HTTP; here we just decode the JSON and reuse PoB's
@@ -249,6 +307,7 @@ function handlers.import_character(req)
 	if type(charData) ~= "table" or (charData.equipment == nil and charData.passives == nil) then
 		return nil, "character JSON has no 'equipment'/'passives' (wrong payload?)"
 	end
+	normalizeCharItems(charData) -- formato novo da API (objetos c/ description+flags) → legado
 
 	newBuild()
 	build.importTab:ImportPassiveTreeAndJewels(charData)

@@ -9,6 +9,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('companion', {
   getConfig: () => ipcRenderer.invoke('get-config'),
   hide: () => ipcRenderer.send('hide'),
+  toggleHud: () => ipcRenderer.send('toggle-hud'),
   clipboardRead: () => ipcRenderer.invoke('clipboard-read'),
   clipboardWrite: (text) => ipcRenderer.send('clipboard-write', text),
   // HUD ligado/desligado (F6/ESC/bandeja). A janela em si nunca some — só o HUD (faixa/dock/painéis).
@@ -25,5 +26,8 @@ contextBridge.exposeInMainWorld('companion', {
   // Crônica: abrir a pasta / exportar (salvar como) o .md do personagem.
   chronicleOpenFolder: () => ipcRenderer.invoke('chronicle-open-folder'),
   chronicleExport: (character) => ipcRenderer.invoke('chronicle-export', character),
+  // Captura de bug por hotkey: grava um CAP-<ts>.md em backlog/inbox/ com o snapshot montado no renderer.
+  backlogCapture: (payload) => ipcRenderer.invoke('backlog-capture', payload),
+  onBugCaptureOpen: (cb) => ipcRenderer.on('bug-capture-open', () => cb()),
   onTradeConnected: (cb) => ipcRenderer.on('trade-connected', (_e, info) => cb(info)),
 });

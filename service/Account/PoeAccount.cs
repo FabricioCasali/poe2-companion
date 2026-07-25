@@ -26,6 +26,11 @@ public sealed class PoeAccount
     private const string ClientId = "pob";
     // GGG wants a descriptive UA with contact info — match the pob_mcp's exactly.
     private const string UserAgent = "OAuth pob/1.0 (contact: pob2-mcp) StrictMode";
+    // i18n — PRESSUPOSTO: não enviamos Accept-Language, então a API GGG responde em INGLÊS
+    // (nomes de gema, TAGS e quest_stats). É por isso que o cruzamento com o catálogo (GemCatalog,
+    // em inglês) e com os templates de quest funciona INDEPENDENTE do idioma do jogo. Se um dia a
+    // GGG localizar essas respostas, gem-tags E quest-status quebram juntos — sem o jogo mudar de
+    // idioma. Mantido em inglês de propósito; não adicione Accept-Language sem revisar esse acoplamento.
     private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(120);
 
     private readonly string _tokenPath;
@@ -41,6 +46,13 @@ public sealed class PoeAccount
     private DateTime _cachedAtUtc = DateTime.MinValue;
     private readonly Dictionary<string, (BuildSnapshot Snap, DateTime AtUtc)> _detailCache = new();
     private DateTime _lastDetailCallUtc = DateTime.MinValue;
+
+    // Orçamento de rate limit, lido dos headers X-Rate-Limit-*-State da última resposta (GGG aplica o
+    // limite por conta/IP/cliente). _rateRemaining = a MENOR folga (limite − usado) entre todas as
+    // regras; _rateRestrictedUntilUtc = quando uma restrição ativa termina. Usado por HasRateBudget
+    // pra decidir se dá pra fazer um poll imediato ao suspeitar de troca de char.
+    private int _rateRemaining = int.MaxValue;
+    private DateTime _rateRestrictedUntilUtc = DateTime.MinValue;
 
     public PoeAccount(IOptions<CompanionOptions> options, ILogger<PoeAccount> logger)
     {
@@ -226,12 +238,86 @@ public sealed class PoeAccount
         finally { _gate.Release(); }
     }
 
+    /// <summary>
+    /// Como <see cref="ListAsync"/>, mas IGNORA o cache de 120s — força um fetch novo pra atualizar o
+    /// baseline de XP (e assim o <see cref="ApiCurrent"/>) na hora. Usado pelo poll imediato ao suspeitar
+    /// de troca de char. Continua serializado pelo <c>_gate</c> e atualiza o orçamento de rate; o
+    /// chamador DEVE checar <see cref="HasRateBudget"/> antes de chamar, pra não furar o rate limit.
+    /// </summary>
+    public async Task<IReadOnlyList<AccountCharacter>> ListNowAsync(CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var token = await GetValidTokenAsync(ct).ConfigureAwait(false);
+            if (token is null) return _cache;
+            var list = await FetchAsync(token, ct).ConfigureAwait(false);
+            if (list is not null) { _cache = list; _cachedAtUtc = DateTime.UtcNow; }
+            return _cache;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { _logger.LogDebug(ex, "Falha no ListNow de personagens."); return _cache; }
+        finally { _gate.Release(); }
+    }
+
+    /// <summary>
+    /// Há folga no rate limit da API de personagens pra uma chamada IMEDIATA (fora do poll periódico)?
+    /// Baseado nos headers X-Rate-Limit-*-State da última resposta. Conservador: exige uma margem
+    /// (<paramref name="margin"/>) sobre o limite e nenhuma restrição ativa. Se nunca vimos headers
+    /// (_rateRemaining = MaxValue), assume que há folga — a 1ª chamada ainda revela o estado real.
+    /// </summary>
+    public bool HasRateBudget(int margin = 2) =>
+        DateTime.UtcNow >= _rateRestrictedUntilUtc && _rateRemaining > margin;
+
+    /// <summary>Lê os headers X-Rate-Limit-*-State (conta/IP/cliente) e guarda a menor folga + qualquer
+    /// restrição ativa. Cada header é "regra1,regra2,…", cada regra "usado:período:restritoPor". O limite
+    /// (máximo) vem do header par sem "-State", no formato "máx:período:restrição".</summary>
+    private void UpdateRateLimit(HttpResponseMessage resp)
+    {
+        var minRemaining = int.MaxValue;
+        var restrictUntil = DateTime.MinValue;
+        foreach (var policy in new[] { "Account", "Ip", "Client" })
+        {
+            var limits = ParseRules(resp, $"X-Rate-Limit-{policy}");
+            var state = ParseRules(resp, $"X-Rate-Limit-{policy}-State");
+            for (var i = 0; i < state.Count; i++)
+            {
+                var (used, _, activeRestrict) = state[i];
+                if (activeRestrict > 0)
+                {
+                    var until = DateTime.UtcNow.AddSeconds(activeRestrict);
+                    if (until > restrictUntil) restrictUntil = until;
+                }
+                var max = i < limits.Count ? limits[i].Max : 0;
+                if (max > 0) minRemaining = Math.Min(minRemaining, max - used);
+            }
+        }
+        if (minRemaining != int.MaxValue) _rateRemaining = minRemaining;
+        _rateRestrictedUntilUtc = restrictUntil; // limpa quando não há restrição ativa
+    }
+
+    private static List<(int Max, int Period, int Restrict)> ParseRules(HttpResponseMessage resp, string header)
+    {
+        var rules = new List<(int, int, int)>();
+        if (!resp.Headers.TryGetValues(header, out var values)) return rules;
+        foreach (var raw in values)
+            foreach (var rule in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var parts = rule.Split(':');
+                if (parts.Length >= 3
+                    && int.TryParse(parts[0], out var a) && int.TryParse(parts[1], out var b) && int.TryParse(parts[2], out var c))
+                    rules.Add((a, b, c));
+            }
+        return rules;
+    }
+
     private async Task<IReadOnlyList<AccountCharacter>?> FetchAsync(string token, CancellationToken ct)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, $"{ApiBase}/character/poe2");
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         req.Headers.Accept.ParseAdd("application/json");
         using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+        UpdateRateLimit(resp); // atualiza o orçamento de rate a cada resposta (inclusive em 429)
         if (!resp.IsSuccessStatusCode)
         {
             _logger.LogInformation("API de personagens retornou {Status} — usando detecção pelo log.", (int)resp.StatusCode);
@@ -266,20 +352,29 @@ public sealed class PoeAccount
             }
             _lastXp[c.Name] = c.Experience;
         }
-        if (active is not null && active != _activeName)
+        if (active is not null)
         {
-            _activeName = active;
-            _logger.LogInformation("[diag] char ativo pela API (ganho de XP): {Name}", active);
+            _activeAtUtc = DateTime.UtcNow;                 // delta de XP visto AGORA → atividade fresca
+            if (active != _activeName)
+            {
+                _activeName = active;
+                _logger.LogInformation("[diag] char ativo pela API (ganho de XP): {Name}", active);
+            }
         }
         return result;
     }
 
     private readonly Dictionary<string, long> _lastXp = new(StringComparer.OrdinalIgnoreCase);
     private string? _activeName;
+    private DateTime _activeAtUtc;
 
     /// <summary>O personagem que a API indica estar em jogo — aquele que ganhou XP no último fetch.</summary>
     public AccountCharacter? ApiCurrent =>
         _activeName is not null ? _cache.FirstOrDefault(c => string.Equals(c.Name, _activeName, StringComparison.OrdinalIgnoreCase)) : null;
+
+    /// <summary>Quando o delta de XP que originou o <see cref="ApiCurrent"/> foi observado (UTC). Sticky junto
+    /// com o ApiCurrent: se nenhum char ganha XP num fetch, NÃO é atualizado — o frescor envelhece de propósito.</summary>
+    public DateTime? ApiCurrentAt => _activeName is not null ? _activeAtUtc : null;
 
     // ---- token: read cache, refresh if near expiry (like poe_oauth.get_valid_token), write back ----
     private sealed record TokenFile(

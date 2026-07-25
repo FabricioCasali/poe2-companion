@@ -62,6 +62,25 @@ public static class ScarCatalog
         _ => "",
     };
 
+    /// <summary>
+    /// Fala LIMPA pro jogador (card da cicatriz na UI) — sem diretriz de narração, ao contrário do
+    /// <see cref="LoreLine"/> (que é instrução p/ a voz). Vazia → o front cai no chip simples.
+    /// </summary>
+    public static string CardLine(Scar s) => s.Id switch
+    {
+        "first-blood" =>
+            $"A primeira vez que a morte te alcançou, em {s.BornAt}. A ilusão de ser intocável ficou para trás.",
+        "nemesis" when s.Avenged =>
+            $"{s.Cause} te ceifou vezes seguidas — até o dia em que tombou. O medo virou aço.",
+        "nemesis" =>
+            $"{s.Cause} já te matou o bastante para virar um fantasma pessoal. A conta ainda não foi saldada.",
+        "cursed-ground" =>
+            $"{s.Cause} tomou você mais de uma vez. O chão ali carrega o peso do que sangrou.",
+        "spiral" =>
+            "Houve um momento em que as mortes vieram em cascata e você despencou. A cicatriz dessa queda ficou.",
+        _ => "",
+    };
+
     /// <summary>Linha de viés p/ o Assist (coaching). Vazia quando a cicatriz é só marco emocional.</summary>
     public static string? AssistLine(Scar s) => s.Id switch
     {

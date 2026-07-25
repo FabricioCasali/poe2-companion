@@ -28,6 +28,9 @@ builder.Services.PostConfigure<CompanionOptions>(o =>
     if (string.IsNullOrWhiteSpace(o.LootFilterDir))
         o.LootFilterDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "My Games", "Path of Exile 2");
+    // OCR do mapa segue o idioma do jogo quando não há override explícito (BCP-47 serve pro WinRT).
+    if (string.IsNullOrWhiteSpace(o.OcrLanguage) && !string.IsNullOrWhiteSpace(o.GameLanguage))
+        o.OcrLanguage = o.GameLanguage;
 });
 
 // LoreGate seeded with the editable system prompt (falls back to the built-in default).
@@ -43,7 +46,7 @@ builder.Services.AddSingleton<GameState>(sp =>
         "poe2-companion", "last-character.json");
     return new GameState(new LoreGate(systemOverride), new Chronicle(), new CharacterTracker(lastCharPath),
         sp.GetRequiredService<BossLore>(), sp.GetRequiredService<ScarBook>(), sp.GetRequiredService<WorldAreas>(),
-        sp.GetRequiredService<StatsStore>());
+        sp.GetRequiredService<StatsStore>(), sp.GetRequiredService<ILogger<GameState>>());
 });
 
 // Cicatrizes: memória permanente forjada pelas mortes, por personagem (viés do Lore + Assist).
@@ -79,7 +82,7 @@ builder.Services.AddSingleton<AssistGate>(sp =>
     string? systemOverride = null;
     if (!string.IsNullOrWhiteSpace(opts.AssistSystemPromptPath) && File.Exists(opts.AssistSystemPromptPath))
         systemOverride = File.ReadAllText(opts.AssistSystemPromptPath).Trim();
-    return new AssistGate(systemOverride);
+    return new AssistGate(systemOverride, sp.GetRequiredService<PoeCompanion.Service.Gems.GemCatalog>());
 });
 
 // Per-character coaching memory (claude session id per char, persisted to disk).
@@ -107,6 +110,14 @@ builder.Services.AddSingleton<QuestStatus>();
 builder.Services.AddSingleton<WorldAreas>();
 // Árvore de talentos: mapa id-de-nó → nome (nomeia as passivas alocadas). Carrega o tree.json do PoB.
 builder.Services.AddSingleton<PassiveTree>(_ => new PassiveTree());
+// Catálogo completo de gemas (com tags), parseado do Gems.lua do PoB. Base da sinergia por tags.
+builder.Services.AddSingleton<PoeCompanion.Service.Gems.GemCatalog>(_ => new PoeCompanion.Service.Gems.GemCatalog());
+// Catálogo de tags derivado (slug + co-ocorrência + arquétipos), calculado uma vez no boot.
+builder.Services.AddSingleton<PoeCompanion.Service.Gems.TagCatalog>();
+// Mapa bilíngue de nomes de gema (EN do catálogo + PT curado em gem-names.json). Base do i18n de gemas.
+builder.Services.AddSingleton<PoeCompanion.Service.Gems.GemNames>();
+// Descrições de gema (tooltip) por idioma — sob demanda do poe2db.tw, cacheadas em disco.
+builder.Services.AddSingleton<PoeCompanion.Service.Gems.GemDescriptions>();
 
 builder.Services.AddSingleton<NarrationGate>(sp =>
 {
@@ -133,6 +144,7 @@ builder.Services.AddSingleton<NarrationProvider>(sp =>
 
 // Build-diff poll (GGG API): feeds "learning arts" + completed-quest cues into the narration.
 builder.Services.AddSingleton<ReturnToTownSignal>();
+builder.Services.AddSingleton<SwitchSuspectedSignal>();
 builder.Services.AddSingleton<BuildSnapshotStore>();
 builder.Services.AddSingleton<BuildPollService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<BuildPollService>());
@@ -142,6 +154,10 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<NarrationEngine>()
 
 builder.Services.AddHostedService<LogWatcherService>();
 
+// Map OCR: ao apertar Tab (com o jogo em foco), captura o painel do mapa e passa OCR nativo do
+// Windows, empurrando o texto pro overlay (mesmo NarrationHub do area-guide).
+builder.Services.AddHostedService<PoeCompanion.Service.Ocr.MapOcrService>();
+
 var app = builder.Build();
 
 // Wire the narration engine to the milestone stream before any events flow.
@@ -149,6 +165,17 @@ var app = builder.Build();
     var gameState = app.Services.GetRequiredService<GameState>();
     var engine = app.Services.GetRequiredService<NarrationEngine>();
     gameState.Observe(engine.Enqueue);
+
+    // Carrega o catálogo de gemas no boot e loga a contagem (confirma o parse do Gems.lua).
+    var catalog = app.Services.GetRequiredService<PoeCompanion.Service.Gems.GemCatalog>();
+    app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("GemCatalog")
+        .LogInformation("Catálogo de gemas: {Count} gemas (skills + suportes) do Gems.lua.", catalog.Count);
+
+    // Mapa bilíngue de nomes: loga a cobertura de PT (quantos nomes já traduzidos).
+    var gemNames = app.Services.GetRequiredService<PoeCompanion.Service.Gems.GemNames>();
+    app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("GemNames")
+        .LogInformation("Nomes de gema: {Pt}/{Total} com PT preenchido (o resto cai no inglês).",
+            gemNames.PtCount, gemNames.Count);
 }
 
 app.UseWebSockets();
@@ -164,7 +191,9 @@ app.Map("/ws", async (HttpContext ctx, GameState state, ILlmProvider llm,
     NarrationHub narrationHub, NarrationEngine narration, ChronicleStore chronicles,
     PoeAccount account, PoeCompanion.Service.Api.TradeService trade, StoryBeats storyBeats,
     WorldLore worldLore, QuestStatus questStatus, BuildSnapshotStore builds, WorldAreas worldAreas,
-    UsageStore usage, PassiveTree passiveTree, IOptions<CompanionOptions> options, ILoggerFactory loggerFactory) =>
+    UsageStore usage, PassiveTree passiveTree, PoeCompanion.Service.Gems.GemCatalog gemCatalog,
+    PoeCompanion.Service.Gems.TagCatalog tagCatalog, PoeCompanion.Service.Gems.GemDescriptions gemDescriptions,
+    IOptions<CompanionOptions> options, ILoggerFactory loggerFactory) =>
 {
     if (!ctx.WebSockets.IsWebSocketRequest)
     {
@@ -175,7 +204,7 @@ app.Map("/ws", async (HttpContext ctx, GameState state, ILlmProvider llm,
     var logger = loggerFactory.CreateLogger("CompanionSocket");
     await CompanionSocket.HandleAsync(socket, state, llm, assist, assistGate, sessions, transcript,
         narrationHub, narration, chronicles, account, trade, storyBeats, worldLore, questStatus, builds,
-        worldAreas, usage, passiveTree, options.Value, logger, ctx.RequestAborted);
+        worldAreas, usage, passiveTree, gemCatalog, tagCatalog, gemDescriptions, options.Value, logger, ctx.RequestAborted);
 });
 
 app.Run();

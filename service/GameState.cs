@@ -22,12 +22,30 @@ public sealed record ChronicleEvent(ChronicleEntry Entry, DetectedCharacter? Cha
 /// </summary>
 public sealed class GameState(
     LoreGate gate, Chronicle chronicle, CharacterTracker tracker, BossLore? bossLore = null, ScarBook? scars = null,
-    WorldAreas? worldAreas = null, StatsStore? stats = null)
+    WorldAreas? worldAreas = null, StatsStore? stats = null, ILogger<GameState>? logger = null)
 {
     private readonly object _lock = new();
     private readonly List<Action<ChronicleEvent>> _observers = new();
     // Sem pin manual: o personagem atual é SEMPRE o detectado (o que está logado/jogando), via
     // level-up no log e ganho de XP na API. Isso evita misturar a jornada de chars diferentes.
+
+    // Quarentena de atribuição: durante uma troca de char suspeita (relog sem level-up), os eventos
+    // ficam aqui até um sinal de identidade reconfirmar quem é o char, e então drenam pra ele (FIFO).
+    // Marcar não-confirmado por engano é grátis — o buffer drena pro MESMO char ao reconfirmar.
+    //
+    // INVARIANTE — dois domínios de relógio que NUNCA se comparam entre si (ver também CharacterTracker):
+    //   • Domínio A (relógio de parede LOCAL): ev.Ts do Client.txt ≡ DateTime.Now na mesma máquina.
+    //     Alimenta recência (_pendingSince aqui; _seenAt/DetectedCharacter.Ts/Known() no tracker).
+    //   • Domínio B (UtcNow): _unconfirmedSinceUtc aqui / ApiCurrentAt (observedAtUtc no NoteApiCurrent) —
+    //     é a quarentena/frescor, comparado só contra outro UtcNow.
+    // Os dois domínios NÃO são intercambiáveis (fusos/DST divergem). Current é last-writer-wins pela ordem
+    // do _lock, NÃO por Ts — não introduzir guard max(Ts), que faria o log (sinal mais preciso) perder
+    // sistematicamente pro poll. Campos do domínio B carregam o sufixo Utc.
+    private readonly List<LogEvent> _pending = new();
+    private DateTime _pendingSince;                                      // Ts do mais antigo em quarentena (domínio A)
+    private DateTime _unconfirmedSinceUtc;                               // quando a quarentena atual ligou (domínio B, UTC) — gate de frescor do ApiCurrent
+    private const int PendingCap = 200;                                  // teto de eventos (char maxado)
+    private static readonly TimeSpan PendingMaxAge = TimeSpan.FromMinutes(3); // teto de tempo (backstop real)
 
     /// <summary>
     /// Register a cheap, non-blocking callback fired once per NEW chronicle milestone (outside the
@@ -39,39 +57,112 @@ public sealed class GameState(
 
     public void Feed(LogEvent ev)
     {
-        ChronicleEntry? entry;
-        DetectedCharacter? current;
+        var notify = new List<(ChronicleEntry entry, DetectedCharacter? who)>();
         lock (_lock)
         {
-            tracker.Feed(ev);
-            // O char atual é o detectado. Atribui a fronteira de lore E a entrada da timeline a ele,
-            // para o gate de spoiler, o recap e a Cronologia não misturarem jornadas de chars diferentes.
-            current = tracker.Current;
-            gate.Feed(ev, current?.Name);
-            entry = chronicle.Feed(ev, current?.Name);
+            tracker.Feed(ev); // pode reconfirmar o char via level-up/morte conhecida
 
-            // Tempo de jogo: cada evento é um tique de atividade do char atual → janelas de sessão.
-            if (stats is not null && current is not null && ev.Ts != default)
-                stats.RecordActivity(current.Name, ev.Ts);
-
-            // Cicatrizes: cada morte pode forjar um traço permanente. O log só diz "X morreu", então o
-            // algoz é inferido por proximidade — o último chefe conhecido cuja fala foi capturada perto
-            // daqui. Idempotente contra o replay (ScarBook guarda o Ts da última morte contada).
-            if (scars is not null && ev.Kind == "death" && current is not null)
+            if (!tracker.Confirmed)
             {
-                var boss = bossLore?.FirstKnown(chronicle.RecentCharacters(4, current.Name));
-                var code = chronicle.LastAreaCode;
-                scars.OnDeath(new DeathContext(
-                    current.Name, gate.FrontierLabelFor(current.Name),
-                    code, AreaDisplayName(code, chronicle.CurrentLocation), boss, ev.Ts));
+                // Troca de char suspeita: quem é o char ainda é incerto → põe em quarentena em vez de
+                // contaminar a crônica do char anterior. Drena pro char certo ao reconfirmar.
+                if (_pending.Count == 0) _pendingSince = ev.Ts;
+                _pending.Add(ev);
+
+                // Salvaguarda contra buffer infinito (char maxado que não sobe XP nem level): ao passar do
+                // teto de eventos OU de tempo, drena pro Current atual (melhor palpite) pra não perder nada.
+                var tooOld = ev.Ts != default && _pendingSince != default && ev.Ts - _pendingSince > PendingMaxAge;
+                if (_pending.Count >= PendingCap || tooOld)
+                {
+                    logger?.LogWarning(
+                        "Buffer de atribuição estourou ({Count} eventos, mais antigo há {Age}) sem reconfirmar o " +
+                        "char — drenando pro palpite atual '{Char}'.", _pending.Count,
+                        _pendingSince == default ? TimeSpan.Zero : ev.Ts - _pendingSince, tracker.Current?.Name);
+                    // Palpite, não confirmação: marca INCERTO. A narração pula esses eventos e a
+                    // cicatriz não é forjada (não colamos uma morte no char errado). O playtime ainda credita.
+                    DrainPending(notify, uncertain: true);
+                }
+            }
+            else
+            {
+                // Confirmado: os eventos em quarentena entram ANTES (FIFO, com o char agora confirmado),
+                // e só então o evento corrente é processado.
+                DrainPending(notify);
+                var r = Apply(ev);
+                if (r.entry is not null) notify.Add((r.entry, r.who));
             }
         }
 
-        // Notify observers outside the lock, only when a real milestone was produced.
-        if (entry is not null && _observers.Count > 0)
+        Notify(notify); // fora do lock
+    }
+
+    /// <summary>
+    /// Aplica um evento à fronteira de lore, à Cronologia, ao tempo de jogo e às cicatrizes, atribuindo
+    /// tudo ao <see cref="CharacterTracker.Current"/> — o char detectado. Chamado sob o lock, tanto no
+    /// evento corrente quanto ao drenar a quarentena. Retorna o marco produzido (se houver) + o char.
+    /// </summary>
+    private (ChronicleEntry? entry, DetectedCharacter? who) Apply(LogEvent ev, bool uncertain = false)
+    {
+        var current = tracker.Current;
+        gate.Feed(ev, current?.Name);
+        var entry = chronicle.Feed(ev, current?.Name, uncertain);
+
+        // Tempo de jogo: cada evento é um tique de atividade do char atual → janelas de sessão. Credita
+        // mesmo incerto: quem está jogando gastou o tempo (o "quem" pode escorregar, o playtime não).
+        if (stats is not null && current is not null && ev.Ts != default)
+            stats.RecordActivity(current.Name, ev.Ts);
+
+        // Cicatrizes: cada morte pode forjar um traço permanente. O log só diz "X morreu", então o
+        // algoz é inferido por proximidade — o último chefe conhecido cuja fala foi capturada perto
+        // daqui. Idempotente contra o replay (ScarBook guarda o Ts da última morte contada). Atribuição
+        // INCERTA (drenagem pela salvaguarda) PULA a cicatriz — não gravamos uma morte permanente no palpite.
+        if (!uncertain && scars is not null && ev.Kind == "death" && current is not null)
         {
-            var msg = new ChronicleEvent(entry, current);
+            var boss = bossLore?.FirstKnown(chronicle.RecentCharacters(4, current.Name));
+            var code = chronicle.LastAreaCode;
+            scars.OnDeath(new DeathContext(
+                current.Name, gate.FrontierLabelFor(current.Name),
+                code, AreaDisplayName(code, chronicle.CurrentLocation), boss, ev.Ts));
+        }
+        return (entry, current);
+    }
+
+    /// <summary>Drena a quarentena em ordem (FIFO) pelo caminho normal, acumulando os marcos a notificar.
+    /// Chamado sob o lock.</summary>
+    private void DrainPending(List<(ChronicleEntry entry, DetectedCharacter? who)> notify, bool uncertain = false)
+    {
+        if (_pending.Count == 0) return;
+        foreach (var pev in _pending)
+        {
+            var r = Apply(pev, uncertain);
+            if (r.entry is not null) notify.Add((r.entry, r.who));
+        }
+        _pending.Clear();
+        _pendingSince = default;
+    }
+
+    /// <summary>Dispara os observers (fora do lock) para cada marco novo produzido.</summary>
+    private void Notify(IReadOnlyList<(ChronicleEntry entry, DetectedCharacter? who)> items)
+    {
+        if (_observers.Count == 0) return;
+        for (var j = 0; j < items.Count; j++)
+        {
+            var msg = new ChronicleEvent(items[j].entry, items[j].who);
             for (var i = 0; i < _observers.Count; i++) _observers[i](msg);
+        }
+    }
+
+    /// <summary>
+    /// Suspeita de troca de char (vão longo desde o último evento ao vivo → provável character
+    /// select/afk): põe a atribuição em quarentena até um sinal de identidade reconfirmar. Marcar por
+    /// engano é grátis — o buffer drena pro MESMO char ao reconfirmar (level-up, morte conhecida ou XP).
+    /// </summary>
+    public void MarkSwitchSuspected()
+    {
+        lock (_lock)
+        {
+            _unconfirmedSinceUtc = DateTime.UtcNow;
+            tracker.MarkUnconfirmed();
         }
     }
 
@@ -126,10 +217,21 @@ public sealed class GameState(
 
     /// <summary>O personagem que a API indica estar em jogo (ganho de XP), autoritativo e independente
     /// de level-up no log. Alimenta a detecção — que é a única fonte do char atual.</summary>
-    public void NoteApiCurrent(string? name, string? cls)
+    public void NoteApiCurrent(string? name, string? cls, DateTime? observedAtUtc)
     {
         if (string.IsNullOrWhiteSpace(name)) return;
-        lock (_lock) tracker.NoteApiCurrent(name!.Trim(), cls ?? "", DateTime.Now);
+        var notify = new List<(ChronicleEntry entry, DetectedCharacter? who)>();
+        lock (_lock)
+        {
+            // Dentro da quarentena, só um dado de API COMPROVADAMENTE fresco (observado depois que a suspeita
+            // ligou) pode reconfirmar/drenar. ApiCurrent é sticky — pode apontar o char ANTERIOR por minutos
+            // após um relog; reconfirmar com ele contamina a crônica/stats/cicatrizes do char velho (BUG-0002).
+            if (!tracker.Confirmed && (observedAtUtc is null || observedAtUtc.Value <= _unconfirmedSinceUtc))
+                return; // stale → mantém a quarentena; espera sinal fresco (level-up/morte/XP novo) ou a salvaguarda
+            tracker.NoteApiCurrent(name!.Trim(), cls ?? "", DateTime.Now); // confirma o char
+            DrainPending(notify); // eventos em quarentena drenam pro char que a API confirmou
+        }
+        Notify(notify); // fora do lock
     }
 
     /// <summary>Restaura o último personagem jogado como o char atual (chamado após o replay do log).</summary>

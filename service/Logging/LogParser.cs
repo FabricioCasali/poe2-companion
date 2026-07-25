@@ -22,19 +22,54 @@ public static partial class LogParser
     public static readonly IReadOnlySet<string> MessageKinds =
         new HashSet<string> { "chat", "whisper", "level_up", "death" };
 
+    // ===== Locale-driven (idioma do jogo) — level-up / morte / sussurro =====
+    // Montadas do LogLocale ativo + inglês (fallback). Reconfiguráveis em runtime via Configure().
+    // Default = pt-BR + EN (reproduz o comportamento bilíngue histórico sem ninguém chamar Configure).
+    private static LogLocale _locale = LogLocale.Portuguese;
+    private static Regex _levelUpRe = BuildLevelUp(LogLocale.Portuguese);
+    private static Regex _deathRe = BuildDeath(LogLocale.Portuguese);
+    private static Regex _whisperRe = BuildWhisper(LogLocale.Portuguese);
+
+    /// <summary>Idioma BCP-47 do parser atualmente ativo (para logging/diagnóstico).</summary>
+    public static string ActiveLanguage => _locale.Code;
+
+    /// <summary>
+    /// Configura o idioma do JOGO (frases localizadas do Client.txt). Chame uma vez no boot com
+    /// CompanionOptions.GameLanguage. O inglês entra SEMPRE como fallback, então setar "en" não perde
+    /// nada e setar "pt-BR" ainda reconhece as linhas em inglês do engine.
+    /// </summary>
+    public static void Configure(string? gameLanguage)
+    {
+        _locale = LogLocale.Resolve(gameLanguage);
+        _levelUpRe = BuildLevelUp(_locale);
+        _deathRe = BuildDeath(_locale);
+        _whisperRe = BuildWhisper(_locale);
+    }
+
+    // Frases do idioma ativo + inglês, sem repetir. O inglês nunca some (fallback do engine).
+    private static string Alt(IEnumerable<string> active, IEnumerable<string> english) =>
+        string.Join("|", active.Concat(english).Distinct(StringComparer.Ordinal));
+
+    private static Regex BuildLevelUp(LogLocale loc) => new(
+        $@"^: (?<char>.+?) \((?<cls>[^)]+)\) (?:{Alt(loc.LevelUpVerbs, LogLocale.English.LevelUpVerbs)}) (?<lvl>\d+)",
+        RegexOptions.Compiled);
+
+    private static Regex BuildDeath(LogLocale loc) => new(
+        $@"^: (?<char>.+?) (?:{Alt(loc.DeathVerbs, LogLocale.English.DeathVerbs)})\.",
+        RegexOptions.Compiled);
+
+    // Dois grupos (from/to): a direção é decidida por qual casou, já que a palavra é localizada.
+    private static Regex BuildWhisper(LogLocale loc) => new(
+        $@"^@(?:(?<from>{Alt(loc.WhisperFrom, LogLocale.English.WhisperFrom)})|(?<to>{Alt(loc.WhisperTo, LogLocale.English.WhisperTo)})) (?<who>[^:]+): (?<text>.*)$",
+        RegexOptions.Compiled);
+
     // --- message patterns (matched against the message body only) ---
     [GeneratedRegex(@"^Generating level (?<lvl>\d+) area ""(?<code>[^""]+)""(?: with seed (?<seed>\d+))?")]
     private static partial Regex AreaRe();
 
-    // Localized: EN "X (Class) is now level N" and PT-BR "X (Classe) chegou ao nível N".
-    // (Client.txt language follows the game client; area lines below are NOT localized.)
-    [GeneratedRegex(@"^: (?<char>.+?) \((?<cls>[^)]+)\) (?:is now level|chegou ao n[íi]vel) (?<lvl>\d+)")]
-    private static partial Regex LevelUpRe();
-
-    // EN "X has been slain." and PT-BR "X morreu."
-    [GeneratedRegex(@"^: (?<char>.+?) (?:has been slain|morreu)\.")]
-    private static partial Regex DeathRe();
-
+    // Level-up e morte são LOCALIZADOS (dependem do idioma do jogo) — as regexes são montadas em
+    // runtime a partir do LogLocale (+ inglês como fallback). Ver Configure() e a região "locale-driven"
+    // logo abaixo. As linhas de área/instância/AFK/DND são strings de engine (não localizadas).
     [GeneratedRegex(@"^Connecting to instance server at (?<ip>[\d.]+):(?<port>\d+)")]
     private static partial Regex InstanceRe();
 
@@ -48,8 +83,7 @@ public static partial class LogParser
     [GeneratedRegex(@"^(?<chan>[#$%&])(?<who>[^:]+): (?<text>.*)$")]
     private static partial Regex ChatRe();
 
-    [GeneratedRegex(@"^@(?<dir>From|To) (?<who>[^:]+): (?<text>.*)$")]
-    private static partial Regex WhisperRe();
+    // @From/@To (localizado) — montado em runtime (ver _whisperRe).
 
     // No-prefix "Speaker: text" — NPC/boss dialogue OR local chat (ambiguous).
     [GeneratedRegex(@"^(?<who>[^:@#$%&][^:]*): (?<text>.+)$")]
@@ -71,7 +105,9 @@ public static partial class LogParser
     // "The Raven", "Captain Hartlin"): letters/spaces plus , ' . - and a leading
     // capital. Rejects engine noise ("[D3D12] ...", "Error executing GEAL ...",
     // "Metadata/Monsters/...@54") via the no-digits / no-brackets constraints.
-    [GeneratedRegex(@"^[A-Z][A-Za-z .,'\-]{1,47}$")]
+    // Unicode (\p{Lu}/\p{L}) cobre nomes com acento e scripts latino/cirílico/grego. Scripts sem
+    // caixa (CJK/coreano) não têm maiúscula → não classificam como NPC no v1 (limite conhecido).
+    [GeneratedRegex(@"^\p{Lu}[\p{L} .,'\-]{1,47}$")]
     private static partial Regex NpcNameRe();
 
     // --- area classification ---
@@ -186,7 +222,7 @@ public static partial class LogParser
             return Mk("area", info);
         }
 
-        var lu = LevelUpRe().Match(msg);
+        var lu = _levelUpRe.Match(msg);
         if (lu.Success)
         {
             if (!TryInt(lu.Groups["lvl"].Value, out var lvl)) return null;
@@ -198,7 +234,7 @@ public static partial class LogParser
             });
         }
 
-        var d = DeathRe().Match(msg);
+        var d = _deathRe.Match(msg);
         if (d.Success)
             return Mk("death", new() { ["char"] = d.Groups["char"].Value });
 
@@ -225,11 +261,12 @@ public static partial class LogParser
         if (dnd.Success)
             return Mk("dnd", new() { ["state"] = dnd.Groups["state"].Value.ToUpperInvariant() });
 
-        var w = WhisperRe().Match(msg);
+        var w = _whisperRe.Match(msg);
         if (w.Success)
             return Mk("whisper", new()
             {
-                ["dir"] = w.Groups["dir"].Value.ToLowerInvariant(),
+                // Direção pela alternância que casou (a palavra em si é localizada: From/De, To/Para…).
+                ["dir"] = w.Groups["from"].Success ? "from" : "to",
                 ["who"] = Clean(w.Groups["who"].Value),
                 ["text"] = Clean(w.Groups["text"].Value),
             });

@@ -25,11 +25,37 @@ public sealed class CharacterTracker(string? lastCharPath = null)
     // char name -> class, learned from level-up lines (the player's own characters).
     private readonly Dictionary<string, string> _knownMine = new();
     // char name -> last time we saw it level up or die (to order the picker by recency).
+    // Domínio de relógio A (parede LOCAL): ev.Ts do Client.txt ≡ DateTime.Now na mesma máquina — alimenta
+    // recência (_seenAt, DetectedCharacter.Ts, Known()). NUNCA se compara com o domínio B (UtcNow:
+    // _unconfirmedSinceUtc/ApiCurrentAt em GameState, a quarentena/frescor); os dois não são
+    // intercambiáveis. Current é last-writer-wins pela ordem do _lock do GameState, não por Ts — sem
+    // guard max(Ts) (faria o log, sinal mais preciso, perder pro poll). Ver a INVARIANTE em GameState.
     private readonly Dictionary<string, DateTime> _seenAt = new();
     private string? _lastSaved; // evita reescrever o arquivo quando não mudou
 
     /// <summary>The player's current character, or null if none seen yet.</summary>
     public DetectedCharacter? Current { get; private set; }
+
+    /// <summary>
+    /// Está confirmado que <see cref="Current"/> é o char logado AGORA? Fica falso durante a janela de
+    /// relog (após <see cref="MarkUnconfirmed"/>), quando os eventos devem bufferizar em vez de
+    /// contaminar a crônica do char anterior. Volta a true no primeiro sinal de identidade: level-up,
+    /// morte de char conhecido, ganho de XP na API (<see cref="NoteApiCurrent"/>) ou
+    /// <see cref="RestoreLast"/> no boot. Marcar não-confirmado por engano é barato: o buffer drena
+    /// pro char certo assim que ele reconfirmar.
+    ///
+    /// Nasce <b>true</b>: a quarentena é opt-in explícito (só <see cref="MarkUnconfirmed"/>, chamado na
+    /// fronteira de relog AO VIVO, a liga). Assim o replay do boot — que nunca marca troca suspeita —
+    /// processa tudo na hora, idêntico ao comportamento sem esta feature.
+    /// </summary>
+    public bool Confirmed { get; private set; } = true;
+
+    /// <summary>
+    /// Marca a fronteira de relog: o próximo bloco de eventos fica em quarentena até um sinal de
+    /// identidade reconfirmar quem é o char. Chamado pelo caminho AO VIVO ao detectar um vão longo
+    /// (provável character select/afk).
+    /// </summary>
+    public void MarkUnconfirmed() => Confirmed = false;
 
     private sealed record LastChar(string Name, string Cls);
 
@@ -49,6 +75,7 @@ public sealed class CharacterTracker(string? lastCharPath = null)
             _knownMine[last.Name] = last.Cls;
             _seenAt[last.Name] = DateTime.Now;
             Current = new DetectedCharacter(last.Name, last.Cls, DateTime.Now);
+            Confirmed = true; // melhor palpite do boot; sem isso um char maxado nunca drenaria o buffer
             _lastSaved = last.Name;
         }
         catch { /* corrupt/missing → ignora */ }
@@ -78,6 +105,7 @@ public sealed class CharacterTracker(string? lastCharPath = null)
                 _knownMine[name] = cls;
                 _seenAt[name] = ev.Ts;
                 Current = new DetectedCharacter(name, cls, ev.Ts);
+                Confirmed = true; // só o próprio char loga level-up → sinal inequívoco de "sou eu"
                 break;
             }
             case "death":
@@ -89,6 +117,7 @@ public sealed class CharacterTracker(string? lastCharPath = null)
                 {
                     _seenAt[name] = ev.Ts;
                     Current = new DetectedCharacter(name, cls, ev.Ts);
+                    Confirmed = true; // morte de char conhecido é do próprio jogador → confirma
                 }
                 break;
             }
@@ -106,6 +135,7 @@ public sealed class CharacterTracker(string? lastCharPath = null)
         _knownMine[name] = string.IsNullOrEmpty(cls) ? _knownMine.GetValueOrDefault(name) ?? "" : cls;
         _seenAt[name] = ts;
         Current = new DetectedCharacter(name, _knownMine[name], ts);
+        Confirmed = true; // XP-delta da API é autoritativo sobre quem está em jogo
         SaveLast(name, _knownMine[name]); // persiste o "último jogado" p/ restaurar no próximo boot
     }
 

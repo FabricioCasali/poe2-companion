@@ -1,5 +1,50 @@
 'use strict';
 
+// Modo da janela (vem do main via ?mode=): 'overlay' (sobre o jogo, transparente, click-through) ou
+// 'desktop' (janela normal, opaca, 100% interativa). O main recria a janela na transição.
+const APP_MODE = new URLSearchParams(location.search).get('mode') || 'overlay';
+document.body.classList.add(APP_MODE === 'desktop' ? 'desktop' : 'overlay');
+
+// ---- Ajustes (toggles de exibição do overlay) ----
+// Estado por localStorage; default = ligado. Aplicado JÁ aqui (antes do render) pra não piscar.
+const ovToggles = (() => {
+  let t = {};
+  try { t = JSON.parse(localStorage.getItem('overlayToggles') || '{}'); } catch {}
+  return { areaGuide: t.areaGuide !== false, storyToast: t.storyToast !== false };
+})();
+function applyToggle(key, shown) {
+  document.body.classList.toggle(key === 'areaGuide' ? 'no-area-guide' : 'no-story-toast', !shown);
+}
+applyToggle('areaGuide', ovToggles.areaGuide);
+applyToggle('storyToast', ovToggles.storyToast);
+// Liga os checkboxes do painel Ajustes ao estado (chamado no init, quando o DOM está pronto).
+function setupToggles() {
+  const wire = (id, key) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.checked = ovToggles[key];
+    el.addEventListener('change', () => {
+      ovToggles[key] = el.checked;
+      applyToggle(key, el.checked);
+      try { localStorage.setItem('overlayToggles', JSON.stringify(ovToggles)); } catch {}
+    });
+  };
+  wire('tgl-area-guide', 'areaGuide');
+  wire('tgl-story-toast', 'storyToast');
+}
+
+// ---- captura de bug (FEAT-0001) ----
+// Ring buffer das últimas mensagens WS (cap fixo, não vaza memória). Guarda o raw truncado; o `type`
+// é extraído só na hora da captura via tryParse — barato e evita parsear tudo no hot path do onmessage.
+const WS_RING_CAP = 25;
+const wsRing = [];
+function pushWsRing(raw) {
+  wsRing.push({ ts: Date.now(), raw: String(raw).slice(0, 300) });
+  if (wsRing.length > WS_RING_CAP) wsRing.shift();
+}
+function tryParse(s) { try { return JSON.parse(s); } catch { return null; } }
+let lastArea = ''; // última área vista no context (renderContext) — entra no snapshot da captura
+
 // ---- elements ----
 const hud = document.getElementById('hud');
 const dock = document.getElementById('dock');
@@ -28,9 +73,7 @@ const assistQ = document.getElementById('assist-q');
 const assistSend = document.getElementById('assist-send');
 const assistChat = document.getElementById('assist-chat');
 const assistEmpty = document.getElementById('assist-empty');
-const charCombo = document.getElementById('char-combo');
-const charLabel = document.querySelector('.strip-char-label');
-const charNew = document.getElementById('char-new');
+const hudCharName = document.getElementById('hud-char-name');
 const storyBody = document.getElementById('story-body');
 const storyProse = document.getElementById('story-prose');
 const storyChip = document.getElementById('story-chip');
@@ -51,6 +94,8 @@ const convTo = document.getElementById('conv-to');
 const convResult = document.getElementById('conv-result');
 let tradeCur = []; // últimas cotações {name, value(exalted), divine} — base do conversor
 const areaGuide = document.getElementById('area-guide');
+const mapOcr = document.getElementById('map-ocr');
+let mapOcrTimer = null;
 const sagaSpine = document.getElementById('saga-spine');
 const sagaEvents = document.getElementById('saga-events');
 const sagaRead = document.getElementById('saga-read');
@@ -83,7 +128,7 @@ const BACKGROUNDS = [
   { label: 'Caçador de relíquias', text: 'Persegue artefatos e poderes esquecidos, disposto a desafiar maldições antigas pela próxima descoberta.' },
 ];
 
-const MODULES = ['lore', 'story', 'saga', 'trade', 'assist', 'codex', 'item', 'stats'];
+const MODULES = ['anais', 'story', 'trade', 'assist', 'item', 'stats', 'tags', 'ajustes'];
 // Beats de história que entram na timeline da Lore (o resto — level/death — é gameplay, vai na faixa "Agora").
 const LORE_KINDS = new Set(['beat', 'act', 'endgame']);
 
@@ -93,6 +138,7 @@ let streamTarget = null;      // elemento que recebe os chunks (Lore)
 let streamIsAssist = false;   // o stream atual é do Assist (chat) e não da Lore
 let currentTurn = null;       // turn do Assist em andamento: { qEl, activityEl, answerEl, raw, stepRows, stepTotal }
 let characters = [];
+let hudChar = '';             // char ATUAL (jogado) que a barra "Agora" reflete — evita stats de char errado sobrescrever
 let assistNeedBreak = false;  // insere quebra de parágrafo quando o texto retoma após uma ferramenta
 const ASSIST_STEPS_VISIBLE = 3;
 let storyCurrent = null;      // <span.story-text> da passagem em streaming (isolado do streamTarget)
@@ -115,21 +161,94 @@ async function init() {
   connect();
   restoreWindows();
   restoreToastPos();
-  document.body.classList.add('hud-off'); // começa com o HUD recolhido; só a camada ambiente fica ativa
+  setupToggles(); // liga os switches do painel Ajustes
+  // Overlay começa com o HUD recolhido (só a camada ambiente). Desktop é uma janela normal → HUD
+  // ligado desde o início, pra usar dock/painéis como um app.
+  if (APP_MODE === 'desktop') setHud(true);
+  else document.body.classList.add('hud-off');
   window.companion.onSetHud(setHud);
+  const hudMenu = document.getElementById('hud-menu'); // botão "▤ Menu" na barra → alterna o dock (mesmo que F6)
+  if (hudMenu && window.companion.toggleHud) hudMenu.addEventListener('click', () => window.companion.toggleHud());
   // Hotkey de avaliação: lê o item do clipboard e avalia (upgrade + preço) no Assist.
   if (window.companion.onEvalItem) window.companion.onEvalItem(async (mode) => {
     const t = ((await window.companion.clipboardRead()) || '').trim();
     showItem(t);
     evalItem(t, mode);
   });
+  // Captura de bug por hotkey (Ctrl+Shift+B no jogo): abre o campo mínimo de anotação.
+  if (window.companion.onBugCaptureOpen) window.companion.onBugCaptureOpen(() => openBugCapture());
+}
+
+// ---- captura de bug: campo mínimo de 1 linha (não-intrusivo, autofoco) ----
+// Enter/✓ monta o snapshot e grava via IPC (main escreve o arquivo); ESC/blur fecha sem gravar.
+// O renderer NUNCA toca fs — só monta o payload e delega ao main.
+let bugCaptureEl = null;
+function buildBugCapture() {
+  const wrap = document.createElement('div');
+  wrap.id = 'bug-capture';
+  wrap.style.cssText = 'position:fixed;left:50%;top:14%;transform:translateX(-50%);z-index:9999;'
+    + 'display:none;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;'
+    + 'background:rgba(18,16,12,0.96);border:1px solid #b58a4a;box-shadow:0 6px 24px rgba(0,0,0,0.55);'
+    + 'font:13px/1.3 system-ui,sans-serif;color:#e8ddc7;';
+  const label = document.createElement('span');
+  label.textContent = '🐞 Captura:';
+  label.style.cssText = 'opacity:0.85;white-space:nowrap;';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.id = 'bug-capture-input';
+  input.placeholder = 'descreva o bug (opcional) — Enter grava, ESC cancela';
+  input.autocomplete = 'off';
+  input.style.cssText = 'width:360px;padding:6px 8px;border-radius:5px;border:1px solid #6b5a3a;'
+    + 'background:#100e0a;color:#e8ddc7;outline:none;';
+  wrap.appendChild(label);
+  wrap.appendChild(input);
+  document.body.appendChild(wrap);
+  // Enter grava, ESC cancela. blur fecha sem gravar (devolve o foco pro jogo).
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); submitBugCapture(); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeBugCapture(); }
+  });
+  input.addEventListener('blur', () => { if (bugCaptureOpen) closeBugCapture(); });
+  bugCaptureEl = { wrap, input };
+  return bugCaptureEl;
+}
+let bugCaptureOpen = false;
+function openBugCapture() {
+  const el = bugCaptureEl || buildBugCapture();
+  bugCaptureOpen = true;
+  el.wrap.style.display = 'flex';
+  el.input.value = '';
+  // garante que o overlay capture o mouse enquanto o campo está aberto (senão o clique passaria pro jogo)
+  setIgnore(false);
+  el.input.focus();
+}
+function closeBugCapture() {
+  if (!bugCaptureOpen) return;
+  bugCaptureOpen = false;
+  if (bugCaptureEl) bugCaptureEl.wrap.style.display = 'none';
+  // devolve o foco pro jogo pelo caminho existente (repassa o mouse/foco pro PoE)
+  window.companion.setIgnoreMouse(true);
+}
+async function submitBugCapture() {
+  if (!bugCaptureOpen) return;
+  const note = bugCaptureEl ? bugCaptureEl.input.value.trim() : '';
+  const payload = {
+    note,
+    char: hudChar || '',
+    area: lastArea || '',
+    toggles: { ...ovToggles },
+    recentWs: wsRing.map((e) => ({ ts: e.ts, type: tryParse(e.raw)?.type })),
+  };
+  closeBugCapture(); // fecha já (o gameplay não espera o disco); o main grava e responde
+  try { await window.companion.backlogCapture(payload); }
+  catch { /* falha de gravação é silenciosa aqui — o main loga/retorna o erro */ }
 }
 
 // HUD (faixa/dock/painéis) ligado/desligado pelo F6. A janela nunca some — a camada ambiente da
 // crônica (o preview do story) continua podendo aparecer com o HUD recolhido.
 function setHud(on) {
   document.body.classList.toggle('hud-off', !on);
-  if (on) { refresh(); if (isOpen('lore')) q.focus(); }
+  if (on) { refresh(); if (isOpen('anais')) q.focus(); }
   updateToastPositionable(on);
   if (areaGuide) areaGuide.classList.toggle('positionable', on); // strip arrastável só com o HUD ligado
   reevalIgnore();
@@ -140,7 +259,7 @@ function connect() {
   ws.onopen = () => { setLink(true); refresh(); };
   ws.onclose = () => { setLink(false); setTimeout(connect, 1500); };
   ws.onerror = () => {};
-  ws.onmessage = (ev) => handle(ev.data);
+  ws.onmessage = (ev) => { pushWsRing(ev.data); handle(ev.data); };
 }
 
 function refresh() {
@@ -151,10 +270,13 @@ function refresh() {
   // Sem pin: o char é sempre o detectado (logado). O handler 'state' adota o char atual do servidor.
   sendMsg({ type: 'assist-status' });
   sendMsg({ type: 'area-guide' }); // guia da área atual (nome + objetivos)
+  sendMsg({ type: 'stats' });      // HUD sempre-ativo: XP/hora + sessão na barra do topo
   // Reconexão: repopula os dados dos módulos que já estão abertos (a janela restaurada
   // dispara os requests antes do socket abrir, e eles se perdem — aqui reenviamos).
   MODULES.forEach(mod => { if (isOpen(mod)) sendModuleData(mod); });
 }
+// mantém os stats da barra do topo frescos mesmo com a janela Stats fechada
+setInterval(() => { if (ws && ws.readyState === WebSocket.OPEN) sendMsg({ type: 'stats' }); }, 45000);
 
 function sendMsg(obj) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
@@ -173,13 +295,9 @@ function handle(raw) {
     case 'context': renderContext(m); break;
     case 'state':
       characters = m.characters || [];
-      // Segue o char EFETIVO do servidor: se o pin salvo ficou obsoleto (você trocou de char), o
-      // servidor devolve o char ativo em m.current — adota ele para o combo parar de re-pinar o antigo.
-      if (m.current && savedChar() && m.current !== savedChar()) {
-        localStorage.setItem('assistChar', m.current);
-      }
-      populateCharCombo(m.known || [], m.current || '');
-      if (isOpen('codex')) renderCodexList();
+      hudChar = m.current || hudChar;   // char atual (server-side) → barra "Agora" segue ele
+      if (hudCharName) hudCharName.textContent = hudChar || '—';
+      if (isOpen('anais')) renderCodexList();
       break;
     case 'timeline': renderTimeline(m.entries || []); break;
     case 'assist-status': renderAssistStatus(m); break;
@@ -202,10 +320,17 @@ function handle(raw) {
       }
       break;
     case 'char-detected':
-      // A detecção por XP viu você jogando outro char → adota (atualiza combo + painéis).
-      if (m.name && m.name !== savedChar()) applyChar(m.name);
+      // A detecção por XP viu você jogando outro char → adota (atualiza barra + painéis).
+      hudChar = m.name || hudChar;
+      if (hudCharName) hudCharName.textContent = hudChar || '—';
+      refreshCharPanels();
       break;
     case 'area-guide': renderAreaGuide(m); break;
+    case 'map-ocr': renderMapOcr(m); break;
+    case 'tag-synergy': renderTagSynergy(m); break;
+    case 'tag-catalog': renderTagCatalog(m); break;
+    case 'gem-desc': onGemDesc(m); break;
+    case 'assist-blocks': renderAssistBlocks(m); break;
     case 'saga-map': renderSaga(m); break;
     case 'trade-currencies': renderTradeCurrencies(m); break;
     case 'trade-listings': renderTradeListings(m); break;
@@ -224,6 +349,8 @@ function handle(raw) {
       setFrontier(m.frontier);
       if (streamIsAssist && currentTurn) {
         currentTurn.raw = '';
+        currentTurn.turnId = m.turnId; currentTurn.blocksRendered = false;
+        currentTurn.answerEl.dataset.turnId = m.turnId || '';
         currentTurn.answerEl.className = 'chat-a answer placeholder';
         currentTurn.answerEl.textContent = '▸ conjurando análise…';
       } else if (streamTarget) {
@@ -237,7 +364,8 @@ function handle(raw) {
         if (assistNeedBreak && currentTurn.raw) currentTurn.raw += '\n\n';
         assistNeedBreak = false;
         currentTurn.raw += (m.text || '');
-        a.textContent = currentTurn.raw; // texto puro durante o stream; renderiza markdown no done
+        // se a resposta é o envelope JSON (sem prosa), não despeja o JSON cru na tela — placeholder até o done
+        a.textContent = /^\s*(```|\{)/.test(currentTurn.raw) ? '▸ montando a análise…' : currentTurn.raw;
         assistScrollEnd();
       } else if (streamTarget) {
         streamTarget.textContent += m.text || '';
@@ -249,8 +377,12 @@ function handle(raw) {
       if (streamIsAssist && currentTurn) {
         assistFinishActivity(); // fecha a última ferramenta (fix: última tool não fica "rodando")
         const a = currentTurn.answerEl;
-        a.classList.remove('caret', 'placeholder'); a.classList.add('md');
-        a.innerHTML = renderMd(currentTurn.raw);
+        if (!currentTurn.blocksRendered) {
+          const env = extractEnvelope(currentTurn.raw);            // extrai o envelope do próprio texto
+          const html = env ? assistBlocksHTML(env) : null;
+          if (html != null) { a.className = 'chat-a answer blocks'; a.innerHTML = html; currentTurn.blocksRendered = true; }
+          else { a.classList.remove('caret', 'placeholder'); a.classList.add('md'); a.innerHTML = renderMd(stripEnvelope(currentTurn.raw)); }
+        }
         currentTurn = null; streamIsAssist = false;
         if (assistQ) assistQ.value = ''; // limpa o campo após a resposta
         if (isOpen('trade')) sendMsg({ type: 'trade-latest' }); // o agente pode ter buscado no trade
@@ -289,8 +421,9 @@ function handle(raw) {
 }
 
 function renderContext(m) {
+  lastArea = m.location || lastArea; // guarda a área p/ o snapshot da captura de bug
   ctxLoc.textContent = m.location || '—';
-  ctxDeaths.textContent = m.recentDeaths > 0 ? `☠ ${m.recentDeaths} recente(s)` : '';
+  ctxDeaths.textContent = String(m.recentDeaths || 0);
   const chars = m.recentCharacters || [];
   ctxChars.textContent = chars.length ? `· viu ${chars.join(', ')}` : '';
 }
@@ -749,7 +882,7 @@ function renderCodexList() {
 }
 
 // ---- Cronologia: saga do mundo mesclada com a do jogador ----
-function requestSaga() { sendMsg({ type: 'saga-timeline', character: savedChar() }); }
+function requestSaga() { sendMsg({ type: 'saga-timeline' }); }
 
 // Cronologia ramificada: espinha do mundo (seletor) + palco fixo (ramo | conto).
 const SG_GLYPH = { boss: '⚔', quest: '✦', death: '†', arrival: '⟡' };
@@ -771,6 +904,252 @@ function renderAreaGuide(m) {
     (obj ? '<ul class="ag-obj">' + obj + '</ul>' : '');
   areaGuide.hidden = false;
 }
+
+// Leitura OCR do painel do mapa (disparada ao apertar Tab no jogo). Echo pra validar a captura;
+// some sozinha após um tempo pra não virar entulho na tela.
+function renderMapOcr(m) {
+  if (!mapOcr) return;
+  const lines = Array.isArray(m.lines) ? m.lines : [];
+  if (!lines.length) return;
+  mapOcr.innerHTML =
+    '<div class="mo-head">Mapa · OCR</div>' +
+    '<ul class="mo-lines">' + lines.map(l => '<li>' + sgEsc(l) + '</li>').join('') + '</ul>';
+  mapOcr.hidden = false;
+  if (mapOcrTimer) clearTimeout(mapOcrTimer);
+  mapOcrTimer = setTimeout(() => { mapOcr.hidden = true; mapOcr.innerHTML = ''; }, 12000);
+}
+
+// Sinergia por tags: perfil de tags do char + suportes/skills afins que ele não usa. As tags que
+// batem com o perfil vêm destacadas; "validar" pede ao coach o ganho de DPS real.
+function renderTagSynergy(m) {
+  const sub = document.getElementById('tags-char-sub');
+  if (sub) sub.textContent = m.character || '';
+  const prof = document.getElementById('tags-profile');
+  const profArr = m.profile || [];
+  if (prof) {
+    prof.innerHTML = profArr.length
+      ? profArr.map((p) => `<span class="ab-tag ts-prof-tag">${escHtml(p.tag)}<span class="ts-count">${p.count}</span></span>`).join('')
+      : '<span class="hint">sem gemas — faça login GGG no Assist e selecione o personagem.</span>';
+  }
+  renderTsList('tags-supports', m.supports || []);
+  renderTsList('tags-skills', m.skills || []);
+}
+function renderTsList(id, items) {
+  const el = document.getElementById(id); if (!el) return;
+  if (!items.length) { el.innerHTML = '<span class="hint">—</span>'; return; }
+  el.innerHTML = items.map((s) => {
+    const matched = new Set((s.matched || []).map((t) => (t || '').toLowerCase()));
+    const tags = (s.tags || []).map((t) =>
+      `<span class="ab-tag${matched.has((t || '').toLowerCase()) ? ' ts-match' : ''}">${escHtml(t)}</span>`).join('');
+    return `<div class="ab-gem ts-sug" data-gem="${escHtml(s.name)}">
+      <div class="ab-gem-head"><span class="ab-gem-name">${escHtml(s.name)}</span>${s.type ? `<span class="ab-gem-lvl">${escHtml(s.type)}</span>` : ''}<button class="ts-validate" data-name="${escHtml(s.name)}" title="Pedir ao coach o ganho de DPS">validar</button></div>
+      <div class="ab-tags">${tags}</div>
+    </div>`;
+  }).join('');
+}
+// "validar" (delegado): manda o coach avaliar a gema/suporte com a build atual e abre o Assist.
+const tagsBody = document.getElementById('tags-body');
+if (tagsBody) tagsBody.addEventListener('click', (e) => {
+  const btn = e.target.closest('.ts-validate'); if (!btn) return;
+  const name = btn.dataset.name || '';
+  const q = `Vale a pena usar "${name}" na minha build atual? Se for suporte, confirme o ganho com optimize_supports; se for skill ativa, avalie a sinergia com calc_stats. Seja objetivo, com números de DPS.`;
+  sendMsg({ type: 'assist', question: q });
+  openWindow('assist');
+});
+
+// ============ Tooltip de gema (hover) — estilo do jogo, descrição sob demanda (poe2db + cache) ============
+// Qualquer elemento com [data-gem] (id-slug OU nome) mostra a tooltip ao passar o mouse. Nome/tags vêm
+// do catálogo; a descrição é buscada no serviço (poe2db, idioma do jogo) na 1ª vez e cacheada.
+const gemDescCache = new Map();   // gem -> { name, kind, type, tags, text } (idioma fixo na sessão)
+let gemHover = null;              // gema atualmente sob o cursor
+const gemMouse = { x: 0, y: 0 };
+const gemTip = document.createElement('div');
+gemTip.className = 'gem-tip'; gemTip.hidden = true;
+(function () {
+  const st = document.createElement('style');
+  st.textContent =
+    '.gem-tip{position:fixed;z-index:5000;min-width:200px;max-width:360px;padding:9px 12px 10px;pointer-events:none;'
+    + 'background:linear-gradient(180deg,oklch(0.13 0.012 60 / 0.98),oklch(0.09 0.01 60 / 0.98));'
+    + 'border:1px solid var(--border-soft);box-shadow:0 8px 24px oklch(0.04 0.01 60 / .7);border-radius:2px;}'
+    + '.gem-tip[hidden]{display:none;}'
+    + '.gt-name{font-family:var(--f-display);font-size:14px;font-weight:700;text-align:center;letter-spacing:0.02em;color:oklch(0.85 0.11 195);}'
+    + '.gt-name.support{color:oklch(0.85 0.08 150);}'
+    + '.gt-tags{font-size:9.5px;text-align:center;color:var(--ink-dim);text-transform:uppercase;letter-spacing:0.07em;margin-top:2px;}'
+    + '.gt-sep{height:1px;margin:7px -12px;background:linear-gradient(90deg,transparent,var(--gold-soft) 20%,var(--gold-soft) 80%,transparent);}'
+    + '.gt-desc{font-size:12px;line-height:1.5;color:oklch(0.82 0.03 85);}'
+    + '.gt-loading{font-size:11px;color:var(--ink-dim);font-style:italic;margin-top:4px;text-align:center;}';
+  document.head.appendChild(st);
+  document.body.appendChild(gemTip);
+})();
+function placeGemTip() {
+  const w = gemTip.offsetWidth, h = gemTip.offsetHeight;
+  let left = gemMouse.x + 14, top = gemMouse.y + 16;
+  if (left + w > window.innerWidth - 8) left = gemMouse.x - w - 14;
+  if (top + h > window.innerHeight - 8) top = gemMouse.y - h - 16;
+  gemTip.style.left = Math.max(8, left) + 'px';
+  gemTip.style.top = Math.max(8, top) + 'px';
+}
+function showGemTip(html) { gemTip.innerHTML = html; gemTip.hidden = false; placeGemTip(); }
+function hideGemTip() { gemTip.hidden = true; }
+function gemTipHtml(d) {
+  const tagLine = [d.gemType, ...(d.tags || [])].filter(Boolean).join(', ');
+  return `<div class="gt-name${d.kind === 'support' ? ' support' : ''}">${escHtml(d.name || d.gem || '')}</div>`
+    + (tagLine ? `<div class="gt-tags">${escHtml(tagLine)}</div>` : '')
+    + '<div class="gt-sep"></div>'
+    + `<div class="gt-desc">${escHtml(d.text || 'Sem descrição disponível.')}</div>`;
+}
+document.addEventListener('mouseover', (e) => {
+  const el = e.target.closest('[data-gem]'); if (!el) return;
+  const gem = el.getAttribute('data-gem'); if (!gem) return;
+  gemHover = gem;
+  const cached = gemDescCache.get(gem);
+  if (cached) { showGemTip(gemTipHtml(cached)); return; }
+  // Feedback imediato: mostra o nome (do próprio elemento) + "carregando…" enquanto a descrição chega.
+  const nm = ((el.querySelector('.ab-gem-name, .nm') || {}).textContent || gem).trim();
+  showGemTip(`<div class="gt-name">${escHtml(nm)}</div><div class="gt-loading">carregando descrição…</div>`);
+  sendMsg({ type: 'gem-desc', gem });
+});
+document.addEventListener('mouseout', (e) => {
+  const el = e.target.closest('[data-gem]');
+  if (el && el.getAttribute('data-gem') === gemHover) { gemHover = null; hideGemTip(); }
+});
+document.addEventListener('mousemove', (e) => { gemMouse.x = e.clientX; gemMouse.y = e.clientY; if (!gemTip.hidden) placeGemTip(); });
+function onGemDesc(m) {
+  gemDescCache.set(m.gem, m);
+  if (gemHover === m.gem) showGemTip(gemTipHtml(m));
+}
+
+// ============ TAGS — Explorador (busca · grafo de correlação · arquétipos · cobertura · coach) ============
+// Consome a msg WS `tag-catalog` (gems + cooccurrence + archetypes + glossary), computada pelo serviço.
+let TC = null;
+const EX_EXCL = new Set(['support', 'strength', 'dexterity', 'intelligence']);
+const EXPL = { tags: [], mode: 'and', kind: 'all', unused: false, focus: null, sel: new Set(), profile: new Set(), universe: [] };
+
+function renderTagCatalog(m) {
+  TC = { gems: m.gems || [], cooccurrence: m.cooccurrence || {}, archetypes: m.archetypes || [], glossary: m.glossary || {} };
+  EXPL.profile = new Set();
+  TC.gems.forEach((g) => { if (g.used) (g.tags || []).forEach((t) => { if (!EX_EXCL.has((t || '').toLowerCase())) EXPL.profile.add(t); }); });
+  EXPL.universe = Object.keys(TC.cooccurrence).sort();
+  if (!EXPL.focus || !TC.cooccurrence[EXPL.focus]) {
+    const prof = [...EXPL.profile].filter((t) => TC.cooccurrence[t]).sort((a, b) => TC.cooccurrence[b].count - TC.cooccurrence[a].count);
+    EXPL.focus = prof[0] || [...EXPL.universe].sort((a, b) => TC.cooccurrence[b].count - TC.cooccurrence[a].count)[0] || null;
+  }
+  const empty = document.getElementById('ex-empty'), main = document.getElementById('ex-main');
+  if (!TC.gems.length) { if (empty) empty.hidden = false; if (main) main.hidden = true; return; }
+  if (empty) empty.hidden = true; if (main) main.hidden = false;
+  explRenderAll();
+}
+function explFocusOf(t) {
+  const info = TC && TC.cooccurrence[t]; if (!info) return [];
+  const base = info.count || 1;
+  return Object.entries(info.co || {}).map(([tag, n]) => ({ tag, n, pct: Math.round(n / base * 100) })).sort((a, b) => b.pct - a.pct);
+}
+const explEff = () => (EXPL.tags.length ? EXPL.tags : (EXPL.focus ? [EXPL.focus] : []));
+function explResults() {
+  const f = explEff(); if (!f.length) return [];
+  return TC.gems.filter((g) => {
+    if (EXPL.kind !== 'all' && g.kind !== EXPL.kind) return false;
+    if (EXPL.unused && g.used) return false;
+    return EXPL.mode === 'and' ? f.every((t) => g.tags.includes(t)) : f.some((t) => g.tags.includes(t));
+  });
+}
+const explTagSpan = (t) => `<span class="${explEff().includes(t) || EXPL.profile.has(t) ? 'mt' : ''}" data-tag="${escHtml(t)}">${escHtml(t)}</span>`;
+function explRenderList() {
+  const r = explResults();
+  document.getElementById('ex-count').textContent = `${r.length} gema${r.length === 1 ? '' : 's'} · ${EXPL.mode === 'and' ? 'todas as tags' : 'qualquer tag'}`;
+  document.getElementById('ex-list').innerHTML = r.length ? r.map((g) => {
+    const sel = EXPL.sel.has(g.id);
+    const tags = (g.tags || []).filter((t) => !EX_EXCL.has((t || '').toLowerCase())).map(explTagSpan).join('');
+    return `<div class="gem ${g.kind === 'support' ? '' : 'sk'} ${g.used ? 'have' : ''} ${sel ? 'on' : ''}" data-gem="${escHtml(g.id)}"><span class="sel">${sel ? '✓' : ''}</span><span class="nm" data-open="${escHtml(g.name)}">${escHtml(g.name)}</span>${g.used ? '<span class="ub">tem</span>' : ''}<span class="tgs">${tags}</span></div>`;
+  }).join('') : `<div class="cover-txt">Nenhuma gema com essas tags${EXPL.unused ? ' que você já não use' : ''}. Tente OU, ou tire uma tag.</div>`;
+}
+const explRenderChips = () => { document.getElementById('tag-chips').innerHTML = EXPL.tags.map((t) => `<span class="tc">${escHtml(t)}<b data-del="${escHtml(t)}">✕</b></span>`).join(''); };
+function explRenderSuggest() {
+  const q = (document.getElementById('tag-input').value || '').trim().toLowerCase();
+  const list = EXPL.universe.filter((t) => !EXPL.tags.includes(t) && (!q || t.toLowerCase().includes(q))).slice(0, 14);
+  document.getElementById('tag-suggest').innerHTML = list.map((t) => `<span class="${EXPL.profile.has(t) ? 'mine' : ''}" data-add="${escHtml(t)}">${escHtml(t)}${EXPL.profile.has(t) ? ' ·' : ''}</span>`).join('');
+}
+function explRenderGraph() {
+  document.getElementById('graph-focus').textContent = EXPL.focus || '—';
+  const co = explFocusOf(EXPL.focus).slice(0, 8), W = 288, H = 250, cx = 144, cy = 120, R = 86;
+  const max = Math.max(1, ...co.map((o) => o.pct));
+  let edges = '', nodes = '';
+  co.forEach((o, i) => {
+    const a = (-90 + i * (360 / co.length)) * Math.PI / 180, x = cx + R * Math.cos(a), y = cy + R * Math.sin(a);
+    const w = 1 + (o.pct / max) * 3.4, op = 0.22 + (o.pct / max) * 0.5;
+    edges += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#c8a34a" stroke-opacity="${op.toFixed(2)}" stroke-width="${w.toFixed(1)}"/>`;
+    const mine = EXPL.profile.has(o.tag), r = 5.5 + (o.pct / max) * 4, ly = y < cy ? y - r - 4 : y + r + 11;
+    nodes += `<g class="gnode" data-tag="${escHtml(o.tag)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${mine ? '#c8a34a' : '#0b0c10'}" stroke="${mine ? '#e6c86a' : '#24b7ad'}" stroke-width="1.4"/><text x="${x.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" font-size="10" fill="${mine ? '#e6c86a' : '#c8c4ba'}">${escHtml(o.tag)} <tspan fill="#8a857a" font-size="8">${o.pct}%</tspan></text></g>`;
+  });
+  const cnode = EXPL.focus ? `<g class="gnode" data-tag="${escHtml(EXPL.focus)}"><circle cx="${cx}" cy="${cy}" r="17" fill="#e6c86a" stroke="#000" stroke-width="1.5"/><text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1206">${escHtml(EXPL.focus)}</text></g>` : '';
+  document.getElementById('ex-graph').innerHTML = `<svg viewBox="0 0 ${W} ${H}">${edges}${cnode}${nodes}</svg>`;
+}
+function explRenderCover() {
+  const f = EXPL.focus, info = f ? TC.cooccurrence[f] : null;
+  const tot = info ? info.count : 0, have = f ? TC.gems.filter((g) => g.used && g.tags.includes(f)).length : 0;
+  const pct = tot ? Math.round(have / tot * 100) : 0;
+  document.getElementById('ex-cover').innerHTML = f
+    ? `<div class="cover-bar"><i style="width:${pct}%"></i></div><div class="cover-txt">Você usa <b style="color:var(--gold)">${have}</b> das <b>${tot}</b> gemas <b>${escHtml(f)}</b> do catálogo (${pct}%).</div>`
+    : '<span class="hint">—</span>';
+}
+const explRenderDetail = () => {
+  const f = EXPL.focus;
+  document.getElementById('ex-detail').innerHTML = f
+    ? `<div class="detail-card"><div class="dn">${escHtml(f)}</div><div class="dd">${escHtml(TC.glossary[f] || 'Tag do catálogo de gemas.')}</div></div>`
+    : '<span class="hint">—</span>';
+};
+function explRenderCoach() {
+  const n = EXPL.sel.size, bar = document.getElementById('coach-bar');
+  bar.classList.toggle('on', n > 0);
+  if (n) bar.querySelector('.c-txt').innerHTML = `<b>${n}</b> gema${n === 1 ? '' : 's'} selecionada${n === 1 ? '' : 's'} — pergunte qual encaixa melhor.`;
+}
+const explRenderArch = () => { document.getElementById('arch-row').innerHTML = (TC.archetypes || []).map((a, i) => `<span class="arch" data-arch="${i}">${escHtml(a.tags.join(' · '))}<span class="n">${a.gemIds.length}</span></span>`).join(''); };
+function explRenderAll() { explRenderArch(); explRenderChips(); explRenderSuggest(); explRenderList(); explRenderGraph(); explRenderCover(); explRenderDetail(); explRenderCoach(); }
+function explAddTag(t) { if (!EXPL.tags.includes(t)) { EXPL.tags.push(t); EXPL.focus = t; } document.getElementById('tag-input').value = ''; explRenderAll(); }
+function explDelTag(t) { EXPL.tags = EXPL.tags.filter((x) => x !== t); if (EXPL.focus === t) EXPL.focus = EXPL.tags[0] || EXPL.focus; explRenderAll(); }
+function explSetFocus(t) { if (!TC || !TC.cooccurrence[t]) return; EXPL.focus = t; explRenderGraph(); explRenderCover(); explRenderDetail(); if (!EXPL.tags.length) explRenderList(); }
+function explAskCoach(names) {
+  names = (names || []).filter(Boolean); if (!names.length) return;
+  const q = names.length === 1
+    ? `Vale a pena usar "${names[0]}" na minha build atual? Se for suporte, confirme com optimize_supports; se for skill, avalie a sinergia com calc_stats. Objetivo, com números de DPS.`
+    : `Destas gemas, qual encaixa melhor na minha build atual e por quê? ${names.map((n) => `"${n}"`).join(', ')}. Compare com números (DPS/defesa).`;
+  sendMsg({ type: 'assist', question: q });
+  openWindow('assist');
+}
+(function explSetup() {
+  const root = document.getElementById('tags-explorer'); if (!root) return;
+  document.querySelectorAll('#win-tags .tab').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('#win-tags .tab').forEach((x) => x.classList.toggle('on', x === b));
+    document.querySelectorAll('#win-tags .tabpane').forEach((p) => p.classList.toggle('on', p.dataset.pane === b.dataset.tab));
+  }));
+  root.addEventListener('click', (e) => {
+    if (!TC) return;
+    const arch = e.target.closest('.arch'); if (arch) { const a = TC.archetypes[+arch.dataset.arch]; if (a) { EXPL.tags = [...a.tags]; EXPL.focus = a.tags[0]; explRenderAll(); } return; }
+    const add = e.target.closest('[data-add]'); if (add) { explAddTag(add.dataset.add); return; }
+    const del = e.target.closest('[data-del]'); if (del) { explDelTag(del.dataset.del); return; }
+    const mode = e.target.closest('.ex-mode button'); if (mode) { EXPL.mode = mode.dataset.mode; root.querySelectorAll('.ex-mode button').forEach((x) => x.classList.toggle('on', x === mode)); explRenderList(); return; }
+    const kind = e.target.closest('.ex-facets .fg button'); if (kind) { EXPL.kind = kind.dataset.kind; root.querySelectorAll('.ex-facets .fg button').forEach((x) => x.classList.toggle('on', x === kind)); explRenderList(); return; }
+    const selb = e.target.closest('.gem .sel'); if (selb) { const id = selb.closest('.gem').dataset.gem; EXPL.sel.has(id) ? EXPL.sel.delete(id) : EXPL.sel.add(id); explRenderList(); explRenderCoach(); return; }
+    const tag = e.target.closest('.gem .tgs span, .gnode'); if (tag && tag.dataset.tag) { explSetFocus(tag.dataset.tag); return; }
+    const open = e.target.closest('.nm[data-open]'); if (open) { explAskCoach([open.dataset.open]); return; }
+  });
+  const inp = document.getElementById('tag-input');
+  if (inp) {
+    inp.addEventListener('input', () => { if (TC) explRenderSuggest(); });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && TC) { const q = e.target.value.trim().toLowerCase(); const mt = EXPL.universe.find((t) => t.toLowerCase() === q) || EXPL.universe.find((t) => !EXPL.tags.includes(t) && t.toLowerCase().includes(q)); if (mt) explAddTag(mt); } });
+  }
+  const un = document.getElementById('ex-unused'); if (un) un.addEventListener('change', (e) => { EXPL.unused = e.target.checked; explRenderList(); });
+  const cg = document.getElementById('coach-go'); if (cg) cg.addEventListener('click', () => { explAskCoach([...EXPL.sel].map((id) => { const g = TC && TC.gems.find((x) => x.id === id); return g ? g.name : null; })); });
+})();
+
+// Anais: sub-nav do miolo (Eventos / Diário / Codex) — a espinha e a ask-bar ficam sempre visíveis.
+(function anaisNav() {
+  const win = document.getElementById('win-anais'); if (!win) return;
+  win.querySelectorAll('.an-tab').forEach((b) => b.addEventListener('click', () => {
+    win.querySelectorAll('.an-tab').forEach((x) => x.classList.toggle('on', x === b));
+    win.querySelectorAll('.an-view').forEach((v) => v.classList.toggle('on', v.dataset.view === b.dataset.view));
+  }));
+})();
 
 function renderSaga(m) {
   if (!sagaSpine) return;
@@ -847,7 +1226,7 @@ if (storyOpenFolder && window.companion.chronicleOpenFolder)
   storyOpenFolder.addEventListener('click', () => window.companion.chronicleOpenFolder());
 if (storyExport && window.companion.chronicleExport)
   storyExport.addEventListener('click', async () => {
-    const r = await window.companion.chronicleExport(savedChar());
+    const r = await window.companion.chronicleExport(hudChar);
     const label = storyExport.textContent;
     storyExport.textContent = (r && r.ok) ? '✓ exportada' : ('⚠ ' + ((r && r.message) || 'erro'));
     setTimeout(() => { storyExport.textContent = label; }, 2200);
@@ -1048,51 +1427,126 @@ function assistFinishActivity() {
   t.stepRows = []; t.stepTotal = 0;
 }
 
-// ---- Assist (coaching) ----
-function savedChar() { return (localStorage.getItem('assistChar') || '').trim(); }
-
-// Chars adicionados à mão (nível 1 recém-criado que o log ainda não nomeia). Persistem no combo.
-function getManualChars() { try { return JSON.parse(localStorage.getItem('manualChars')) || []; } catch { return []; } }
-function addManualChar(name) {
-  const l = getManualChars();
-  if (name && !l.includes(name)) { l.push(name); localStorage.setItem('manualChars', JSON.stringify(l)); }
+// ---- Assist: renderização rica por blocos (contrato assist-blocks) ----
+// O modelo termina a resposta com um envelope ```json {mode,blocks}; o serviço extrai e manda
+// assist-blocks {turnId,envelope}. Aqui trocamos o markdown daquele turno pela renderização rica.
+// Tokens {{id}} viram tooltip da gema/suporte, resolvido contra o catálogo TC (tag-catalog).
+const AB_DESLUG = (id) => String(id || '').replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+const abEntity = (id) => ((TC && TC.gems) ? TC.gems.find((g) => g.id === id) : null);
+function abTok(text) {
+  return escHtml(String(text == null ? '' : text)).replace(/\{\{([\w-]+)\}\}/g, (mm, id) => {
+    const e = abEntity(id);
+    return e ? `<span class="tok" data-tok="${escHtml(id)}">${escHtml(e.name)}</span>` : escHtml(AB_DESLUG(id));
+  });
 }
-
-// Rótulo do char no combo: "Nome · Classe · nv N" (limpa sufixo numérico da classe da API).
-function charLabelText(k) {
-  const cls = (k.cls || '').replace(/\d+$/, '');
-  let s = k.name;
-  if (cls) s += ` · ${cls}`;
-  if (k.level) s += ` · nv ${k.level}`;
-  return s;
+function abRef(v) {
+  if (v && typeof v === 'object' && v.text != null) return escHtml(v.text);
+  const e = abEntity(v);
+  return e ? `<span class="tok" data-tok="${escHtml(v)}">${escHtml(e.name)}</span>` : escHtml(AB_DESLUG(v || '?'));
 }
-
-// Combo global de personagem (na faixa "Agora") — vale pra todo o app (Assist e Story).
-function populateCharCombo(known, current) {
-  if (!charCombo) return;
-  const sel = savedChar() || current || '';
-  // mescla os detectados no log com os adicionados à mão (dedup por nome)
-  const all = known.slice();
-  for (const name of getManualChars()) if (!all.some((k) => k.name === name)) all.push({ name, cls: '' });
-  if (sel && !all.some((k) => k.name === sel)) all.push({ name: sel, cls: '' });
-
-  charCombo.innerHTML = '';
-  const auto = document.createElement('option');
-  auto.value = ''; auto.textContent = '(auto-detectar)';
-  charCombo.appendChild(auto);
-  for (const k of all) {
-    const o = document.createElement('option');
-    o.value = k.name; o.textContent = charLabelText(k);
-    charCombo.appendChild(o);
+const AB_ALLOW = { coaching: ['verdict', 'prose', 'swap', 'table', 'note'], market: ['prose', 'item', 'note'], lore: ['prose', 'note'] };
+function abBlock(b, mode) {
+  if (!b || !b.type) return '';
+  if (!(AB_ALLOW[mode] || []).includes(b.type)) return `<p class="blk-prose">${abTok(b.text || '')}</p>`;
+  switch (b.type) {
+    case 'verdict': return `<div class="blk-verdict">${abTok(b.text)}</div>`;
+    case 'prose': return abTok(b.text).split(/\n\n+/).map((p) => `<p class="blk-prose">${p}</p>`).join('');
+    case 'note': { const ic = { info: 'ⓘ', warn: '⚠', spoiler: '❢' }[b.tone] || 'ⓘ'; return `<div class="blk-note ${b.tone || 'info'}"><span class="i">${ic}</span><span>${abTok(b.text)}</span></div>`; }
+    case 'swap': {
+      const deltas = (b.deltas || []).map((d) => {
+        const dir = d.dir === 'up' ? 'up' : d.dir === 'down' ? 'down' : '';
+        const before = d.before != null ? `<span class="b4">${escHtml(d.before)}</span>` : '';
+        const note = d.note ? `<span class="note">${escHtml(d.note)}</span>` : '';
+        return `<div class="blk-delta ${dir}"><span class="lab">${abTok(d.label)}</span><span class="val">${before}<span class="to">${escHtml(d.after)}</span>${note}</span></div>`;
+      }).join('');
+      const neg = /^-/.test(b.tag || '');
+      const tag = b.tag ? `<span class="blk-swap-tag ${neg ? 'neg' : ''}">${escHtml(b.tag)}</span>` : '';
+      const why = b.why ? `<div class="blk-why">${abTok(b.why)}</div>` : '';
+      return `<div class="blk-swap"><div class="blk-swap-head">${abRef(b.from)}<span class="arw">→</span>${abRef(b.to)}${tag}</div>${deltas ? `<div>${deltas}</div>` : ''}${why}</div>`;
+    }
+    case 'item': {
+      const e = b.ref ? abEntity(b.ref) : null;
+      const rar = b.rarity || 'rare';
+      const name = (b.ref && e) ? `<span class="blk-item-name tok" data-tok="${escHtml(b.ref)}">${escHtml(e.name)}</span>` : `<span class="blk-item-name">${escHtml(b.name || 'Item')}</span>`;
+      const mods = (b.mods || []).map((mm) => `<li>${escHtml(mm)}</li>`).join('');
+      const price = b.price ? `<span class="blk-item-price">${escHtml(b.price)}</span>` : '';
+      const acts = (b.actions || []).map((a) => {
+        if (a.action === 'copy_whisper' && b.whisper) return `<button class="blk-copy" data-w="${escHtml(b.whisper)}">${escHtml(a.label)}</button>`;
+        if (a.action === 'open_trade' && b.tradeUrl) return `<a class="ext-link" data-href="${escHtml(b.tradeUrl)}">${escHtml(a.label)} ↗</a>`;
+        return '';
+      }).join('');
+      return `<div class="blk-item ${rar}"><div class="blk-item-head">${name}${price}</div>${mods ? `<ul class="blk-item-mods">${mods}</ul>` : ''}${acts ? `<div class="blk-item-actions">${acts}</div>` : ''}</div>`;
+    }
+    case 'table': {
+      const cols = (b.cols || []).map((c) => `<th>${escHtml(c)}</th>`).join('');
+      const rows = (b.rows || []).map((r) => `<tr>${(r || []).map((c) => `<td>${abTok(c)}</td>`).join('')}</tr>`).join('');
+      return `<table class="blk-table">${b.title ? `<caption>${escHtml(b.title)}</caption>` : ''}<thead><tr>${cols}</tr></thead><tbody>${rows}</tbody></table>`;
+    }
+    default: return `<p class="blk-prose">${abTok(b.text || '')}</p>`;
   }
-  const add = document.createElement('option');
-  add.value = '__new__'; add.textContent = '✎ Novo personagem…';
-  charCombo.appendChild(add);
-
-  charCombo.value = sel;
-  if (charLabel) charLabel.classList.remove('hidden');
-  charCombo.classList.remove('hidden'); // sempre visível: ao menos "(auto)" + "novo personagem"
 }
+function assistBlocksHTML(env) {
+  if (!env || !Array.isArray(env.blocks)) return null;
+  const mode = env.mode || 'coaching';
+  return env.blocks.map((b) => abBlock(b, mode)).join('');
+}
+// Extrai o envelope {mode,blocks} do texto da resposta (com ```json, sem fence, ou prosa+JSON).
+// Torna o front independente da msg assist-blocks: se o modelo mandou o JSON, a gente renderiza.
+function extractEnvelope(raw) {
+  if (!raw) return null;
+  const ok = (o) => (o && typeof o === 'object' && o.mode && Array.isArray(o.blocks)) ? o : null;
+  const tryParse = (s) => { try { return ok(JSON.parse(s)); } catch { return null; } };
+  const nofence = String(raw).replace(/```(?:json)?/gi, '').trim();
+  let o = tryParse(nofence); if (o) return o;                 // resposta é só o envelope
+  const i = nofence.indexOf('{'), j = nofence.lastIndexOf('}');
+  if (i >= 0 && j > i) { o = tryParse(nofence.slice(i, j + 1)); if (o) return o; } // prosa + JSON no fim
+  return null;
+}
+// Remove o envelope (fence + objeto) do markdown de fallback pra não vazar JSON na tela.
+function stripEnvelope(raw) {
+  const s = String(raw || '').replace(/```json[\s\S]*?```\s*$/i, '').replace(/```[\s\S]*?```\s*$/i, '').trim();
+  return s || String(raw || '');
+}
+function renderAssistBlocks(m) {
+  if (!assistChat) return;
+  const html = assistBlocksHTML(m.envelope); if (html == null) return; // envelope inválido → mantém markdown
+  let el = null;
+  if (currentTurn && currentTurn.turnId === m.turnId) el = currentTurn.answerEl;
+  if (!el && m.turnId) el = assistChat.querySelector('.chat-a[data-turn-id="' + m.turnId + '"]');
+  if (!el) { const all = assistChat.querySelectorAll('.chat-a'); el = all[all.length - 1]; }
+  if (!el) return;
+  el.className = 'chat-a answer blocks';
+  el.innerHTML = html;
+  if (currentTurn) currentTurn.blocksRendered = true;
+  assistScrollEnd();
+}
+// tooltip da entidade (hover em .tok) — resolvido contra o catálogo TC
+const abTT = document.createElement('div'); abTT.id = 'assist-tt'; document.body.appendChild(abTT);
+function abPosTT(x, y) {
+  const w = abTT.offsetWidth, h = abTT.offsetHeight; let nx = x + 15, ny = y + 15;
+  if (nx + w > window.innerWidth - 8) nx = x - w - 15;
+  if (ny + h > window.innerHeight - 8) ny = y - h - 15;
+  abTT.style.left = Math.max(8, nx) + 'px'; abTT.style.top = Math.max(8, ny) + 'px';
+}
+function abShowTT(id, x, y) {
+  const e = abEntity(id); if (!e) return;
+  const tags = (e.tags || []).filter((t) => !EX_EXCL.has((t || '').toLowerCase())).map((t) => `<span>${escHtml(t)}</span>`).join('');
+  abTT.innerHTML = `<div class="tt-name">${escHtml(e.name)}</div><div class="tt-sub">${escHtml(e.kind === 'support' ? 'Gema de Suporte' : 'Gema de Habilidade')}${e.type ? ' · ' + escHtml(e.type) : ''}</div>${tags ? `<div class="tt-tags">${tags}</div>` : ''}`;
+  abTT.classList.add('on'); abPosTT(x, y);
+}
+if (assistChat) {
+  assistChat.addEventListener('mouseover', (e) => { const t = e.target.closest('.tok[data-tok]'); if (t) abShowTT(t.dataset.tok, e.clientX, e.clientY); });
+  assistChat.addEventListener('mousemove', (e) => { if (abTT.classList.contains('on')) abPosTT(e.clientX, e.clientY); });
+  assistChat.addEventListener('mouseout', (e) => { if (e.target.closest('.tok[data-tok]')) abTT.classList.remove('on'); });
+  assistChat.addEventListener('click', (e) => {
+    const c = e.target.closest('.blk-copy'); if (c && !c.dataset.done) {
+      if (window.companion && window.companion.clipboardWrite) window.companion.clipboardWrite(c.dataset.w || '');
+      c.dataset.done = '1'; const tx = c.textContent; c.textContent = '✓ copiado'; setTimeout(() => { c.textContent = tx; c.dataset.done = ''; }, 1500);
+    }
+  });
+}
+
+// ---- Assist (coaching) ----
 
 function renderAssistStatus(m) {
   if (!m.mcp) {
@@ -1100,13 +1554,12 @@ function renderAssistStatus(m) {
     assistChip.textContent = '⚠ engine do PoB não configurado (.mcp.json)';
     return;
   }
-  const chosen = savedChar();
+  const chosen = m.character?.name || hudChar;
   if (chosen) {
     assistChip.className = 'assist-chip';
-    assistChip.textContent = `Analisando: ${chosen}`;
-  } else if (m.character) {
-    assistChip.className = 'assist-chip';
-    assistChip.textContent = `Analisando: ${m.character.name} · ${m.character.cls} (detectado)`;
+    assistChip.textContent = m.character
+      ? `Analisando: ${m.character.name} · ${m.character.cls}`
+      : `Analisando: ${chosen}`;
   } else {
     assistChip.className = 'assist-chip none';
     assistChip.textContent = m.login
@@ -1131,9 +1584,7 @@ function runAssist({ question, bubble = null, code = null, reset = false, source
   streamTarget = turn.answerEl;
   streamIsAssist = true;
   const msg = { type: 'assist', question };
-  const character = savedChar();
   if (code) msg.code = code;
-  if (character) { msg.character = character; localStorage.setItem('assistChar', character); }
   if (reset) msg.reset = true;
   if (source) msg.source = source; // medidor de tokens: 'trade' (item eval) vs 'assist' (coaching)
   sendMsg(msg);
@@ -1273,7 +1724,7 @@ function requestEquippedCompare(itemRaw) {
   pendingCompareSlots = slots;
   if (col) col.hidden = false;
   if (eq) eq.innerHTML = '<div class="hint">buscando equipado…</div>';
-  sendMsg({ type: 'equipped', character: (typeof savedChar === 'function' ? savedChar() : '') || undefined });
+  sendMsg({ type: 'equipped' });
 }
 function handleEquipped(m) {
   if (assistBuildPending) { assistBuildPending = false; renderAssistItems(m); return; }
@@ -1309,6 +1760,12 @@ function tile(k, v, sub) {
 }
 
 function renderStats(m) {
+  // Barra "Agora" (topo): só reflete o char ATUAL (o que você joga). Ignora stats de outro char
+  // (ex.: um pin obsoleto no boot), senão os dados vazios dele sobrescrevem os do char corrente.
+  if (!hudChar || !m.character || m.character === hudChar) {
+    const hx = document.getElementById('hud-xph'); if (hx) hx.textContent = m.xpPerHour ? fmtNum(m.xpPerHour) : '—';
+    const hs = document.getElementById('hud-sess'); if (hs) hs.textContent = (m.xpGainedSession ? '+' + fmtNum(m.xpGainedSession) + ' · ' : '') + fmtDur(m.sessionMinutes || 0);
+  }
   const el = document.getElementById('stats-char'); if (!el) return;
   el.innerHTML = [
     tile('Nível', m.level || '—'),
@@ -1325,9 +1782,12 @@ function renderStats(m) {
 function renderScars(m) {
   const el = document.getElementById('stats-scars'); if (!el) return;
   const items = m.items || [];
-  el.innerHTML = items.length
-    ? items.map((s) => `<span class="scar-chip${s.avenged ? ' avenged' : ''}" title="${escHtml(s.cause || '')}">${escHtml(s.title)}</span>`).join('')
-    : '<span class="hint">nenhuma cicatriz ainda</span>';
+  if (!items.length) { el.innerHTML = '<span class="hint">nenhuma cicatriz ainda</span>'; return; }
+  // se o serviço mandar a fala da cicatriz (ScarCatalog.LoreLine) em `desc`, vira card; senão, chip.
+  const rich = items.some((s) => s.desc);
+  el.innerHTML = rich
+    ? items.map((s) => `<div class="scar-card${s.avenged ? ' avenged' : ''}"><div class="t">${escHtml(s.title)}</div>${s.desc ? `<div class="d">${escHtml(s.desc)}</div>` : ''}</div>`).join('')
+    : items.map((s) => `<span class="scar-chip${s.avenged ? ' avenged' : ''}" title="${escHtml(s.cause || '')}">${escHtml(s.title)}</span>`).join('');
 }
 
 function renderNetworth(m) {
@@ -1365,11 +1825,10 @@ function toggleAssistBuild() {
   el.hidden = false;
   _abGems = null; _abItems = null; _abPassives = null;
   el.innerHTML = '<span class="hint">carregando a build…</span>';
-  const ch = savedChar() || undefined;
   assistBuildPending = true;
-  sendMsg({ type: 'skills', character: ch });
-  sendMsg({ type: 'equipped', character: ch });
-  sendMsg({ type: 'passives', character: ch });
+  sendMsg({ type: 'skills' });
+  sendMsg({ type: 'equipped' });
+  sendMsg({ type: 'passives' });
 }
 function handleSkills(m) { _abGems = m.gems || []; renderAssistBuild(); }
 function renderAssistItems(m) { _abItems = m.items || []; renderAssistBuild(); }
@@ -1489,20 +1948,19 @@ function openWindow(mod) {
   w.classList.add('open'); bringFront(w); dockActive(mod, true);
   geo[mod] = Object.assign({}, geo[mod], { open: true }); saveGeo();
   sendModuleData(mod);
-  if (mod === 'lore') q.focus();
+  if (mod === 'anais') q.focus();
   else if (mod === 'assist') assistQ.focus();
 }
 
 // Pede ao serviço os dados que um módulo precisa. Usado ao abrir a janela E no
 // refresh() de (re)conexão — senão uma janela restaurada fica presa no placeholder.
 function sendModuleData(mod) {
-  if (mod === 'lore') sendMsg({ type: 'timeline' });
-  else if (mod === 'codex') { sendMsg({ type: 'state' }); renderCodexList(); }
-  else if (mod === 'assist') { sendMsg({ type: 'assist-status' }); sendMsg({ type: 'assist-history' }); }
+  if (mod === 'anais') { sendMsg({ type: 'timeline' }); sendMsg({ type: 'state' }); renderCodexList(); requestSaga(); }
+  else if (mod === 'assist') { sendMsg({ type: 'assist-status' }); sendMsg({ type: 'assist-history' }); if (!TC) sendMsg({ type: 'tag-synergy' }); }
   else if (mod === 'story') { sendMsg({ type: 'story-history' }); sendMsg({ type: 'saga-recap' }); }
-  else if (mod === 'saga') { requestSaga(); }
   else if (mod === 'trade') { sendMsg({ type: 'trade-currencies' }); sendMsg({ type: 'trade-listings' }); sendMsg({ type: 'trade-latest' }); }
   else if (mod === 'stats') { sendMsg({ type: 'stats' }); sendMsg({ type: 'usage' }); sendMsg({ type: 'scars' }); sendMsg({ type: 'networth' }); }
+  else if (mod === 'tags') { sendMsg({ type: 'tag-synergy' }); }
 }
 function closeWindow(mod) {
   const w = winOf[mod]; if (!w) return;
@@ -1523,7 +1981,7 @@ function persistWindowGeo(mod) {
 function restoreWindows() {
   const anyOpen = MODULES.some((m) => geo[m] && geo[m].open);
   if (anyOpen) MODULES.forEach((m) => { if (geo[m] && geo[m].open) openWindow(m); });
-  else openWindow('lore');
+  else openWindow('anais');
 }
 
 // ---- events ----
@@ -1568,7 +2026,7 @@ const assistBuildToggle = document.getElementById('assist-build-toggle');
 if (assistBuildToggle) assistBuildToggle.addEventListener('click', toggleAssistBuild);
 // Reset leve: esquece a sessão salva do char atual; a próxima pergunta começa uma conversa nova.
 if (assistForget) assistForget.addEventListener('click', () => {
-  sendMsg({ type: 'assist-forget', character: savedChar() });
+  sendMsg({ type: 'assist-forget' });
 });
 // Conectar conta do trade: abre o login oficial e captura o POESESSID; mostra o resultado no chat.
 if (assistTrade) assistTrade.addEventListener('click', async () => {
@@ -1592,40 +2050,12 @@ if (window.companion && window.companion.onTradeConnected)
     currentTurn = null;
   });
 assistQ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); askAssist(false); } });
-// Aplica o char atual globalmente (Assist + Story) e recarrega o que depende dele.
-function applyChar(name) {
-  if (name) localStorage.setItem('assistChar', name); else localStorage.removeItem('assistChar');
-  sendMsg({ type: 'state' });    // repopula o combo (com a seleção certa)
+// O char é resolvido server-side (CurrentCharacter()); aqui só re-pedimos o que os painéis abertos dependem dele.
+function refreshCharPanels() {
   sendMsg({ type: 'context' });
   if (isOpen('story')) { sendMsg({ type: 'story-history' }); sendMsg({ type: 'saga-recap' }); } // o Story percebe na hora
-  if (isOpen('saga')) requestSaga();
+  if (isOpen('anais')) requestSaga();
   if (isOpen('assist')) { sendMsg({ type: 'assist-status' }); sendMsg({ type: 'assist-history' }); } // troca o chat pro char
-}
-
-function commitNewChar(raw) {
-  const name = (raw || '').trim();
-  if (charNew) charNew.classList.add('hidden');
-  if (!name) { charCombo.value = savedChar() || ''; reevalIgnore(); return; }
-  addManualChar(name);
-  applyChar(name);
-  reevalIgnore();
-}
-
-charCombo.addEventListener('change', () => {
-  const name = charCombo.value; // '' = auto-detectar
-  if (name === '__new__') {
-    if (charNew) { charNew.value = ''; charNew.classList.remove('hidden'); charNew.focus(); reevalIgnore(); }
-    return;
-  }
-  applyChar(name);
-});
-
-if (charNew) {
-  charNew.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); commitNewChar(charNew.value); }
-    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); commitNewChar(''); }
-  });
-  charNew.addEventListener('blur', () => { if (!charNew.classList.contains('hidden')) commitNewChar(charNew.value); });
 }
 
 document.addEventListener('keydown', (e) => {
@@ -1680,26 +2110,27 @@ let mouseIgnored = null;
 let lastMouse = { x: 0, y: 0 };
 
 function setIgnore(ignore) {
+  if (APP_MODE === 'desktop') ignore = false; // janela normal é sempre interativa (sem click-through)
   if (ignore === mouseIgnored) return;
   mouseIgnored = ignore;
   window.companion.setIgnoreMouse(ignore);
 }
 function pointerOnChrome(x, y) {
   if (toneModal && !toneModal.hidden) return true;   // modal aberto captura tudo (bloqueia o jogo atrás)
-  if (document.activeElement === charCombo || document.activeElement === charNew) return true;
   const el = document.elementFromPoint(x, y);
-  return !!(el && el.closest('.win.open, #dock, #char-combo, #char-new, #story-toast.positionable, #story-toast.narrating, #area-guide.positionable'));
+  return !!(el && el.closest('.win.open, #dock, #story-toast.positionable, #story-toast.narrating, #area-guide.positionable'));
 }
 function updateIgnore(x, y) {
   if (drag || rz) { setIgnore(false); return; } // arrastando/redimensionando: mantém captura
   setIgnore(!pointerOnChrome(x, y));
 }
-function reevalIgnore() { updateIgnore(lastMouse.x, lastMouse.y); }
-
-window.addEventListener('mousemove', (e) => {
-  lastMouse.x = e.clientX; lastMouse.y = e.clientY;
-  updateIgnore(e.clientX, e.clientY);
-});
+// Click-through por ESTADO DO HUD (não por-pixel): passa o mouse pro jogo quando o HUD está recolhido
+// e nada está sendo arrastado. Chamado por setHud (F6) e no mouseup. Sem o mousemove-por-pixel + sem
+// o forward:true no main, o cursor não pisca mais entre o do desktop e o do jogo.
+function reevalIgnore() {
+  if (APP_MODE !== 'overlay') { setIgnore(false); return; }
+  setIgnore(document.body.classList.contains('hud-off') && !drag && !rz);
+}
 
 // Links externos renderizados no markdown: abrem no navegador (nunca navegam a overlay).
 document.addEventListener('click', (e) => {

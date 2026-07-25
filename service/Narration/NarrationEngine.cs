@@ -79,7 +79,14 @@ public sealed class NarrationEngine(
     // ---- producer-side entry points (thread-safe) ----
 
     /// <summary>Registered as a <see cref="GameState"/> observer — cheap enqueue only.</summary>
-    public void Enqueue(ChronicleEvent ev) => _channel.Writer.TryWrite(new EvMsg(ev));
+    public void Enqueue(ChronicleEvent ev)
+    {
+        // Atribuição incerta (drenagem pela salvaguarda do buffer): o "quem" é só palpite — não deixamos
+        // um evento incerto virar prosa canônica no char errado. Pula no seam do enqueue, antes da máquina
+        // de segmentos, para não perturbar o estado do consumidor.
+        if (ev.Entry.Uncertain) return;
+        _channel.Writer.TryWrite(new EvMsg(ev));
+    }
 
     /// <summary>Called after the initial replay. Enfileira um marcador que o consumidor processa
     /// EM ORDEM, depois de já ter visto todos os eventos do replay (e coletado a cauda não-sincronizada).

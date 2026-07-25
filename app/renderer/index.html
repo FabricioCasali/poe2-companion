@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; connect-src ws://127.0.0.1:* http://127.0.0.1:*; style-src 'unsafe-inline'; script-src 'self'; font-src 'self';" />
+        content="default-src 'none'; connect-src ws://127.0.0.1:* http://127.0.0.1:*; style-src 'unsafe-inline'; script-src 'self'; font-src 'self'; img-src 'self';" />
   <title>Exile's Companion — HUD</title>
   <style>
     /* Fontin — a fonte do Path of Exile (Jos Buivenga / exljbris), embutida localmente.
@@ -24,6 +24,7 @@
       --gold:        oklch(0.80 0.115 82);
       --gold-soft:   oklch(0.80 0.115 82 / 0.35);
       --gold-faint:  oklch(0.80 0.115 82 / 0.10);
+      --gold-deep:   oklch(0.60 0.09 74); --life: oklch(0.74 0.14 145);
 
       --r-unique: #af6025; --r-rare: #e6c84f; --r-magic: #8aa0ff; --r-gem: #24b7ad; --r-death: #d0473f;
 
@@ -35,6 +36,19 @@
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+    /* Modo desktop (jogo fechado): janela normal opaca, não transparente sobre o jogo. */
+    body.desktop { background: radial-gradient(120% 100% at 50% 0%, oklch(0.16 0.014 62), oklch(0.10 0.011 60)); }
+    /* Ajustes — toggles: escondem elementos do overlay e o estilo do switch. */
+    body.no-area-guide #area-guide { display: none !important; }
+    body.no-story-toast #story-toast { display: none !important; }
+    .tgl-row { display: flex; align-items: center; gap: 10px; padding: 7px 2px; cursor: pointer; }
+    .tgl-row input { position: absolute; opacity: 0; width: 0; height: 0; }
+    .tgl-sw { position: relative; flex: none; width: 34px; height: 18px; border-radius: 10px; background: oklch(0.25 0.02 60); border: 1px solid var(--border-soft); transition: background .15s; }
+    .tgl-sw::after { content: ""; position: absolute; top: 1px; left: 1px; width: 14px; height: 14px; border-radius: 50%; background: var(--ink-dim); transition: transform .15s, background .15s; }
+    .tgl-row input:checked + .tgl-sw { background: var(--gold-soft); }
+    .tgl-row input:checked + .tgl-sw::after { transform: translateX(16px); background: var(--gold); }
+    .tgl-label { font-size: 13px; color: var(--ink); }
+    .tgl-sub { font-size: 11px; color: var(--ink-dim); }
     body { font-family: var(--f-body); color: var(--ink); user-select: none; }
 
     #hud { position: fixed; inset: 0; }
@@ -57,28 +71,19 @@
     /* ===== faixa AGORA (banner de zona) ===== */
     .strip {
       position: absolute; top: 0; left: 0; right: 0; z-index: 2000;
-      display: flex; align-items: center; gap: 14px; padding: 9px 18px;
+      display: flex; align-items: center; gap: 14px; padding: 3px 16px;
       background: linear-gradient(180deg, oklch(0.14 0.015 58 / 0.94), oklch(0.14 0.015 58 / 0.55));
       border-bottom: 1px solid var(--border-soft);
       box-shadow: 0 1px 0 oklch(0.5 0.05 68 / 0.25), 0 8px 20px oklch(0 0 0 / 0.35);
-      font-size: 13px;
+      font-size: 12px;
     }
-    .strip-label {
-      font-family: var(--f-display); font-weight: 600; font-size: 10px; letter-spacing: 0.26em;
-      color: var(--gold); text-transform: uppercase; padding-right: 12px; position: relative;
-    }
-    .strip-label::after { content: ""; position: absolute; right: 0; top: -3px; bottom: -3px; width: 1px; background: var(--border-soft); }
-    .strip-loc { font-family: var(--f-display); font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink); font-size: 13px; }
-    .strip-chip { color: var(--r-death); font-variant: small-caps; letter-spacing: 0.03em; }
+    /* HUD sempre-ativo — células rotuladas (Área · XP/hora · Sessão · Mortes · Personagem) igual ao modelo */
+    #context-strip { gap: 14px; }
+    .hud-badge { font-family: var(--f-display); font-weight: 600; font-size: 9px; letter-spacing: 0.24em; color: var(--gold); text-transform: uppercase; padding-right: 12px; border-right: 1px solid var(--border-soft); }
+    .hud-cell { display: flex; flex-direction: column; line-height: 1.1; } .hud-cell .hl { font-family: var(--f-mono); font-size: 7px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-dim); } .hud-cell .hv { font-family: var(--f-body); font-size: 11px; color: var(--ink); margin-top: 1px; white-space: nowrap; display: flex; align-items: center; gap: 6px; } .hud-cell .hv.gold { color: var(--gold); } .hud-cell .hv.death { color: var(--r-death); } .hud-char .strip-chars { color: var(--ink-dim); font-style: italic; font-size: 10px; }
+    .hud-toggle { margin-left: auto; font-family: var(--f-display); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); background: linear-gradient(180deg, oklch(0.26 0.03 70 / 0.5), oklch(0.16 0.02 62 / 0.3)); border: 1px solid var(--gold-soft); padding: 3px 10px; cursor: pointer; display: flex; align-items: center; gap: 7px; } .hud-toggle:hover { border-color: var(--gold); } body:not(.hud-off) .hud-toggle { border-color: var(--gold); box-shadow: inset 0 0 10px var(--gold-faint); }
+    kbd { font-family: var(--f-mono); font-size: 9px; color: var(--ink); background: oklch(0.10 0.01 55); border: 1px solid var(--border-soft); border-radius: 3px; padding: 1px 5px; }
     .strip-chars { color: var(--ink-dim); font-style: italic; margin-right: auto; }
-    .strip-char-label { font-family: var(--f-display); font-weight: 600; font-size: 9px; letter-spacing: 0.2em; color: var(--ink-dim); text-transform: uppercase; }
-    .char-combo { font-family: var(--f-body); font-size: 12px; color: var(--gold); background: linear-gradient(180deg, oklch(0.22 0.015 64), oklch(0.16 0.013 62)); border: 1px solid var(--border-soft); padding: 3px 7px; max-width: 200px; cursor: pointer; outline: none; }
-    .char-combo:hover, .char-combo:focus { border-color: var(--gold-soft); }
-    .char-combo.hidden, .strip-char-label.hidden { display: none; }
-    .char-combo option { background: var(--stone); color: var(--ink); }
-    .char-new { font-family: var(--f-body); font-size: 12px; color: var(--ink); background: oklch(0.12 0.01 60 / 0.85); border: 1px solid var(--gold-soft); padding: 3px 8px; width: 180px; outline: none; user-select: text; }
-    .char-new::placeholder { color: var(--ink-dim); font-style: italic; }
-    .char-new.hidden { display: none; }
     /* gema de conexão: acesa (dourada) = ligada ao serviço · opaca = offline */
     .strip-link {
       width: 14px; height: 14px; border-radius: 50%; flex: none; position: relative;
@@ -106,9 +111,16 @@
       box-shadow: 0 14px 46px oklch(0 0 0 / 0.7), inset 0 0 0 1px oklch(0 0 0 / 0.5);
     }
     .win.front .win-frame { box-shadow: 0 18px 54px oklch(0 0 0 / 0.78), inset 0 0 0 1px oklch(0 0 0 / 0.5), 0 0 0 1px var(--gold-soft); }
+    /* crest ornamental (gárgulas/grifos alados) acima da janela — arte gerada, recortada com alfa */
+    .win-frame::before {
+      content: ""; position: absolute; left: 50%; top: -21px; transform: translateX(-50%);
+      width: 244px; height: 43px; pointer-events: none; z-index: 5;
+      background: url('assets/crest.png') center / contain no-repeat;
+      filter: drop-shadow(0 2px 3px oklch(0 0 0 / 0.6));
+    }
     .win-card {
       position: relative; padding: 14px 16px 15px;
-      background: linear-gradient(180deg, oklch(0.21 0.014 64), oklch(0.175 0.013 62));
+      background: linear-gradient(180deg, oklch(0.21 0.014 64 / 0.80), oklch(0.165 0.013 62 / 0.86)), url('assets/stone.png') center / cover;
       border: 1px solid oklch(0 0 0 / 0.5);
       box-shadow: inset 0 1px 0 oklch(0.4 0.04 66 / 0.35), inset 0 0 40px oklch(0 0 0 / 0.45);
     }
@@ -238,10 +250,55 @@
     .stats-scars { margin-top: 8px; line-height: 1.9; }
     .scar-chip { display: inline-block; font-size: 11px; padding: 2px 7px; margin: 0 4px 4px 0; border: 1px solid var(--border-soft); color: var(--ink); background: oklch(0.20 0.03 32 / 0.4); }
     .scar-chip.avenged { color: var(--gold); border-color: var(--gold-soft); background: oklch(0.24 0.04 82 / 0.25); }
+    .scar-card { border: 1px solid var(--border-soft); border-left: 2px solid var(--r-death); padding: 6px 10px; margin-bottom: 6px; background: oklch(0.18 0.03 30 / 0.3); }
+    .scar-card.avenged { border-left-color: var(--gold); background: oklch(0.20 0.04 82 / 0.2); }
+    .scar-card .t { font-family: var(--f-display); font-size: 13px; color: var(--ink); letter-spacing: 0.02em; } .scar-card.avenged .t { color: var(--gold); }
+    .scar-card .d { font-size: 11px; color: var(--ink-dim); margin-top: 2px; line-height: 1.4; }
+    /* --- Tags: abas + Explorador (busca / correlação-grafo / arquétipos) --- */
+    .tabs { display: flex; gap: 2px; margin-bottom: 12px; border-bottom: 1px solid var(--border-soft); }
+    .tab { font-family: var(--f-display); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-dim); background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 6px 13px 8px; cursor: pointer; } .tab:hover { color: var(--ink); } .tab.on { color: var(--gold); border-bottom-color: var(--gold); }
+    .tabpane { display: none; } .tabpane.on { display: block; }
+    .ex-note { font-size: 12px; color: var(--ink-dim); font-style: italic; margin: 0 0 10px; border-left: 2px solid var(--border-soft); padding-left: 9px; line-height: 1.45; }
+    .arch-row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 11px; }
+    .arch { font-family: var(--f-body); font-size: 11px; padding: 3px 10px; cursor: pointer; color: var(--ink); background: linear-gradient(180deg, oklch(0.24 0.03 82 / 0.35), oklch(0.16 0.02 62 / 0.3)); border: 1px solid var(--gold-soft); } .arch:hover { color: var(--gold); } .arch .n { color: var(--gold-deep); font-family: var(--f-mono); font-size: 9px; margin-left: 6px; }
+    .ex-search { display: flex; align-items: center; gap: 8px; padding: 7px 10px; background: linear-gradient(180deg, oklch(0.13 0.012 60), oklch(0.16 0.013 62)); border: 1px solid var(--border-soft); flex-wrap: wrap; }
+    .tag-chips { display: flex; flex-wrap: wrap; gap: 4px; } .tag-chips .tc { font-size: 11px; padding: 2px 6px 2px 8px; background: oklch(0.22 0.02 200 / 0.4); border: 1px solid var(--r-gem); color: var(--r-gem); display: inline-flex; gap: 6px; align-items: center; } .tag-chips .tc b { cursor: pointer; color: var(--ink-dim); font-weight: 400; } .tag-chips .tc b:hover { color: var(--r-death); }
+    .ex-search input { flex: 1; min-width: 90px; background: transparent; border: 0; outline: none; color: var(--ink); font: inherit; font-size: 13px; } .ex-search input::placeholder { color: var(--ink-dim); font-style: italic; }
+    .ex-mode { display: flex; flex: none; } .ex-mode button { font-family: var(--f-mono); font-size: 10px; padding: 3px 9px; cursor: pointer; color: var(--ink-dim); background: transparent; border: 1px solid var(--border-soft); } .ex-mode button.on { color: var(--gold); border-color: var(--gold-soft); background: oklch(0.24 0.03 70 / 0.4); }
+    .tag-suggest { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; } .tag-suggest span { font-size: 10px; padding: 2px 7px; color: var(--ink-dim); border: 1px solid var(--border-soft); cursor: pointer; } .tag-suggest span:hover { color: var(--gold); border-color: var(--gold-soft); } .tag-suggest span.mine { color: var(--r-gem); border-color: oklch(0.5 0.08 200 / 0.5); }
+    .ex-facets { display: flex; align-items: center; gap: 14px; margin: 11px 0 9px; font-size: 12px; color: var(--ink-dim); flex-wrap: wrap; } .ex-facets .fg { display: flex; gap: 2px; } .ex-facets .fg button { font-family: var(--f-body); font-size: 11px; padding: 2px 10px; cursor: pointer; color: var(--ink-dim); background: transparent; border: 1px solid var(--border-soft); } .ex-facets .fg button.on { color: var(--gold); border-color: var(--gold-soft); } .ex-facets label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+    .ex-grid { display: grid; grid-template-columns: 1fr 288px; gap: 14px; align-items: start; } @media (max-width: 700px) { .ex-grid { grid-template-columns: 1fr; } }
+    .ex-count { font-size: 11px; color: var(--ink-dim); margin-bottom: 7px; letter-spacing: 0.02em; }
+    .gem { display: flex; align-items: center; gap: 9px; border: 1px solid var(--border-soft); border-left: 2px solid var(--r-gem); padding: 5px 9px; margin-bottom: 5px; } .gem:hover { border-color: var(--gold-soft); } .gem.sk { border-left-color: var(--gold); } .gem.have { opacity: 0.5; } .gem .nm { font-family: var(--f-display); font-size: 13px; color: var(--r-gem); flex: 1; min-width: 0; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .gem.sk .nm { color: var(--gold); } .gem .tgs { display: flex; gap: 5px; flex-wrap: wrap; flex: none; } .gem .tgs span { font-size: 8.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-dim); cursor: pointer; } .gem .tgs span.mt { color: var(--life); } .gem .tgs span:hover { color: var(--gold); } .gem .sel { width: 14px; height: 14px; border: 1px solid var(--border-soft); flex: none; cursor: pointer; display: grid; place-items: center; font-size: 10px; } .gem.on .sel { background: var(--gold); border-color: var(--gold); color: #1a1206; } .gem .ub { font-size: 8px; color: var(--gold-deep); text-transform: uppercase; letter-spacing: 0.06em; flex: none; }
+    .ex-side > div { margin-bottom: 13px; } .side-h { font-family: var(--f-display); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); margin-bottom: 7px; }
+    .ex-graph svg { width: 100%; height: auto; display: block; } .ex-graph .gnode { cursor: pointer; }
+    .cover-bar { height: 6px; background: oklch(0.20 0.01 60); overflow: hidden; margin: 5px 0; } .cover-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold-soft), var(--gold)); } .cover-txt { font-size: 11.5px; color: var(--ink-dim); }
+    .detail-card { border: 1px solid var(--border-soft); padding: 8px 10px; background: oklch(0.14 0.012 62 / 0.5); } .detail-card .dn { font-family: var(--f-display); color: var(--gold); font-size: 13px; } .detail-card .dd { font-size: 11.5px; color: var(--ink-dim); line-height: 1.45; margin-top: 4px; }
+    .coach-bar { display: none; align-items: center; gap: 10px; margin-top: 11px; padding: 8px 12px; border: 1px solid var(--gold-soft); background: oklch(0.22 0.03 70 / 0.3); } .coach-bar.on { display: flex; } .coach-bar .c-txt { font-size: 12.5px; color: var(--ink); flex: 1; } .coach-bar .c-txt b { color: var(--gold); }
+    /* --- Assist: renderização rica por blocos (contrato assist-blocks) --- */
+    .chat-a.blocks { color: var(--ink); }
+    .blk-verdict { font-size: 15px; line-height: 1.45; color: var(--gold); padding: 9px 12px; border-left: 2px solid var(--gold-soft); background: linear-gradient(90deg, oklch(0.24 0.03 78 / 0.4), transparent); margin: 0 0 10px; }
+    .blk-prose { font-size: 14px; line-height: 1.6; margin: 0 0 8px; color: var(--ink); }
+    .blk-note { display: flex; gap: 8px; padding: 8px 11px; border: 1px solid var(--border-soft); background: oklch(0.20 0.014 62 / 0.5); font-size: 13px; line-height: 1.5; margin: 0 0 10px; } .blk-note .i { flex: none; color: var(--gold); } .blk-note.warn { border-color: oklch(0.55 0.1 60 / 0.5); } .blk-note.warn .i { color: #d9a441; } .blk-note.spoiler { border-color: oklch(0.55 0.12 28 / 0.45); } .blk-note.spoiler .i { color: var(--r-death); }
+    .blk-swap { border: 1px solid var(--border-soft); margin: 0 0 10px; background: linear-gradient(180deg, oklch(0.21 0.013 62), oklch(0.185 0.012 60)); }
+    .blk-swap-head { display: flex; align-items: center; gap: 8px; padding: 8px 11px; border-bottom: 1px solid var(--border-soft); background: oklch(0.235 0.015 64 / 0.5); } .blk-swap-head .arw { color: var(--gold-deep); } .blk-swap-tag { margin-left: auto; font-family: var(--f-mono); font-size: 11px; color: var(--life); border: 1px solid oklch(0.5 0.1 145 / 0.4); padding: 1px 7px; } .blk-swap-tag.neg { color: var(--r-death); border-color: oklch(0.55 0.12 28 / 0.4); }
+    .blk-delta { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 5px 11px; border-bottom: 1px dashed oklch(0.3 0.02 66 / 0.5); font-size: 13px; } .blk-delta:last-child { border-bottom: 0; } .blk-delta .lab { color: var(--ink-dim); } .blk-delta .val { font-variant-numeric: tabular-nums; display: flex; gap: 7px; align-items: baseline; } .blk-delta .b4 { color: var(--ink-dim); text-decoration: line-through; } .blk-delta.up .to { color: var(--life); } .blk-delta.down .to { color: var(--r-death); } .blk-delta .note { font-family: var(--f-mono); font-size: 10px; } .blk-delta.up .note { color: var(--life); } .blk-delta.down .note { color: var(--r-death); }
+    .blk-why { padding: 7px 11px; font-size: 12.5px; color: oklch(0.72 0.02 76); border-top: 1px solid var(--border-soft); } .blk-why::before { content: "▸ "; color: var(--gold-deep); }
+    .blk-item { border: 1px solid var(--border-soft); margin: 0 0 10px; background: oklch(0.185 0.012 60); }
+    .blk-item-head { display: flex; align-items: baseline; gap: 8px; padding: 8px 11px; border-bottom: 1px solid var(--border-soft); } .blk-item-name { font-family: var(--f-display); font-size: 14px; } .blk-item.rare .blk-item-name { color: var(--r-rare); } .blk-item.magic .blk-item-name { color: var(--r-magic); } .blk-item.unique .blk-item-name { color: var(--r-unique); } .blk-item-price { margin-left: auto; font-family: var(--f-mono); color: var(--gold); }
+    .blk-item-mods { padding: 6px 11px; margin: 0; display: flex; flex-direction: column; gap: 2px; } .blk-item-mods li { list-style: none; font-size: 13px; color: var(--r-magic); }
+    .blk-item-actions { display: flex; gap: 6px; align-items: center; padding: 7px 11px; border-top: 1px solid var(--border-soft); } .blk-copy { font-family: var(--f-body); font-size: 11px; padding: 3px 9px; cursor: pointer; color: var(--ink); background: linear-gradient(180deg, oklch(0.24 0.02 68 / 0.5), oklch(0.16 0.015 62 / 0.3)); border: 1px solid var(--border-soft); } .blk-copy:hover { border-color: var(--gold-soft); color: var(--gold); }
+    .blk-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 0 0 10px; } .blk-table caption { font-family: var(--f-display); letter-spacing: 0.04em; color: var(--gold); text-align: left; padding: 0 0 5px; font-size: 12px; } .blk-table th, .blk-table td { text-align: left; padding: 5px 10px; border-bottom: 1px solid oklch(0.3 0.02 66 / 0.5); } .blk-table th { font-family: var(--f-mono); font-weight: 400; color: var(--ink-dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; } .blk-table td { font-variant-numeric: tabular-nums; color: var(--ink); }
+    .tok { color: var(--r-magic); border-bottom: 1px dotted currentColor; cursor: help; }
+    #assist-tt { position: fixed; z-index: 99; max-width: 260px; pointer-events: none; opacity: 0; transition: opacity .1s; background: linear-gradient(180deg, oklch(0.19 0.012 60), oklch(0.15 0.01 60)); border: 1px solid oklch(0.45 0.04 72 / 0.6); padding: 8px 11px; box-shadow: 0 14px 30px -12px oklch(0 0 0 / 0.85); } #assist-tt.on { opacity: 1; } #assist-tt .tt-name { font-family: var(--f-display); font-size: 13px; color: var(--r-magic); } #assist-tt .tt-sub { font-size: 10px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.04em; margin: 1px 0 5px; } #assist-tt .tt-tags { display: flex; gap: 4px; flex-wrap: wrap; } #assist-tt .tt-tags span { font-size: 9px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-dim); border: 1px solid var(--border-soft); padding: 1px 5px; }
 
     /* ===== Cronologia — arco ramificado (espinha do mundo + o ramo do jogador) ===== */
-    #win-saga { width: min(720px, 92vw); --sg-ember: oklch(0.63 0.15 35); --sg-violet: oklch(0.62 0.11 300); --sg-steel: oklch(0.6 0.03 250); }
-    #win-saga .win-body { display: flex; flex-direction: column; overflow: hidden; }
+    #win-anais { width: min(720px, 92vw); --sg-ember: oklch(0.63 0.15 35); --sg-violet: oklch(0.62 0.11 300); --sg-steel: oklch(0.6 0.03 250); }
+    /* Anais: espinha no topo → sub-nav → miolo → ask-bar no rodapé; a janela rola normalmente */
+    .anais-nav { display: flex; gap: 2px; margin: 10px 0 8px; border-bottom: 1px solid var(--border-soft); }
+    .an-tab { font-family: var(--f-display); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-dim); background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 5px 12px 7px; cursor: pointer; } .an-tab:hover { color: var(--ink); } .an-tab.on { color: var(--gold); border-bottom-color: var(--gold); }
+    .an-view { display: none; } .an-view.on { display: block; } .an-view .saga-stage { min-height: 150px; }
+    #win-anais .cmd { margin-top: 10px; }
 
     /* espinha: seletor horizontal que NUNCA cresce */
     .saga-spine-scroll { flex: 0 0 auto; overflow-x: auto; overflow-y: hidden; padding: 18px 2px 4px; }
@@ -338,6 +395,26 @@
     .story-chapter { font-family: var(--f-display); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); border-bottom: 1px solid var(--border-soft); padding-bottom: 6px; margin: 6px 0 4px; }
     .story-meta { display: block; font-family: var(--f-mono); font-size: 10px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; opacity: 0.7; }
     .story-empty { color: var(--ink-dim); font-style: italic; font-size: 13px; padding: 6px 0; }
+    /* ===== Story como TOMO de pergaminho ===== */
+    :root { --vellum: oklch(0.88 0.035 86); --vellum-2: oklch(0.81 0.045 82); --rubric: oklch(0.44 0.15 34); --bink: oklch(0.27 0.03 55); --bink-dim: oklch(0.42 0.03 55); }
+    .tome-book { position: relative; margin: 2px 0 10px; border: 1px solid oklch(0.46 0.08 60); padding: 24px 30px 20px; overflow: hidden;
+      background: radial-gradient(circle at 13% 16%, oklch(0.58 0.10 50 / 0.13), transparent 15%), radial-gradient(circle at 88% 80%, oklch(0.54 0.10 44 / 0.11), transparent 17%), linear-gradient(180deg, var(--vellum), var(--vellum-2));
+      box-shadow: 0 12px 32px oklch(0 0 0 / 0.55), inset 0 0 0 1px oklch(0.76 0.06 70 / 0.45); }
+    .tome-book::before { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 70px oklch(0.5 0.09 48 / 0.34), inset 0 0 16px oklch(0.4 0.08 44 / 0.42); }
+    .tome-ribbon { position: absolute; top: -2px; right: 30px; width: 12px; height: 46px; z-index: 2; background: linear-gradient(180deg, var(--r-death), oklch(0.4 0.13 28)); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%); box-shadow: 0 4px 6px oklch(0 0 0 / 0.4); }
+    .tome-book .story-prose { position: relative; z-index: 1; gap: 12px; }
+    .tome-book .story-passage { color: var(--bink); text-shadow: 0 1px 0 oklch(1 0 0 / 0.22); }
+    .tome-book .story-passage + .story-passage { border-top-color: oklch(0.5 0.06 60 / 0.35); }
+    .tome-book .story-text.md strong { color: oklch(0.22 0.06 40); font-weight: 700; }
+    .tome-book .story-text.md em { color: var(--bink-dim); }
+    .tome-book .story-text.md h3, .tome-book .story-text.md h4 { color: var(--rubric); }
+    .tome-book .story-text.md blockquote { border-left-color: var(--rubric); color: var(--bink-dim); }
+    .tome-book .story-chapter { font-family: var(--f-display); color: var(--rubric); border-bottom: 1px solid oklch(0.5 0.08 44 / 0.5); text-align: center; letter-spacing: 0.14em; font-variant: small-caps; text-transform: none; font-size: 16px; margin: 4px 0 8px; }
+    .tome-book .story-meta { color: var(--bink-dim); opacity: 0.9; }
+    .tome-book .story-chapter + .story-passage .story-text.md > p:first-child::first-letter,
+    .tome-book .story-chapter + .story-passage .story-text:not(.md)::first-letter { font-family: var(--f-display); font-weight: 700; color: var(--rubric); float: left; font-size: 46px; line-height: 0.78; padding: 4px 9px 0 0; }
+    .tome-book .story-passage.caret::after { color: var(--rubric); }
+    .tome-book .story-text.md th { color: var(--rubric); background: oklch(0.72 0.06 70 / 0.5); } .tome-book .story-text.md th, .tome-book .story-text.md td { border-color: oklch(0.5 0.07 60 / 0.5); }
     .story-recap { margin-bottom: 12px; padding: 9px 12px; border-left: 2px solid var(--gold-soft); background: oklch(0.16 0.012 62 / 0.5); font-size: 13px; line-height: 1.5; color: var(--ink-dim); }
     .story-recap[hidden] { display: none; }
     .story-recap-label { display: block; font-family: var(--f-display); font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); margin-bottom: 4px; }
@@ -386,6 +463,20 @@
       box-shadow: 0 5px 18px oklch(0.05 0.01 60 / 0.55); border-top: 2px solid var(--gold-soft);
     }
     .area-guide[hidden] { display: none; }
+
+    /* ===== Echo do OCR do mapa (validação da captura ao apertar Tab) ===== */
+    .map-ocr {
+      position: fixed; left: 12px; bottom: 12px; z-index: 2400; width: 300px; max-width: 44vw;
+      pointer-events: none; padding: 8px 11px 9px; color: var(--ink);
+      background: linear-gradient(180deg, oklch(0.16 0.013 62 / 0.84), oklch(0.10 0.011 60 / 0.84));
+      backdrop-filter: blur(2px); border: 1px solid var(--border-soft);
+      box-shadow: 0 5px 18px oklch(0.05 0.01 60 / 0.55); border-top: 2px solid var(--gold-soft);
+    }
+    .map-ocr[hidden] { display: none; }
+    .mo-head { font-family: var(--f-display); font-size: 11px; font-weight: 700; letter-spacing: 0.06em;
+      text-transform: uppercase; color: var(--gold); opacity: 0.85; margin-bottom: 4px; }
+    .mo-lines { list-style: none; margin: 0; padding: 0; font-size: 12px; line-height: 1.35; }
+    .mo-lines li { white-space: pre-wrap; }
     .area-guide.positionable { pointer-events: auto; cursor: move; outline: 1px dashed var(--gold-soft); outline-offset: 2px; }
     .ag-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
     .ag-name { font-family: var(--f-display); font-size: 14px; font-weight: 700; letter-spacing: 0.02em; color: var(--gold); }
@@ -399,7 +490,8 @@
     @keyframes quill-pulse { 0%, 100% { opacity: 0.45; transform: rotate(-4deg); } 50% { opacity: 1; transform: rotate(4deg); } }
 
     /* ===== HUD recolhido (F6/ESC): esconde faixa/painéis/dock; a prévia do diário permanece ===== */
-    body.hud-off #context-strip,
+    /* HUD sempre-ativo: a barra do topo (com os stats ao vivo) fica visível SEMPRE — não intrusiva
+       (click-through, exceto o seletor de personagem). O F6 alterna só o dock + as janelas. */
     body.hud-off #windows,
     body.hud-off #dock { display: none; }
 
@@ -461,6 +553,17 @@
     .ab-gem-lvl { font-family: var(--f-mono); font-size: 10px; color: var(--ink-dim); white-space: nowrap; }
     .ab-tags { margin-top: 3px; }
     .ab-tag { font-size: 9px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-dim); margin-right: 7px; }
+    /* ===== Sinergia por Tags ===== */
+    #win-tags { width: min(420px, 90vw); }
+    .ts-profile { display: flex; flex-wrap: wrap; gap: 5px 2px; }
+    .ts-prof-tag { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); margin-right: 4px; }
+    .ts-count { font-family: var(--f-mono); font-size: 9px; color: var(--ink-dim); background: oklch(0.2 0.02 260 / 0.4); border-radius: 6px; padding: 0 5px; }
+    .ts-list { display: flex; flex-direction: column; gap: 6px; }
+    .ts-sug .ab-gem-head { justify-content: flex-start; }
+    .ab-tag.ts-match { color: var(--gold); font-weight: 600; }
+    .ts-validate { margin-left: auto; font: inherit; font-size: 10px; line-height: 1.4; padding: 1px 8px; cursor: pointer;
+      background: transparent; color: var(--gold-soft); border: 1px solid var(--border-soft); border-radius: 4px; pointer-events: auto; }
+    .ts-validate:hover { color: var(--gold); border-color: var(--gold-soft); }
     .ab-sups { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 3px; }
     .ab-sup { font-size: 10px; padding: 1px 6px; border: 1px solid var(--border-soft); color: var(--ink); background: oklch(0.2 0.02 260 / 0.3); }
     .ab-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 6px; align-items: start; }
@@ -535,13 +638,16 @@
     <div id="backdrop"></div>
 
     <div id="context-strip" class="strip filigree">
-      <span class="strip-label">Agora</span>
-      <span class="strip-char-label">Personagem</span>
-      <select id="char-combo" class="char-combo hidden" title="Personagem atual (vale para todo o app)"></select>
-      <input id="char-new" class="char-new hidden" type="text" spellcheck="false" placeholder="nome do char novo… (Enter)" />
-      <span id="ctx-loc" class="strip-loc">conectando…</span>
-      <span id="ctx-deaths" class="strip-chip"></span>
-      <span id="ctx-chars" class="strip-chars"></span>
+      <span class="hud-badge">Agora</span>
+      <div class="hud-cell"><span class="hl">Área</span><span class="hv" id="ctx-loc">conectando…</span></div>
+      <div class="hud-cell"><span class="hl">XP / hora</span><span class="hv gold" id="hud-xph">—</span></div>
+      <div class="hud-cell"><span class="hl">Sessão</span><span class="hv" id="hud-sess">—</span></div>
+      <div class="hud-cell"><span class="hl">Mortes</span><span class="hv death" id="ctx-deaths">0</span></div>
+      <div class="hud-cell hud-char"><span class="hl">Personagem</span><span class="hv">
+        <span id="hud-char-name">—</span>
+        <span id="ctx-chars" class="strip-chars"></span>
+      </span></div>
+      <button class="hud-toggle" id="hud-menu" title="Abrir/fechar o menu (F6)">▤ Menu <kbd>F6</kbd></button>
       <span id="link" class="strip-link" title="Serviço offline"></span>
     </div>
 
@@ -555,14 +661,41 @@
     <!-- Guia da área: nome + objetivos do mapa atual (dado do jogo, via WorldAreas) -->
     <div id="area-guide" class="area-guide" hidden></div>
 
+    <!-- Leitura OCR do painel do mapa (Tab) — echo de validação -->
+    <div id="map-ocr" class="map-ocr" hidden></div>
+
     <div id="windows">
-      <!-- LORE -->
-      <section class="win" id="win-lore" data-mod="lore">
+      <!-- ANAIS (unifica Lore + Cronologia + Codex numa janela só) -->
+      <section class="win" id="win-anais" data-mod="anais">
         <div class="win-frame filigree">
           <div class="win-card">
-            <header class="win-head"><span class="win-title">Lore</span><span class="win-frontier" id="lore-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
+            <header class="win-head"><span class="win-title">Anais</span><span class="win-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
             <div class="win-body">
-              <div id="timeline" class="lore-timeline"></div>
+              <!-- espinha: a linha do tempo do mundo -->
+              <div class="saga-spine-scroll"><div id="saga-spine" class="saga-spine"><span class="hint">carregando…</span></div></div>
+              <!-- sub-nav do miolo -->
+              <div class="anais-nav">
+                <button class="an-tab on" data-view="crono">Eventos</button>
+                <button class="an-tab" data-view="diario">Diário</button>
+                <button class="an-tab" data-view="codex">Codex</button>
+              </div>
+              <!-- Eventos: detalhe do ato selecionado na espinha -->
+              <div class="an-view on" data-view="crono">
+                <div class="saga-stage">
+                  <aside id="saga-events" class="saga-events"></aside>
+                  <div id="saga-read" class="saga-read"></div>
+                </div>
+              </div>
+              <!-- Diário: a linha do tempo pessoal do personagem -->
+              <div class="an-view" data-view="diario">
+                <div id="timeline" class="lore-timeline"></div>
+              </div>
+              <!-- Codex: personagens/entidades (dossiê sem spoiler) -->
+              <div class="an-view" data-view="codex">
+                <div id="codex-list" class="chips"></div>
+                <div id="codex-answer" class="answer placeholder"><span class="hint">Clique num personagem para um dossiê sem spoiler.</span></div>
+              </div>
+              <!-- ask-bar: perguntar sobre a história (rodapé) -->
               <div class="cmd">
                 <span class="prompt">❦</span>
                 <input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Pergunte sobre a história, um personagem, um evento…" />
@@ -581,6 +714,7 @@
           <div class="win-card">
             <header class="win-head"><span class="win-title">Assistente</span><span class="win-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
             <div class="win-body">
+              <!-- topo: barra de status/ações (fixa) -->
               <div class="assist-bar">
                 <span id="assist-chip" class="assist-chip none">Detectando personagem…</span>
                 <span class="assist-actions">
@@ -589,6 +723,14 @@
                   <button id="assist-forget" class="btn assist-mini" title="Nova conversa: esquece a memória desta sessão. A próxima pergunta reimporta a build e começa do zero.">nova conversa</button>
                   <button id="assist-reset" class="btn assist-mini" title="Reimportar a build e reanalisar do zero agora (ignora a memória do char)">↺ do zero</button>
                 </span>
+              </div>
+              <!-- meio: a conversa rola (ocupa o espaço) -->
+              <div id="assist-chat" class="assist-chat"></div>
+              <div id="assist-empty" class="assist-empty"><span class="hint">Coaching fundamentado na sua build real (Opus + engine do PoB). O primeiro run sobe o engine — leva alguns segundos.</span></div>
+              <!-- rodapé (fixo): ficha da build, quick-actions e o prompt -->
+              <div id="assist-build" class="assist-build" hidden></div>
+              <div id="assist-override" class="assist-override" hidden>
+                <textarea id="assist-code" class="assist-code" spellcheck="false" placeholder="Cole um share code / link pobb.in da build para analisar…"></textarea>
               </div>
               <div class="assist-quick">
                 <button class="qa" data-q="Qual a MAIOR fraqueza da minha build agora? Seja direto e priorize uma coisa só.">maior fraqueza</button>
@@ -599,36 +741,18 @@
                 <button class="qa" data-q="Gere/atualize meu LOOT FILTER do Path of Exile 2 focado na minha build. Use get_equipped pra ver meus slots e tipos. Destaque com cor+borda+tamanho as BASES que servem pra mim (meu tipo de armadura/evasão/ES, minha arma, anéis/amuleto/cinto), TODOS os rares e uniques, e a currency valiosa; deixe discreto ou esconda o lixo (normais/mágicos de ilvl baixo, currency comum). Importante: filtros do PoE2 NÃO leem os mods do item — filtre só por Class/BaseType/Rarity/ItemLevel/Quality/Sockets/StackSize. Explique curto o que fez e, no FINAL, o arquivo COMPLETO do filtro entre um bloco ```filter e ``` (sintaxe de filtro do PoE2, blocos Show/Hide). O app salva sozinho no jogo.">loot filter</button>
                 <button id="assist-build-toggle" class="btn assist-mini" title="Ver a build (gemas + equipamento) no estilo do jogo">▦ ver build</button>
               </div>
-              <div id="assist-build" class="assist-build" hidden></div>
-              <div id="assist-override" class="assist-override" hidden>
-                <textarea id="assist-code" class="assist-code" spellcheck="false" placeholder="Cole um share code / link pobb.in da build para analisar…"></textarea>
-              </div>
               <div class="cmd">
                 <span class="prompt">❦</span>
                 <input id="assist-q" type="text" autocomplete="off" spellcheck="false" placeholder="O que melhorar na minha build? Uma pergunta de coaching…" />
                 <button id="assist-send" class="btn">Analisar</button>
               </div>
-              <div id="assist-chat" class="assist-chat"></div>
-              <div id="assist-empty" class="assist-empty"><span class="hint">Coaching fundamentado na sua build real (Opus + engine do PoB). O primeiro run sobe o engine — leva alguns segundos.</span></div>
             </div>
           </div>
           <span class="win-resize" title="Redimensionar"></span>
         </div>
       </section>
 
-      <!-- CODEX -->
-      <section class="win" id="win-codex" data-mod="codex">
-        <div class="win-frame filigree">
-          <div class="win-card">
-            <header class="win-head"><span class="win-title">Codex</span><span class="win-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
-            <div class="win-body">
-              <div id="codex-list" class="chips"></div>
-              <div id="codex-answer" class="answer placeholder"><span class="hint">Clique num personagem para um dossiê sem spoiler.</span></div>
-            </div>
-          </div>
-          <span class="win-resize" title="Redimensionar"></span>
-        </div>
-      </section>
+      <!-- CODEX → migrado para o Anais -->
 
       <!-- ITEM -->
       <section class="win" id="win-item" data-mod="item">
@@ -670,7 +794,7 @@
                 <button id="story-open-folder" class="btn assist-mini" title="Abrir a pasta das crônicas">abrir pasta</button>
                 <button id="story-export" class="btn assist-mini" title="Salvar a crônica deste personagem num arquivo">exportar</button>
               </div>
-              <div id="story-prose" class="story-prose"></div>
+              <div class="tome-book"><div class="tome-ribbon"></div><div id="story-prose" class="story-prose"></div></div>
               <div id="story-empty" class="story-empty">A crônica do seu personagem será escrita aqui, conforme você joga.</div>
             </div>
           </div>
@@ -678,22 +802,7 @@
         </div>
       </section>
 
-      <!-- CRONOLOGIA (saga do mundo + a sua) -->
-      <section class="win" id="win-saga" data-mod="saga">
-        <div class="win-frame filigree">
-          <div class="win-card">
-            <header class="win-head"><span class="win-title">Cronologia</span><span class="win-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
-            <div class="win-body">
-              <div class="saga-spine-scroll"><div id="saga-spine" class="saga-spine"><span class="hint">carregando…</span></div></div>
-              <div class="saga-stage">
-                <aside id="saga-events" class="saga-events"></aside>
-                <div id="saga-read" class="saga-read"></div>
-              </div>
-            </div>
-          </div>
-          <span class="win-resize" title="Redimensionar"></span>
-        </div>
-      </section>
+      <!-- CRONOLOGIA → migrada para o Anais -->
 
       <!-- TRADE -->
       <section class="win" id="win-trade" data-mod="trade">
@@ -751,17 +860,80 @@
         </div>
       </section>
 
+      <!-- SINERGIA POR TAGS -->
+      <section class="win" id="win-tags" data-mod="tags">
+        <div class="win-frame filigree">
+          <div class="win-card">
+            <header class="win-head"><span class="win-title">Sinergia por Tags</span><span class="win-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
+            <div class="win-body" id="tags-body">
+              <div class="tabs"><button class="tab on" data-tab="perfil">Perfil</button><button class="tab" data-tab="explorar">Explorar</button></div>
+              <div class="tabpane on" data-pane="perfil">
+                <div class="stats-sec">
+                  <div class="stats-sec-head"><span class="stats-sec-title">Suas tags <span id="tags-char-sub" class="stats-sec-sub"></span></span></div>
+                  <div id="tags-profile" class="ts-profile"><span class="hint">carregando…</span></div>
+                </div>
+                <div class="stats-sec">
+                  <div class="stats-sec-head"><span class="stats-sec-title">Suportes afins <span class="stats-sec-sub">(tags em comum)</span></span></div>
+                  <div id="tags-supports" class="ts-list"><span class="hint">—</span></div>
+                </div>
+                <div class="stats-sec">
+                  <div class="stats-sec-head"><span class="stats-sec-title">Skills afins <span class="stats-sec-sub">(tags em comum)</span></span></div>
+                  <div id="tags-skills" class="ts-list"><span class="hint">—</span></div>
+                </div>
+              </div>
+              <div class="tabpane" data-pane="explorar" id="tags-explorer">
+                <p class="ex-note">Busque por tags, veja o que correlaciona no grafo e siga rotas de build (arquétipos). Tudo do catálogo — clique numa gema pra levar ao coach.</p>
+                <div id="ex-empty" class="hint" style="padding:14px 2px">Abra com um personagem selecionado — o catálogo de gemas carrega aqui.</div>
+                <div id="ex-main" hidden>
+                  <div class="arch-row" id="arch-row"></div>
+                  <div class="ex-search"><div class="tag-chips" id="tag-chips"></div><input id="tag-input" type="text" placeholder="+ tag (Cold, Duration, Minion…)" autocomplete="off" /><div class="ex-mode"><button data-mode="and" class="on">E</button><button data-mode="or">OU</button></div></div>
+                  <div class="tag-suggest" id="tag-suggest"></div>
+                  <div class="ex-facets" id="ex-facets"><span>Tipo</span><div class="fg"><button data-kind="all" class="on">Todas</button><button data-kind="skill">Skill</button><button data-kind="support">Suporte</button></div><label><input type="checkbox" id="ex-unused"> só as que não uso</label></div>
+                  <div class="ex-grid">
+                    <div class="ex-results"><div class="ex-count" id="ex-count"></div><div id="ex-list"></div></div>
+                    <div class="ex-side">
+                      <div class="ex-graph"><div class="side-h">Correlação · <span id="graph-focus">—</span></div><div id="ex-graph"></div></div>
+                      <div><div class="side-h">Cobertura</div><div id="ex-cover"></div></div>
+                      <div><div class="side-h">A tag</div><div id="ex-detail"></div></div>
+                    </div>
+                  </div>
+                  <div class="coach-bar" id="coach-bar"><span class="c-txt"></span><button class="btn assist-mini" id="coach-go">perguntar ao coach</button></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <span class="win-resize" title="Redimensionar"></span>
+        </div>
+      </section>
+
+      <!-- AJUSTES — toggles de exibição dos elementos do overlay sobre o jogo -->
+      <section class="win" id="win-ajustes" data-mod="ajustes">
+        <div class="win-frame filigree">
+          <div class="win-card">
+            <header class="win-head"><span class="win-title">Ajustes</span><span class="win-frontier"></span><button class="win-close" title="Fechar">✕</button></header>
+            <div class="win-body">
+              <div class="stats-sec">
+                <div class="stats-sec-head"><span class="stats-sec-title">Exibição sobre o jogo</span></div>
+                <label class="tgl-row"><input type="checkbox" id="tgl-area-guide" checked><span class="tgl-sw"></span><span class="tgl-label">Resumo do mapa <span class="tgl-sub">— guia da área (nome + objetivos)</span></span></label>
+                <label class="tgl-row"><input type="checkbox" id="tgl-story-toast" checked><span class="tgl-sw"></span><span class="tgl-label">Diário sobre o jogo <span class="tgl-sub">— prévia da crônica</span></span></label>
+              </div>
+            </div>
+          </div>
+          <span class="win-resize" title="Redimensionar"></span>
+        </div>
+      </section>
+
     </div>
 
     <div id="dock" class="dock">
-      <button class="dock-btn" data-mod="lore"><span class="ico">❦</span>Lore</button>
+      <button class="dock-btn" data-mod="anais"><span class="ico">❦</span>Anais</button>
       <button class="dock-btn" data-mod="story"><span class="ico">✎</span>Story</button>
-      <button class="dock-btn" data-mod="saga"><span class="ico">☰</span>Cronologia</button>
       <button class="dock-btn" data-mod="trade"><span class="ico">⚖</span>Trade</button>
       <button class="dock-btn" data-mod="assist"><span class="ico">✦</span>Assist</button>
-      <button class="dock-btn" data-mod="codex"><span class="ico">❧</span>Codex</button>
       <button class="dock-btn" data-mod="item"><span class="ico">⬡</span>Item</button>
       <button class="dock-btn" data-mod="stats"><span class="ico">▦</span>Stats</button>
+      <button class="dock-btn" data-mod="tags"><span class="ico">⁂</span>Tags</button>
+      <button class="dock-btn" data-mod="ajustes"><span class="ico">⚙</span>Ajustes</button>
     </div>
 
     <!-- modal de escolha de tom da crônica (aparece na 1ª detecção de um char novo) -->
