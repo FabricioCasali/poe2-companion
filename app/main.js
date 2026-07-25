@@ -73,11 +73,10 @@ function startService() {
   service.on('exit', (code) => console.log('[companion] serviço encerrou com código', code));
 }
 
-// The overlay is anchored to the game's z-order: it becomes an OWNED window of the Path of Exile
-// window (SetWindowLongPtr GWLP_HWNDPARENT), so Windows keeps it just above the game, behind any
-// app that covers the game, and auto-hides it when the game is minimized — never floating over
-// another app. A single long-lived PowerShell loop reports, every ~600ms: the foreground process
-// (for the item-eval binds), the game window rect (to fit the overlay) and the game HWND (to own).
+// O overlay NÃO usa "owned window" (GWLP_HWNDPARENT) — isso quebrava o WASD (tecla segurada) do jogo.
+// Em vez disso, a visibilidade é decidida por heurística de foreground (applyOverlayVisibility): um
+// PowerShell longo reporta, a cada ~600ms, o processo em foreground (binds de item), o rect da janela
+// do jogo (encaixe do overlay), o HWND do jogo e o HWND em foreground (comparação confiável de foco).
 let lastForeground = null;
 let lastShow = null;       // último estado de visibilidade do overlay (heurística de "não cobrir outro app")
 let lastRectKey = null;
@@ -162,7 +161,7 @@ function handleWatchLine(line) {
 
 // Binds globais de avaliação de item: registradas só quando o jogo (ou o overlay) está em foco,
 // para não vazar Ctrl+D/Alt+C/Alt+V em outros apps. A VISIBILIDADE do overlay NÃO é decidida aqui —
-// quem cuida disso é o Windows, via a relação de "owned window" montada em syncOwnership.
+// quem cuida disso é applyOverlayVisibility (heurística de foreground).
 function applyForeground(procName) {
   if (!win) return;
   const foreground = /pathofexile/i.test(procName) || win.isFocused();
@@ -172,11 +171,6 @@ function applyForeground(procName) {
   else unregisterShortcuts();
 }
 
-// Ancora o overlay ao z-order do jogo: torna a janela "owned" pela janela do PoE (SetWindowLongPtr
-// GWLP_HWNDPARENT) e tira o always-on-top — o Windows a mantém logo acima do jogo, atrás de qualquer
-// app que cubra o jogo, e a esconde junto quando o jogo minimiza. Só faz sentido no modo overlay
-// (com o jogo fechado a janela é a desktop normal, sem dono). O owner morre com a janela na troca de
-// modo, então não há dono órfão quando o jogo fecha.
 // Processos de shell/desktop — NÃO são "app real" que cobriria o jogo, então mantêm o overlay visível.
 const SHELL_PROCS = /^(explorer|StartMenuExperienceHost|SearchHost|SearchApp|ShellExperienceHost|TextInputHost|LockApp|dwm|ApplicationFrameHost)$/i;
 
@@ -197,38 +191,16 @@ function applyOverlayVisibility(proc, minimized, fgHwnd, gameHwnd) {
   if (show) {
     win.setAlwaysOnTop(true, 'screen-saver');
     if (!win.isVisible()) win.showInactive();
+    // Reaparecendo por conta do JOGO em foreground: nunca voltar interativo por conta própria —
+    // senão o clique/tecla que o jogador mirou no jogo aterrissa na janela transparente e mata o
+    // WASD (BUG-0004). HUD aberto volta INERTE (painéis visíveis, pass-through); HUD fechado fica
+    // pass-through. Só o F6 re-arma a interação.
+    if (hudOn) setHudInert(true); else setInteractive(false);
   } else if (win.isVisible()) {
+    // Vai esconder (outro app cobriu o jogo, ou minimizou): fixa o estado inerte pra que, ao
+    // reaparecer, não volte interativo sozinho.
+    if (hudOn) setHudInert(true); else setInteractive(false);
     win.hide();
-  }
-}
-
-// Define (ou remove, com owner='0') a janela-dona do overlay via win32. Chamada rara (só quando o
-// jogo abre/fecha ou recria a janela em fullscreen), então o custo do Add-Type é aceitável.
-function setOverlayOwner(owner) {
-  if (!win) return;
-  let overlayHwnd;
-  try {
-    const buf = win.getNativeWindowHandle();
-    overlayHwnd = (buf.length >= 8 ? buf.readBigUInt64LE(0) : BigInt(buf.readUInt32LE(0))).toString();
-  } catch (e) {
-    console.error('[companion] não consegui obter o handle do overlay:', e.message);
-    return;
-  }
-  const ps = [
-    'Add-Type @"',
-    'using System; using System.Runtime.InteropServices;',
-    'public class OwnWin {',
-    '  [DllImport("user32.dll", SetLastError=true, EntryPoint="SetWindowLongPtrW")]',
-    '  public static extern IntPtr SetWindowLongPtr(IntPtr h, int i, IntPtr v);',
-    '}',
-    '"@',
-    `[void][OwnWin]::SetWindowLongPtr([IntPtr]([int64]${overlayHwnd}), -8, [IntPtr]([int64]${owner}))`,
-  ].join('\n');
-  try {
-    const p = spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true });
-    p.on('error', (e) => console.error('[companion] falha ao ancorar o overlay:', e.message));
-  } catch (e) {
-    console.error('[companion] falha ao ancorar o overlay:', e.message);
   }
 }
 
@@ -365,6 +337,8 @@ function createWindow(mode) {
   lastShow = null;        // janela nova → reavalia visibilidade
   lastForeground = null;  // reavalia as binds
   lastRectKey = null;
+  hudOn = false;          // janela nova começa com o HUD recolhido (overlay) / o renderer reabre no desktop
+  hudInert = false;
   win = new BrowserWindow({
     ...(mode === 'overlay' ? overlayOpts() : desktopOpts()),
     webPreferences: {
@@ -378,6 +352,13 @@ function createWindow(mode) {
     // Float above fullscreen-ish windows (game must run in borderless/windowed).
     win.setAlwaysOnTop(true, 'screen-saver');
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    // Perdeu o foco (clicou no jogo / tabulou) com o HUD interativo aberto → cai pra INERTE sem
+    // recolher os painéis (BUG-0004). setHudInert marca hudInert ANTES do blur interno, então o
+    // blur que ele mesmo dispara já vê o estado inerte e não re-entra aqui (sem loop).
+    win.on('blur', () => {
+      if (currentMode !== 'overlay' || !hudOn || hudInert) return;
+      setHudInert(true);
+    });
   }
   // O renderer lê o modo pela query (?mode=…) e ajusta o visual (opaco + barra própria no desktop).
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { mode } });
@@ -415,19 +396,73 @@ function setMode(mode) {
 
 // A janela do overlay fica SEMPRE visível (transparente + click-through), para que a camada
 // ambiente da crônica (o preview do story) possa aparecer sozinha enquanto uma entrada é escrita,
-// mesmo com o HUD recolhido. O F6 alterna só o HUD (faixa/dock/painéis) — não a janela — e ao
-// ligar traz o foco (para digitar no Assist); ao desligar devolve o foco ao jogo.
-let hudOn = false;
-// focus=false: mostra o HUD SEM roubar o foco do teclado do jogo (para a avaliação de item por bind —
-// assim dá pra dar Ctrl-C num item e Alt+C pra avaliar sem parar de jogar).
+// mesmo com o HUD recolhido. O HUD tem TRÊS estados:
+//   - fechado:           painéis escondidos, janela pass-through + não-focável (o jogo tem tudo).
+//   - aberto-interativo: painéis visíveis, janela captura mouse/teclado (F6 abriu, dá pra digitar).
+//   - aberto-inerte:     painéis VISÍVEIS mas janela pass-through + não-focável — o jogo continua
+//                        recebendo clique/WASD. É pra cá que caímos ao devolver o foco ao jogo
+//                        (blur/foreground) SEM recolher o HUD; o F6 re-arma pro interativo (BUG-0004).
+// A fonte de verdade dos dois flags mora AQUI no main; o renderer é sincronizado via 'set-hud'.
+let hudOn = false;       // HUD aberto (painéis renderizados)?
+let hudInert = false;    // se aberto, está inerte (visível mas pass-through/não-focável)?
+
+// Helper único de armar/desarmar a interação da janela do overlay — pra não espalhar
+// setIgnoreMouseEvents/setFocusable/focus soltos pelo código. on: captura mouse + focável + foco;
+// off: pass-through + não-focável (+ blur se estava focada). SEM forward:true (flicker de cursor
+// banido), SEM owned-window (quebra WASD).
+function setInteractive(on) {
+  if (!win || currentMode !== 'overlay') return;
+  if (on) {
+    win.setIgnoreMouseEvents(false);
+    win.setFocusable(true);
+    win.focus();
+  } else {
+    win.setIgnoreMouseEvents(true);
+    win.setFocusable(false);
+    if (win.isFocused()) win.blur();
+  }
+}
+
+// Alterna só o eixo interativo/inerte de um HUD já ABERTO (sem recolher os painéis). Marca hudInert
+// ANTES de chamar setInteractive: assim o 'blur' que o próprio setInteractive(false) dispara já vê o
+// estado inerte e não re-entra (evita loop). Sincroniza o renderer (classe hud-inert) via 'set-hud'.
+function setHudInert(inert) {
+  if (!win || currentMode !== 'overlay' || !hudOn) return;
+  if (inert === hudInert) return;
+  hudInert = inert;
+  setInteractive(!inert);
+  win.webContents.send('set-hud', hudOn, hudInert);
+}
+
+// focus=false: mostra o HUD SEM roubar o foco do teclado do jogo (avaliação de item por bind — dá pra
+// dar Ctrl-C num item e Alt+C pra avaliar sem parar de jogar) → abre já em modo INERTE.
 function setHud(on, focus = true) {
   if (!win) return;
+  const wasOpen = hudOn;
   hudOn = on;
-  if (on) { if (!win.isVisible()) win.showInactive(); if (focus) win.focus(); }
-  else if (win.isVisible()) win.blur();
-  win.webContents.send('set-hud', on);
+  if (currentMode === 'overlay') {
+    if (on) {
+      if (!win.isVisible()) win.showInactive();
+      // Só (re)define o eixo interativo/inerte numa transição de fato (fechado→aberto). Se o HUD JÁ
+      // estava aberto (ex.: digitando no Assist) e um bind de eval reabre, PRESERVA o estado atual —
+      // não kicka de interativo pra inerte no meio da digitação.
+      if (!wasOpen) { hudInert = !focus; setInteractive(focus); } // F6 → interativo; eval → inerte
+    } else {
+      hudInert = false;
+      setInteractive(false);      // recolheu → pass-through, devolve mouse/teclado (e WASD) pro jogo
+    }
+  } else {
+    hudInert = false;             // desktop é sempre janela normal, 100% interativa
+  }
+  win.webContents.send('set-hud', on, hudInert);
 }
-function toggleHud() { setHud(!hudOn); }
+
+// F6: fechado → abre interativo; aberto-INERTE → re-arma interativo (NÃO fecha!); aberto-INTERATIVO → fecha.
+function toggleHud() {
+  if (!hudOn) { setHud(true, true); return; }
+  if (currentMode === 'overlay' && hudInert) { setHudInert(false); return; }
+  setHud(false);
+}
 
 // ---- Hotkeys globais: só ATIVOS com o jogo (ou o overlay) em foco. Fora disso, ficam desregistrados
 // para não vazar em outros apps (Ctrl+D no console, Alt+C/V num editor, etc.). O watcher de foco
@@ -451,7 +486,7 @@ function registerShortcuts() {
   registerEval(CONFIG.upgradeHotkey, 'upgrade', 'upgrade');
   // Captura de bug: herda o mesmo gate de foco (só registrado com o jogo/overlay em primeiro plano).
   if (CONFIG.bugHotkey && !globalShortcut.register(CONFIG.bugHotkey, () => {
-    if (win && currentMode === 'overlay') { win.setFocusable(true); win.focus(); }
+    if (win && currentMode === 'overlay') setInteractive(true); // arma p/ digitar no campo de captura
     if (win) win.webContents.send('bug-capture-open');
   })) console.error(`[companion] não consegui registrar o hotkey de captura "${CONFIG.bugHotkey}".`);
 }
@@ -505,23 +540,10 @@ app.whenReady().then(() => {
   // Toggle mouse capture for click-through. forward:true keeps mousemove flowing while ignoring,
   // so the renderer can detect when the cursor comes back over a panel.
   ipcMain.on('set-ignore-mouse', (_e, ignore) => {
-    // Click-through só no overlay; a janela desktop é sempre 100% interativa. SEM forward (evita o
-    // flicker do cursor). O FOCO acompanha o HUD: aberto (interativo, ignore=false) → a janela ganha
-    // foco pra receber TECLADO (digitar nos campos); recolhido (ignore=true) → blur devolve o foco
-    // (e o WASD) pro jogo. Sem isso, clicar num painel prende o foco no overlay e o jogo perde o teclado.
-    if (win && currentMode === 'overlay') {
-      win.setIgnoreMouseEvents(!!ignore);
-      if (ignore) {
-        // Play (HUD recolhido): devolve o teclado pro jogo E torna o overlay não-ativável, pra não
-        // roubar de novo o "janela ativa" do jogo — senão o WASD (tecla segurada) para de andar.
-        win.blur();
-        win.setFocusable(false);
-      } else {
-        // HUD aberto: overlay focável pra digitar nos campos.
-        win.setFocusable(true);
-        win.focus();
-      }
-    }
+    // Click-through só no overlay; a janela desktop é sempre 100% interativa. O renderer pede
+    // ignore=true (recolhido/inerte/área vazia) ou ignore=false (sobre painel / arrastando). Delegamos
+    // ao MESMO helper que arma/desarma a interação, pra não divergir do resto do fluxo (BUG-0004).
+    if (win && currentMode === 'overlay') setInteractive(!ignore);
   });
   // Abre link externo (ex.: busca do trade) no navegador — só http/https, nunca na janela do overlay.
   ipcMain.on('open-external', (_e, url) => {

@@ -116,6 +116,50 @@ e a esteira de agentes ficam no `CLAUDE.md`; este arquivo é o detalhe por camad
 - **Saída de LLM** é renderizada por `renderMd(raw)` — markdown seguro que **escapa HTML antes**. Não injetar HTML cru.
 - **Comentários em pt-BR**, densidade parecida com o entorno.
 
+### Paginação por medição real (Tomo, FEAT-0002)
+- Views que precisam paginar conteúdo variável (não scroll infinito) constroem os blocos como
+  **HTML-string** (`story<Coisa>Html(...)` retornando `` `<div>...</div>` ``, não `document.createElement`)
+  e medem numa `.page.measure` — um elemento off-tela (`position:absolute; visibility:hidden`) onde os
+  blocos são empilhados um a um (`insertAdjacentHTML`) até `scrollHeight` estourar a altura útil; aí a
+  página fecha. Todo texto que entra em HTML-string **tem que passar por `escapeHtml`/`renderMd` antes**
+  — texto vivo (ainda em streaming) é escapado como texto puro; só vira markdown (`renderMd`, que já
+  escapa) depois que a passagem termina. Nunca interpolar texto de LLM/jogo direto na template string.
+- **Streaming nunca repagina por token.** Repaginação durante um stream ao vivo é **coalescida por
+  `requestAnimationFrame`** (um `storyScheduleRepaginate()`-like: se já há um rAF pendente, não agenda
+  outro) e **só remede a cauda** — os blocos/spreads já paginados antes do bloco "vivo" (em edição) são
+  preservados, não remedidos do zero. Resize do container que abriga a paginação usa `ResizeObserver`
+  com **debounce** (~140ms) chamando a mesma rotina de repaginação com preservação de âncora (a página
+  em que o leitor estava), não reabre sempre na primeira página.
+- Cuidado ao reconstruir uma view a partir de uma mensagem "history" (ex.: `story-history`) enquanto um
+  stream ao vivo está em andamento: se a reconstrução zera o buffer/índice da passagem viva
+  incondicionalmente, reabrir a janela nesse meio-tempo trunca o que já havia sido transmitido (a fonte
+  de verdade no servidor não é afetada, só a exibição local fica incompleta até o próximo refresh
+  completo). Rotinas de "history"/reset devem preservar ou re-sincronizar o estado de streaming em
+  andamento, não descartá-lo.
+
+### Estados de interação da janela overlay (BUG-0004)
+- O HUD tem **três estados**, não dois: `fechado` (painéis escondidos, pass-through, não-focável),
+  `aberto-interativo` (painéis visíveis, captura mouse/teclado) e `aberto-inerte` (painéis **visíveis**
+  mas pass-through/não-focável — o jogo continua recebendo clique/WASD). A fonte de verdade dos dois
+  flags (`hudOn`/`hudInert`) mora em `app/main.js`; o renderer é sincronizado via IPC `set-hud` com
+  **2 argumentos** (`on`, `inert`) — `preload.js:onSetHud` repassa ambos, `renderer.js:setHud(on, inert)`
+  aplica a classe `hud-inert` no `<body>`.
+- **`setInteractive(on)`** (`app/main.js`) é o **único** ponto que chama
+  `setIgnoreMouseEvents`/`setFocusable`/`focus`/`blur` do `BrowserWindow` do overlay — não espalhar essas
+  chamadas em outros lugares. **Nunca usar `setIgnoreMouseEvents(ignore, { forward: true })`** (causava
+  flicker de cursor) e **nunca reintroduzir "owned window" (`SetWindowLongPtr GWLP_HWNDPARENT`)** — quebra
+  o WASD (tecla segurada) do jogo.
+- Reavaliar o eixo interativo/inerte de um HUD **já aberto** é `setHudInert(inert)`, chamado quando a
+  janela perde o foco (`win.on('blur')`, jogo reativado) e por `applyOverlayVisibility` (heurística de
+  foreground) tanto ao reaparecer quanto antes de esconder — **nunca** volta interativo por conta própria,
+  só o F6 re-arma. **Reentrância**: `setHudInert` marca `hudInert = true` **antes** de chamar
+  `setInteractive(false)`, pra que o `blur` que o próprio `setInteractive(false)` dispara (via
+  `win.blur()`) já veja o estado inerte e retorne cedo (`if (... || hudInert) return;`) em vez de
+  re-entrar num loop.
+- `renderer.js:reevalIgnore()` decide o click-through **por estado do HUD** (`hud-off` OU `hud-inert`),
+  não por posição do cursor — não reintroduzir a checagem por-pixel via `mousemove`
+  (`pointerOnChrome`/`updateIgnore`, removida no BUG-0004).
+
 ### IPC (main ↔ renderer)
 - O renderer **nunca** toca Node direto — tudo por `window.companion` exposto em `app/preload.js`
   (`contextBridge.exposeInMainWorld('companion', {...})`).

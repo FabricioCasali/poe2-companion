@@ -75,7 +75,16 @@ const assistChat = document.getElementById('assist-chat');
 const assistEmpty = document.getElementById('assist-empty');
 const hudCharName = document.getElementById('hud-char-name');
 const storyBody = document.getElementById('story-body');
-const storyProse = document.getElementById('story-prose');
+const storyTome = document.getElementById('story-tome');
+const storyBandEl = document.getElementById('story-band');
+const storyBand1 = document.getElementById('story-band1');
+const storyBand2 = document.getElementById('story-band2');
+const storyBook = document.getElementById('story-book');
+const storySpread = document.getElementById('story-spread');
+const storyPrevBtn = document.getElementById('story-prev');
+const storyNextBtn = document.getElementById('story-next');
+const storyPglabel = document.getElementById('story-pglabel');
+const storyNowpill = document.getElementById('story-nowpill');
 const storyChip = document.getElementById('story-chip');
 const storyEmpty = document.getElementById('story-empty');
 const storyRecap = document.getElementById('story-recap');
@@ -141,8 +150,19 @@ let characters = [];
 let hudChar = '';             // char ATUAL (jogado) que a barra "Agora" reflete — evita stats de char errado sobrescrever
 let assistNeedBreak = false;  // insere quebra de parágrafo quando o texto retoma após uma ferramenta
 const ASSIST_STEPS_VISIBLE = 3;
-let storyCurrent = null;      // <span.story-text> da passagem em streaming (isolado do streamTarget)
 let storyBuf = '';            // markdown cru acumulado da passagem em streaming (renderizado ao fim)
+// ---- Tomo (FEAT-0002): estado da paginação por medição real ----
+let storyEntries = [];        // [{ts, location, text}] — fonte do livro (semeado por story-history, cresce ao vivo)
+let storyBlocks = [];         // [{html, live}] — headings + passagens já em HTML, medidos p/ paginar
+let storySpreads = [];        // [{l:[idx…], r:[idx…]}] — cada spread aponta índices de storyBlocks
+let storyCur = 0;             // spread atual
+let storyAtNow = true;        // segue a pena (última spread); false quando o leitor folheia pra trás
+let storyMode = 'idle';       // 'idle' | 'history' | 'live'
+let storyLiveIdx = -1;        // índice em storyEntries da passagem sendo escrita (-1 = nenhuma)
+let storyLiveBlock = -1;      // índice em storyBlocks da passagem viva (é sempre o último bloco)
+let storyLiveLead = false;    // a passagem viva é a 1ª do capítulo (ganha capitular)?
+let storyLiveChar = '';       // char da passagem viva — reabrir o painel só preserva o stream se for o MESMO
+let storyRepagRaf = 0;        // coalesce de re-paginação durante o stream (rAF, nunca por token)
 let toastBuf = '';            // texto cru acumulado (recebido do stream) para o preview do diário
 let toastShown = 0;           // quantos chars já foram "impressos" (efeito máquina de escrever)
 let toastTypeTimer = null;    // intervalo do typewriter
@@ -245,12 +265,16 @@ async function submitBugCapture() {
 }
 
 // HUD (faixa/dock/painéis) ligado/desligado pelo F6. A janela nunca some — a camada ambiente da
-// crônica (o preview do story) continua podendo aparecer com o HUD recolhido.
-function setHud(on) {
+// crônica (o preview do story) continua podendo aparecer com o HUD recolhido. O 2º arg `inert` (vindo
+// do main) marca o estado "aberto-inerte": painéis VISÍVEIS mas a janela é pass-through/não-focável
+// (o jogo recebe clique/WASD); F6 re-arma pro interativo (BUG-0004).
+function setHud(on, inert = false) {
   document.body.classList.toggle('hud-off', !on);
-  if (on) { refresh(); if (isOpen('anais')) q.focus(); }
+  document.body.classList.toggle('hud-inert', !!(on && inert));
+  if (on) { refresh(); if (!inert && isOpen('anais')) q.focus(); }
   updateToastPositionable(on);
-  if (areaGuide) areaGuide.classList.toggle('positionable', on); // strip arrastável só com o HUD ligado
+  // strip arrastável só quando o HUD está ligado E interativo (no inerte não dá pra arrastar nada)
+  if (areaGuide) areaGuide.classList.toggle('positionable', on && !inert);
   reevalIgnore();
 }
 
@@ -474,15 +498,6 @@ function renderTimeline(entries) {
   timelineEl.scrollTop = 0; // topo = agora
 }
 
-// ---- Story: crônica ao vivo (mais novo embaixo, auto-scroll pro fim) ----
-function storyScrollEnd() { if (storyBody) storyBody.scrollTop = storyBody.scrollHeight; }
-
-// Só a data (como uma entrada de diário). A localização é meta de jogo — fica fora da UI.
-function metaLabel(e) {
-  if (e && e.ts) { const d = new Date(e.ts); if (!isNaN(d.getTime())) return d.toLocaleString(); }
-  return '';
-}
-
 // Escapa só o que abre tag/entidade (< e &). Um '>' solto na prosa é inofensivo e é
 // preservado para o marcador de citação do markdown.
 function escapeHtml(s) {
@@ -552,20 +567,18 @@ function renderMd(raw) {
   return out.join('');
 }
 
-function makePassage(text, meta) {
-  const p = document.createElement('div');
-  p.className = 'story-passage';
-  if (meta) { const mt = document.createElement('span'); mt.className = 'story-meta'; mt.textContent = meta; p.appendChild(mt); }
-  const tx = document.createElement('span'); tx.className = 'story-text md'; tx.innerHTML = renderMd(text);
-  p.appendChild(tx);
-  return { p, tx };
+// ---- Tomo: HTML dos blocos (heading / passagem). A passagem viva sai como texto puro
+// (renderiza markdown só no story-done); a location vira a linha itálica sépia .loc. ----
+function storyChapterHeadingHtml(n, label) {
+  return `<div class="chap-eyebrow">Capítulo ${n}</div><div class="chap-title">${escapeHtml(label)}</div><hr class="chap-rule" />`;
 }
-
-function makeChapterHeading(label) {
-  const h = document.createElement('div');
-  h.className = 'story-chapter';
-  h.textContent = label;
-  return h;
+function storyPassageHtml(entry, lead, live) {
+  const loc = entry.location ? `<span class="loc">${escapeHtml(entry.location)}</span>` : '';
+  const cls = 'passage' + (lead ? ' lead' : '') + (live ? ' writing' : '');
+  const body = live
+    ? `<span class="story-text">${escapeHtml(entry.text || '')}</span>`
+    : `<span class="story-text md">${renderMd(entry.text || '')}</span>`;
+  return `<div class="${cls}">${loc}${body}</div>`;
 }
 
 // Data por extenso em pt-BR, inicial capitalizada — o mesmo capítulo do .md.
@@ -583,20 +596,190 @@ function setStoryChip(character) {
   else { storyChip.className = 'story-chip none'; storyChip.textContent = 'Aguardando o primeiro personagem…'; }
 }
 
-function renderStoryHistory(m) {
-  if (!storyProse) return;
-  storyProse.innerHTML = '';
-  storyCurrent = null;
-  const entries = m.entries || [];
-  setStoryChip(m.character);
-  let lastKey = '';
-  for (const e of entries) {
+// Faixa-título do tomo. band1 = "A Crônica de <char>"; band2 (epíteto · Ato) fica vazia
+// nesta fase — o dado não viaja no story-history (é FEAT-0003); CSS esconde .t2:empty.
+function storyUpdateBand(character) {
+  if (!storyBandEl) return;
+  if (character) { storyBand1.textContent = `A Crônica de ${character}`; storyBand2.textContent = ''; storyBandEl.hidden = false; }
+  else storyBandEl.hidden = true;
+}
+
+// Alterna entre o livro (paginado) e o estado vazio; tome-mode dá altura definida ao body
+// (necessário pra medição da paginação) e trava o scroll — a navegação é por página.
+function storyShowTome(show) {
+  if (storyBody) storyBody.classList.toggle('tome-mode', show);
+  if (storyTome) storyTome.style.display = show ? '' : 'none';
+  if (storyEmpty) storyEmpty.style.display = show ? 'none' : '';
+}
+
+// Monta storyBlocks a partir de storyEntries: divisor de capítulo por DIA + passagens.
+// A 1ª passagem de cada capítulo é 'lead' (capitular iluminada). Marca a passagem viva.
+function storyBuildBlocks() {
+  const arr = [];
+  let lastKey = '', chapN = 0, firstAfterHead = false;
+  storyLiveLead = false;
+  storyEntries.forEach((e, i) => {
     const k = chapterKey(e.ts);
-    if (k && k !== lastKey) { storyProse.appendChild(makeChapterHeading(chapterLabel(e.ts))); lastKey = k; }
-    storyProse.appendChild(makePassage(e.text, metaLabel(e)).p);
+    if (k && k !== lastKey) { chapN++; arr.push({ html: storyChapterHeadingHtml(chapN, chapterLabel(e.ts)) }); lastKey = k; firstAfterHead = true; }
+    const lead = firstAfterHead; firstAfterHead = false;
+    const isLive = i === storyLiveIdx;
+    if (isLive) storyLiveLead = lead;
+    arr.push({ html: storyPassageHtml(e, lead, isLive), live: isLive });
+  });
+  if (!arr.length) arr.push({ html: '' });
+  storyBlocks = arr;
+  storyLiveBlock = storyLiveIdx >= 0 ? storyBlocks.length - 1 : -1;
+}
+
+// Abaixo de ~640px o spread cai pra 1 página por vez (mesma nav).
+function storyIsSingle() { return storySpread && storySpread.clientWidth < 640; }
+
+// Paginação por medição real: empilha blocos numa .page.measure oculta até estourar a altura
+// útil, então fecha a página. paginateFrom(start) preserva as spreads de histórico (todas antes
+// de `start`) e re-mede só da cauda — durante o stream, `start` = bloco vivo (o último).
+function storyPaginateFrom(startBlock) {
+  if (!storySpread) return;
+  const single = storyIsSingle();
+  storySpread.classList.toggle('single', single);
+  let keep = [], nextBlock = 0;
+  for (const s of storySpreads) {
+    const all = s.l.concat(s.r);
+    const maxIdx = all.length ? Math.max.apply(null, all) : -1;
+    if (maxIdx < startBlock) { keep.push(s); nextBlock = maxIdx + 1; } else break;
   }
-  if (storyEmpty) storyEmpty.style.display = entries.length ? 'none' : '';
-  storyScrollEnd();
+  storySpreads = keep;
+  const meas = document.createElement('div'); meas.className = 'page measure'; storySpread.appendChild(meas);
+  const limit = meas.clientHeight;
+  const sides = single ? ['l'] : ['l', 'r'];
+  let bi = nextBlock, guard = storyBlocks.length * 4 + 20, steps = 0;
+  while (bi < storyBlocks.length && steps++ < guard) {
+    const pair = { l: [], r: [] };
+    for (const side of sides) {
+      meas.innerHTML = ''; const bucket = [];
+      while (bi < storyBlocks.length) {
+        meas.insertAdjacentHTML('beforeend', storyBlocks[bi].html);
+        if (meas.scrollHeight > limit + 1) {
+          if (meas.childElementCount === 1) { bucket.push(bi); bi++; } // bloco maior que a página: fica sozinho
+          else { meas.removeChild(meas.lastElementChild); }
+          break;
+        }
+        bucket.push(bi); bi++;
+      }
+      pair[side] = bucket;
+    }
+    storySpreads.push(pair);
+  }
+  storySpread.removeChild(meas);
+  if (!storySpreads.length) storySpreads.push({ l: [], r: [] });
+}
+
+function storyRenderSpread(instant) {
+  if (!storySpread) return;
+  const s = storySpreads[storyCur] || { l: [], r: [] };
+  const single = storySpread.classList.contains('single');
+  const html = (side) => side.map((i) => (storyBlocks[i] ? storyBlocks[i].html : '')).join('');
+  const paint = () => {
+    const leftFolio = single ? (storyCur + 1) : (storyCur * 2 + 1);
+    let inner = `<div class="page left">${html(s.l)}<span class="folio">${leftFolio}</span></div>`;
+    if (!single) inner += `<div class="page right">${html(s.r)}<span class="folio">${storyCur * 2 + 2}</span></div>`;
+    storySpread.innerHTML = inner;
+    storySpread.classList.remove('turning');
+  };
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // vira sem animação no modo instantâneo, com reduced-motion, ou seguindo a pena ao vivo
+  if (instant || reduce || storyMode === 'live') paint();
+  else { storySpread.classList.add('turning'); setTimeout(paint, 150); }
+  const total = storySpreads.length;
+  if (storyPglabel) storyPglabel.textContent = total ? `Página ${storyCur + 1} de ${total}` : '';
+  if (storyPrevBtn) storyPrevBtn.disabled = storyCur === 0;
+  if (storyNextBtn) storyNextBtn.disabled = storyCur >= total - 1;
+  if (storyNowpill) storyNowpill.classList.toggle('show', storyMode === 'live' && !storyAtNow);
+}
+
+// Re-pagina e reposiciona: ao vivo seguindo a pena → última spread; senão preserva a página do
+// leitor pela âncora (índice do 1º bloco da spread atual). instant sempre (sem virada animada).
+function storyRepaginate(fromBlock, keepAnchor) {
+  const wasNow = storyAtNow;
+  const curSpread = storySpreads[storyCur];
+  const anchorBlock = (curSpread && (curSpread.l.length ? curSpread.l[0] : (curSpread.r[0] != null ? curSpread.r[0] : 0))) || 0;
+  storyPaginateFrom(fromBlock == null ? 0 : fromBlock);
+  if (storyMode === 'live' && wasNow) storyCur = storySpreads.length - 1;
+  else if (keepAnchor) {
+    const found = storySpreads.findIndex((s) => s.l.includes(anchorBlock) || s.r.includes(anchorBlock));
+    storyCur = found >= 0 ? found : Math.min(storyCur, storySpreads.length - 1);
+  } else storyCur = Math.min(storyCur, storySpreads.length - 1);
+  if (storyCur < 0) storyCur = 0;
+  storyRenderSpread(true);
+}
+
+// Durante o stream: coalesce a re-paginação num rAF (jamais por token) e re-mede só a cauda.
+function storyScheduleRepaginate() {
+  if (storyRepagRaf) return;
+  storyRepagRaf = requestAnimationFrame(() => {
+    storyRepagRaf = 0;
+    storyRepaginate(storyLiveBlock >= 0 ? storyLiveBlock : 0, true);
+  });
+}
+
+if (storyPrevBtn) storyPrevBtn.addEventListener('click', () => {
+  if (storyCur > 0) { storyCur--; if (storyMode === 'live') storyAtNow = (storyCur === storySpreads.length - 1); storyRenderSpread(false); }
+});
+if (storyNextBtn) storyNextBtn.addEventListener('click', () => {
+  if (storyCur < storySpreads.length - 1) { storyCur++; if (storyMode === 'live') storyAtNow = (storyCur === storySpreads.length - 1); storyRenderSpread(false); }
+});
+if (storyNowpill) storyNowpill.addEventListener('click', () => {
+  storyAtNow = true; storyCur = Math.max(0, storySpreads.length - 1); storyRenderSpread(false); storyNowpill.classList.remove('show');
+});
+
+// Re-paginação no resize (janela ou alça do painel), debounce ~140ms, preservando a âncora.
+if (window.ResizeObserver && storyBook) {
+  let storyRzTimer = 0;
+  const ro = new ResizeObserver(() => {
+    if (storyMode === 'idle') return;
+    if (storyTome && storyTome.style.display === 'none') return;
+    clearTimeout(storyRzTimer);
+    storyRzTimer = setTimeout(() => {
+      if (storyMode === 'idle') return;
+      if (storyBlocks.length) storyRepaginate(0, true);
+    }, 140);
+  });
+  ro.observe(storyBook);
+}
+
+function renderStoryHistory(m) {
+  if (!storySpread) return;
+  const hist = (m.entries || []).map((e) => ({ ts: e.ts, location: e.location, text: e.text }));
+  setStoryChip(m.character);
+  storyUpdateBand(m.character);
+  // Reabrir o painel reenvia story-history, mas o servidor só persiste a passagem no FINAL do
+  // stream. Se há stream ativo do MESMO char, preserva a passagem viva (storyBuf) por cima do
+  // histórico do servidor — em vez de descartá-la. Troca de char (ou sem stream) → reset normal.
+  const liveEntry = (storyLiveIdx >= 0) ? storyEntries[storyLiveIdx] : null;
+  const keepLive = !!liveEntry && !!storyBuf && !!m.character && m.character === storyLiveChar;
+  if (keepLive) {
+    liveEntry.text = storyBuf;
+    storyEntries = hist.concat([liveEntry]);
+    storyLiveIdx = storyEntries.length - 1;
+    storyMode = 'live';
+    storyShowTome(true);
+    storyBuildBlocks();
+    storyPaginateFrom(0);
+    storyAtNow = true;
+    storyCur = Math.max(0, storySpreads.length - 1); // reabre seguindo a pena
+    storyRenderSpread(true);
+    return;
+  }
+  storyEntries = hist;
+  storyLiveIdx = -1; storyLiveBlock = -1; storyBuf = '';
+  storyMode = 'history';
+  const has = storyEntries.length > 0;
+  storyShowTome(has);
+  if (!has) { storySpreads = []; storyBlocks = []; return; }
+  storyBuildBlocks();
+  storyPaginateFrom(0);
+  storyCur = 0;              // o tomo abre no começo da crônica (capítulo I)
+  storyAtNow = false;
+  storyRenderSpread(true);
 }
 
 // ---- prévia do diário: mostra a crônica sendo escrita, semi-transparente e posicionável, sobre o
@@ -766,36 +949,50 @@ if (areaGuide) areaGuide.addEventListener('mousedown', (e) => {
   document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
 });
 
+// storyStart/chunk/done: a prévia (toast) sobre o jogo é independente e sempre roda; o livro
+// (paginação/render) só trabalha com o painel aberto — fechado, a prévia cobre o ao vivo e o
+// tomo é remontado do servidor ao reabrir. A passagem viva é acrescida ao FIM de storyEntries.
 function storyStart(m) {
   toastShow(m && m.character);
-  if (!storyProse) return;
-  if (storyEmpty) storyEmpty.style.display = 'none';
-  if (m && m.character) setStoryChip(m.character);
-  const { p, tx } = makePassage('', '');
-  p.classList.add('caret');
-  tx.classList.remove('md'); // durante o stream é texto puro; renderiza markdown ao fim
-  storyProse.appendChild(p);
-  storyCurrent = tx;
+  if (m && m.character) { setStoryChip(m.character); storyUpdateBand(m.character); storyLiveChar = m.character; }
   storyBuf = '';
-  storyScrollEnd();
+  storyEntries = storyEntries.slice();
+  storyEntries.push({ ts: Date.now(), location: (m && m.location) || '', text: '' });
+  storyLiveIdx = storyEntries.length - 1;
+  storyMode = 'live';
+  storyAtNow = true;
+  if (!storySpread || !isOpen('story')) return;
+  storyShowTome(true);
+  storyBuildBlocks();
+  storyPaginateFrom(0);
+  storyCur = Math.max(0, storySpreads.length - 1);
+  storyRenderSpread(true);
 }
 
 function storyChunk(m) {
-  if (!storyCurrent) storyStart({});
+  if (storyLiveIdx < 0) storyStart({});
   toastChunk(m && m.text);
   storyBuf += (m && m.text) || '';
-  storyCurrent.textContent += (m && m.text) || '';
-  storyScrollEnd();
+  storyEntries[storyLiveIdx].text = storyBuf;
+  if (!storySpread || !isOpen('story') || storyLiveBlock < 0) return;
+  // reconstrói SÓ o bloco vivo (uma passagem) e re-mede a cauda, coalescido por rAF
+  storyBlocks[storyLiveBlock] = { html: storyPassageHtml(storyEntries[storyLiveIdx], storyLiveLead, true), live: true };
+  storyScheduleRepaginate();
 }
 
 function storyDone() {
-  const caret = storyProse && storyProse.querySelector('.story-passage.caret');
-  if (caret) caret.classList.remove('caret');
-  if (storyCurrent) { storyCurrent.classList.add('md'); storyCurrent.innerHTML = renderMd(storyBuf); }
-  storyBuf = '';
-  storyCurrent = null;
-  storyScrollEnd();
   toastDone();
+  if (storyLiveIdx < 0) { storyMode = storyEntries.length ? 'history' : 'idle'; return; }
+  storyEntries[storyLiveIdx].text = storyBuf;
+  storyLiveIdx = -1; storyBuf = '';
+  storyMode = 'history';
+  if (!storySpread || !isOpen('story')) { storyLiveBlock = -1; return; }
+  if (storyRepagRaf) { cancelAnimationFrame(storyRepagRaf); storyRepagRaf = 0; }
+  const wasNow = storyAtNow;
+  storyBuildBlocks();       // sem passagem viva → última passagem renderiza markdown, tira a pena
+  storyPaginateFrom(0);
+  storyCur = wasNow ? Math.max(0, storySpreads.length - 1) : Math.min(storyCur, storySpreads.length - 1);
+  storyRenderSpread(true);
 }
 
 // ---- modal de onboarding da crônica (origem + tom) ----
@@ -2115,21 +2312,14 @@ function setIgnore(ignore) {
   mouseIgnored = ignore;
   window.companion.setIgnoreMouse(ignore);
 }
-function pointerOnChrome(x, y) {
-  if (toneModal && !toneModal.hidden) return true;   // modal aberto captura tudo (bloqueia o jogo atrás)
-  const el = document.elementFromPoint(x, y);
-  return !!(el && el.closest('.win.open, #dock, #story-toast.positionable, #story-toast.narrating, #area-guide.positionable'));
-}
-function updateIgnore(x, y) {
-  if (drag || rz) { setIgnore(false); return; } // arrastando/redimensionando: mantém captura
-  setIgnore(!pointerOnChrome(x, y));
-}
 // Click-through por ESTADO DO HUD (não por-pixel): passa o mouse pro jogo quando o HUD está recolhido
-// e nada está sendo arrastado. Chamado por setHud (F6) e no mouseup. Sem o mousemove-por-pixel + sem
-// o forward:true no main, o cursor não pisca mais entre o do desktop e o do jogo.
+// OU inerte, e nada está sendo arrastado. Chamado por setHud (F6/main) e no mouseup. Sem o
+// mousemove-por-pixel + sem o forward:true no main, o cursor não pisca mais entre desktop e jogo.
 function reevalIgnore() {
   if (APP_MODE !== 'overlay') { setIgnore(false); return; }
-  setIgnore(document.body.classList.contains('hud-off') && !drag && !rz);
+  const passThrough = document.body.classList.contains('hud-off')
+    || document.body.classList.contains('hud-inert');
+  setIgnore(passThrough && !drag && !rz);
 }
 
 // Links externos renderizados no markdown: abrem no navegador (nunca navegam a overlay).

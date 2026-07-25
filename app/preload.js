@@ -12,8 +12,9 @@ contextBridge.exposeInMainWorld('companion', {
   toggleHud: () => ipcRenderer.send('toggle-hud'),
   clipboardRead: () => ipcRenderer.invoke('clipboard-read'),
   clipboardWrite: (text) => ipcRenderer.send('clipboard-write', text),
-  // HUD ligado/desligado (F6/ESC/bandeja). A janela em si nunca some — só o HUD (faixa/dock/painéis).
-  onSetHud: (cb) => ipcRenderer.on('set-hud', (_e, on) => cb(!!on)),
+  // HUD ligado/desligado (F6/ESC/bandeja) + flag INERTE (aberto mas pass-through/não-focável). A
+  // janela em si nunca some — só o HUD (faixa/dock/painéis) e o nível de interação mudam.
+  onSetHud: (cb) => ipcRenderer.on('set-hud', (_e, on, inert) => cb(!!on, !!inert)),
   // Hotkeys de avaliação de item. Passa o MODO: 'both' (upgrade+preço) | 'sell' (vale vender?) | 'upgrade' (é upgrade?).
   onEvalItem: (cb) => ipcRenderer.on('eval-item', (_e, mode) => cb(mode || 'both')),
   // Click-through: the renderer tells main to capture the mouse only while the cursor is over a
